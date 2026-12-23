@@ -17,5 +17,5 @@ function MapPage() {
   const scope = Route.useParams();
   const { today } = Route.useLoaderData();
   const { roadmap } = roadmapRoute.useLoaderData();
-  return <TaskMap key={scope.roadmapId} scope={scope} initialToday={today} name={roadmap.name} />;
+  return <TaskMap key={scope.roadmapId} scope={scope} initialToday={today} roadmap={roadmap} />;
 }
