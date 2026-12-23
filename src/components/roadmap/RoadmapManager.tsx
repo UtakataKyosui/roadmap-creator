@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   CircleAlert,
+  Copy,
   Map as MapIcon,
   Pencil,
   Plus,
@@ -18,6 +19,7 @@ import {
   getGetRoadmapQueryKey,
   getGetRoadmapQueryOptions,
   useCreateRoadmap,
+  useDuplicateRoadmap,
   useListRoadmaps,
   useUpdateRoadmap,
 } from "@/api/generated/endpoints/roadmaps/roadmaps";
@@ -25,6 +27,7 @@ import { ApiError } from "@/api/http";
 import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import {
+  duplicateRoadmapName,
   roadmapPeriodLabel,
   validateRoadmapName,
   validateRoadmapPeriod,
@@ -54,6 +57,7 @@ function NameField({
   onSubmit,
   onCancel,
   onReload,
+  withPeriod = true,
 }: {
   initial?: string;
   initialPeriod?: Partial<RoadmapPeriod>;
@@ -66,6 +70,7 @@ function NameField({
   onCancel?: () => void;
   // 競合したときだけ渡す。入力を最新の内容に置き換える。
   onReload?: () => void;
+  withPeriod?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const [period, setPeriod] = useState<RoadmapPeriod>({
@@ -110,12 +115,14 @@ function NameField({
           placeholder="例：TOEIC 800点を目指す"
           className="h-9 w-full rounded-sm border border-border-strong bg-surface px-3 text-[13px] focus:border-indigo focus:outline-none aria-invalid:border-destructive"
         />
-        <PeriodFields
-          value={period}
-          onChange={setPeriod}
-          disabled={pending}
-          errorId={shown ? errorId : undefined}
-        />
+        {withPeriod && (
+          <PeriodFields
+            value={period}
+            onChange={setPeriod}
+            disabled={pending}
+            errorId={shown ? errorId : undefined}
+          />
+        )}
         {shown ? (
           <p id={errorId} role="alert" className="flex items-center gap-1 text-xs text-danger">
             <CircleAlert aria-hidden className="size-3.5 shrink-0" />
@@ -190,6 +197,11 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
   const [reloading, setReloading] = useState(false);
   const [reloadError, setReloadError] = useState<unknown>(null);
   const update = useUpdateRoadmap();
+  const [duplicating, setDuplicating] = useState(false);
+  const openMap = useOpenNewRoadmap(scope);
+  const duplicate = useDuplicateRoadmap({
+    mutation: { onSuccess: (response) => openMap(response.data.id) },
+  });
   const failure = reloadError ?? update.error;
   const conflict = update.error instanceof ApiError && update.error.isVersionConflict;
 
@@ -260,10 +272,38 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
     );
   }
 
+  if (duplicating) {
+    return (
+      <li className="flex items-start gap-3 bg-surface-sunken px-4 py-3">
+        <RoadmapIcon index={index} />
+        <NameField
+          initial={duplicateRoadmapName(roadmap.name)}
+          label={`「${roadmap.name}」を複製`}
+          hint="学習ステップの内容と順序を写し、すべて未着手から始めます。担当者・日付・学習メモは写しません。"
+          submitLabel="複製する"
+          withPeriod={false}
+          pending={duplicate.isPending}
+          error={duplicate.error ? failureMessage(duplicate.error) : null}
+          onCancel={() => {
+            duplicate.reset();
+            setDuplicating(false);
+          }}
+          onSubmit={(name) =>
+            duplicate.mutate({
+              workspaceId: scope.workspaceId,
+              roadmapId: roadmap.id,
+              data: { name },
+            })
+          }
+        />
+      </li>
+    );
+  }
+
   return (
     <li className="flex min-h-24 flex-wrap items-center gap-3 px-5 py-4">
       <RoadmapIcon index={index} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] sm:basis-0">
         <p className="mb-1 text-[10px] tracking-wider text-subtle-foreground">目指しているゴール</p>
         <span className="block truncate text-sm font-semibold">{roadmap.name}</span>
         <p className="mt-1 text-xs text-muted-foreground">{roadmapPeriodLabel(roadmap)}</p>
@@ -271,12 +311,20 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
       <Link
         to="/w/$workspaceId/p/$projectId/r/$roadmapId/map"
         params={{ ...scope, roadmapId: roadmap.id }}
-        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo hover:underline pointer-coarse:min-h-11"
+        className="mr-auto ml-11 inline-flex items-center gap-1 text-xs font-semibold text-indigo hover:underline sm:mx-0 pointer-coarse:min-h-11"
         aria-label={`「${roadmap.name}」のロードマップを開く`}
       >
         学びを続ける
         <ArrowRight aria-hidden className="size-3.5" />
       </Link>
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label={`「${roadmap.name}」を複製`}
+        onClick={() => setDuplicating(true)}
+      >
+        <Copy />
+      </Button>
       <Button
         variant="outline"
         size="icon"
@@ -289,24 +337,26 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
   );
 }
 
-export function RoadmapManager({ workspaceId, projectId }: Scope) {
-  const scope = { workspaceId, projectId };
+// 作成・複製の後に一覧を更新し、新しいロードマップのマップへ進む。
+// フック側のonSuccessで待つと、画面が移るまでisPendingが続き、再送信を防げる。
+const useOpenNewRoadmap = (scope: Scope) => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  return async (roadmapId: string) => {
+    await invalidateRoadmaps(queryClient, scope.workspaceId, scope.projectId);
+    await navigate({
+      to: "/w/$workspaceId/p/$projectId/r/$roadmapId/map",
+      params: { ...scope, roadmapId },
+    });
+  };
+};
+
+export function RoadmapManager({ workspaceId, projectId }: Scope) {
+  const scope = { workspaceId, projectId };
   const roadmaps = useListRoadmaps(workspaceId, projectId);
-  // フック側のonSuccessはPromiseの完了までisPendingを保つ。画面が移るまで再送信させない。
+  const openMap = useOpenNewRoadmap(scope);
   const create = useCreateRoadmap({
-    mutation: {
-      onSuccess: async (response) => {
-        await invalidateRoadmaps(queryClient, workspaceId, projectId);
-        if (response.status !== 201) return;
-        // 作成後はマップへ進み、目標に必要な学習ステップを追加する。
-        await navigate({
-          to: "/w/$workspaceId/p/$projectId/r/$roadmapId/map",
-          params: { ...scope, roadmapId: response.data.id },
-        });
-      },
-    },
+    mutation: { onSuccess: (response) => openMap(response.data.id) },
   });
   const listId = useId();
   const createId = useId();

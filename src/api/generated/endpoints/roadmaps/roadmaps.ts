@@ -11,6 +11,7 @@ import type {
   NotFoundResponse,
   Roadmap,
   RoadmapCreate,
+  RoadmapDuplicate,
   RoadmapUpdate,
   UnauthorizedResponse,
   ValidationFailedResponse,
@@ -773,4 +774,185 @@ export const useUpdateRoadmap = <
   TContext
 > => {
   return useMutation(getUpdateRoadmapMutationOptions(options), queryClient);
+};
+export type duplicateRoadmapResponse201 = {
+  data: Roadmap;
+  status: 201;
+};
+
+export type duplicateRoadmapResponse401 = {
+  data: UnauthorizedResponse;
+  status: 401;
+};
+
+export type duplicateRoadmapResponse403 = {
+  data: ForbiddenResponse;
+  status: 403;
+};
+
+export type duplicateRoadmapResponse404 = {
+  data: NotFoundResponse;
+  status: 404;
+};
+
+export type duplicateRoadmapResponse422 = {
+  data: ValidationFailedResponse;
+  status: 422;
+};
+
+export type duplicateRoadmapResponse500 = {
+  data: InternalErrorResponse;
+  status: 500;
+};
+
+export type duplicateRoadmapResponseSuccess = duplicateRoadmapResponse201 & {
+  headers: Headers;
+};
+export type duplicateRoadmapResponseError = (
+  | duplicateRoadmapResponse401
+  | duplicateRoadmapResponse403
+  | duplicateRoadmapResponse404
+  | duplicateRoadmapResponse422
+  | duplicateRoadmapResponse500
+) & {
+  headers: Headers;
+};
+
+export const getDuplicateRoadmapUrl = (workspaceId: string, roadmapId: string) => {
+  return `/api/workspaces/${workspaceId}/roadmaps/${roadmapId}/duplicate`;
+};
+
+/**
+ * 同じプロジェクトに、元と同じ順序でTaskを写した新しいRoadmapを作る。すべて写すか、何も作らないかのどちらかになる。
+ * - 写すもの: Roadmapの説明、Taskのタイトル・説明・優先度・ラベル・順序。
+ * - 写さないもの: Commentと、RoadmapとTaskの日付・担当者。statusは全件todoになる。
+ * @summary ロードマップを複製する
+ */
+export const duplicateRoadmap = async (
+  workspaceId: string,
+  roadmapId: string,
+  roadmapDuplicate: RoadmapDuplicate,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<duplicateRoadmapResponseSuccess> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<duplicateRoadmapResponseSuccess>(
+    getDuplicateRoadmapUrl(workspaceId, roadmapId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+      body: JSON.stringify(roadmapDuplicate),
+    },
+  );
+};
+
+export const getDuplicateRoadmapMutationKey = () => ["duplicateRoadmap"] as const;
+
+export const getDuplicateRoadmapMutationOptions = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof duplicateRoadmap>>,
+    TError,
+    DuplicateRoadmapMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof duplicateRoadmap>>,
+  TError,
+  DuplicateRoadmapMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDuplicateRoadmapMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof duplicateRoadmap>>,
+    DuplicateRoadmapMutationVariables
+  > = (props) => {
+    const { workspaceId, roadmapId, data } = props ?? {};
+
+    return duplicateRoadmap(workspaceId, roadmapId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DuplicateRoadmapMutationResult = NonNullable<
+  Awaited<ReturnType<typeof duplicateRoadmap>>
+>;
+export type DuplicateRoadmapMutationBody = RoadmapDuplicate;
+export type DuplicateRoadmapMutationError = ErrorType<
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse
+  | InternalErrorResponse
+>;
+export type DuplicateRoadmapMutationVariables = {
+  workspaceId: string;
+  roadmapId: string;
+  data: RoadmapDuplicate;
+};
+
+/**
+ * @summary ロードマップを複製する
+ */
+export const useDuplicateRoadmap = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof duplicateRoadmap>>,
+      TError,
+      DuplicateRoadmapMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof duplicateRoadmap>>,
+  TError,
+  DuplicateRoadmapMutationVariables,
+  TContext
+> => {
+  return useMutation(getDuplicateRoadmapMutationOptions(options), queryClient);
 };

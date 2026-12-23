@@ -14,6 +14,8 @@ tags:
     description: プロジェクト配下のロードマップ。
   - name: Tasks
     description: ロードマップに属するタスク。ボードとタイムラインが共有する。
+  - name: Comments
+    description: タスクに残す学習メモ。メンバー全員が読め、削除は投稿者だけができる。
   - name: Labels
     description: Workspaceに属するラベル。
   - name: Invitations
@@ -600,6 +602,41 @@ paths:
           $ref: "#/components/responses/VersionConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /workspaces/{workspaceId}/roadmaps/{roadmapId}/duplicate:
+    post:
+      operationId: duplicateRoadmap
+      summary: ロードマップを複製する
+      description: |
+        同じプロジェクトに、元と同じ順序でTaskを写した新しいRoadmapを作る。すべて写すか、何も作らないかのどちらかになる。
+        - 写すもの: Roadmapの説明、Taskのタイトル・説明・優先度・ラベル・順序。
+        - 写さないもの: Commentと、RoadmapとTaskの日付・担当者。statusは全件todoになる。
+      tags: [Roadmaps]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/RoadmapId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoadmapDuplicate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Roadmap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /workspaces/{workspaceId}/roadmaps/{roadmapId}/tasks:
     get:
       operationId: listTasks
@@ -785,6 +822,87 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /workspaces/{workspaceId}/roadmaps/{roadmapId}/tasks/{taskId}/comments:
+    get:
+      operationId: listComments
+      summary: タスクの学習メモ（Comment）一覧
+      description: 投稿の古い順に返す。
+      tags: [Comments]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/RoadmapId"
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Comment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createComment
+      summary: タスクに学習メモ（Comment）を投稿する
+      description: Taskのversionは進めない。
+      tags: [Comments]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/RoadmapId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommentCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /workspaces/{workspaceId}/roadmaps/{roadmapId}/tasks/{taskId}/comments/{commentId}:
+    delete:
+      operationId: deleteComment
+      summary: 自分の学習メモ（Comment）を削除する
+      description: 投稿者以外は、ownerやadminでも403になる。
+      tags: [Comments]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/RoadmapId"
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/CommentId"
+      responses:
+        "204":
+          description: No Content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     sessionCookie:
@@ -828,6 +946,12 @@ components:
         $ref: "#/components/schemas/Id"
     TaskId:
       name: taskId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    CommentId:
+      name: commentId
       in: path
       required: true
       schema:
@@ -1250,6 +1374,15 @@ components:
           $ref: "#/components/schemas/Timestamp"
         updatedAt:
           $ref: "#/components/schemas/Timestamp"
+    CommentCreate:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: 前後の空白は除いて保存する。空白のみは422。
     Member:
       type: object
       description: Workspaceのメンバー。担当者の選択肢に使う。
@@ -1278,6 +1411,15 @@ components:
           oneOf:
             - $ref: "#/components/schemas/CalendarDate"
             - type: "null"
+    RoadmapDuplicate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 複製先の名称。前後の空白は除いて保存する。空白のみは422。
     RoadmapUpdate:
       type: object
       description: 部分更新。未指定の項目は据え置き、descriptionのnullは未設定化。versionが現在値と異なれば409を返す。

@@ -1,3 +1,4 @@
+export * from "./comments/comments";
 export * from "./invitations/invitations";
 export * from "./labels/labels";
 export * from "./my-tasks/my-tasks";

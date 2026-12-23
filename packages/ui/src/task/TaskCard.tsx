@@ -73,7 +73,7 @@ export function TaskCard({
           )}
           <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10.5px] text-subtle-foreground">
             <MessageSquare className="size-3" aria-hidden />
-            <span className="sr-only">コメント</span>
+            <span className="sr-only">学習メモ</span>
             {task.commentCount}
           </span>
           <span

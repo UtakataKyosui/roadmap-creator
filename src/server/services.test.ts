@@ -7,7 +7,13 @@ import {
   UpdateTaskResponse,
 } from "@roadmapper/api-contract/zod/tasks/tasks.zod";
 import { devFixtures } from "../../db/dev-fixtures";
-import { createRoadmap, getRoadmap, listRoadmaps, updateRoadmap } from "./roadmaps";
+import {
+  createRoadmap,
+  duplicateRoadmap,
+  getRoadmap,
+  listRoadmaps,
+  updateRoadmap,
+} from "./roadmaps";
 import { createTask, deleteTask, getTask, listTasks, updateTask } from "./tasks";
 import { handle } from "./http";
 import {
@@ -229,6 +235,122 @@ const titles = async (query = "") =>
   (await listTasks(db, userId, workspaceId, roadmapId, new URLSearchParams(query))).items.map(
     (t) => t.title,
   );
+
+describe("ロードマップの複製", () => {
+  const add = (title: string, body: object = {}) =>
+    createTask(db, userId, workspaceId, roadmapId, { title, ...body });
+  const list = async (id: string) =>
+    (await listTasks(db, userId, workspaceId, id, new URLSearchParams("limit=200"))).items;
+  const duplicate = (body: unknown = { name: " 花子用 " }) =>
+    duplicateRoadmap(db, userId, workspaceId, roadmapId, body);
+
+  test("同じ順序で全件が未着手になり、担当者・日付・メモは写さない", async () => {
+    await updateRoadmap(db, userId, workspaceId, roadmapId, {
+      version: 1,
+      description: "説明",
+      startDate: "2026-01-01",
+      dueDate: "2026-02-01",
+    });
+    // 列ごとに採番されるため、列をまたぐと同じsortOrderが並ぶ。
+    const first = await add("1", {
+      description: "本",
+      priority: "high",
+      labelIds: [labelA, labelB],
+    });
+    await add("2", {
+      status: "done",
+      assigneeId: userId,
+      startDate: "2026-01-01",
+      dueDate: "2026-01-02",
+    });
+    await add("3", { status: "in_progress", labelIds: [labelB] });
+    await add("4");
+    const now = "2026-01-01T00:00:00.000Z";
+    sqlite
+      .prepare(
+        "INSERT INTO comments (id,task_id,author_id,body,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+      )
+      .run(missingId, first.id, userId, "メモ", now, now);
+
+    const copy = await duplicate();
+    expect(copy).toMatchObject({
+      projectId,
+      name: "花子用",
+      description: "説明",
+      startDate: null,
+      dueDate: null,
+      version: 1,
+      createdBy: userId,
+    });
+    const source = await list(roadmapId);
+    const copied = await list(copy!.id);
+    expect(copied.map((t) => t.title)).toEqual(source.map((t) => t.title));
+    expect(copied.map((t) => [t.description, t.priority, t.labelIds])).toEqual(
+      source.map((t) => [t.description, t.priority, t.labelIds]),
+    );
+    for (const task of copied) {
+      expect(task).toMatchObject({
+        status: "todo",
+        assigneeId: null,
+        startDate: null,
+        dueDate: null,
+        commentCount: 0,
+        version: 1,
+      });
+      expect(source.map((t) => t.id)).not.toContain(task.id);
+    }
+    expect(new Set(copied.map((t) => t.sortOrder)).size).toBe(4);
+  });
+
+  test("複製先の更新と削除は元に影響しない", async () => {
+    await add("1", { labelIds: [labelA] });
+    await add("2");
+    const before = await list(roadmapId);
+    const copy = await duplicate();
+    const [a, b] = await list(copy!.id);
+    await updateTask(db, userId, workspaceId, copy!.id, a!.id, {
+      version: 1,
+      title: "x",
+      status: "done",
+      labelIds: [],
+    });
+    await deleteTask(db, userId, workspaceId, copy!.id, b!.id);
+    expect(await list(roadmapId)).toEqual(before);
+  });
+
+  test("150件でも順序を保ち、空のロードマップも複製できる", async () => {
+    const empty = await duplicate();
+    expect(await list(empty!.id)).toEqual([]);
+    for (let i = 0; i < 150; i++) await add(`${i}`);
+    const copy = await duplicate();
+    expect((await list(copy!.id)).map((t) => t.title)).toEqual(
+      Array.from({ length: 150 }, (_, i) => `${i}`),
+    );
+  });
+
+  test.each([/insert into "tasks"/, /insert into "task_labels"/])(
+    "途中（%s）で失敗すると何も残らない",
+    async (failOn) => {
+      const failing = createTestDb({ failOn });
+      seedTestDb(failing.sqlite);
+      const count = () => failing.sqlite.prepare("SELECT count(*) AS n FROM roadmaps").get();
+      const before = count();
+      await expect(
+        duplicateRoadmap(failing.db, userId, workspaceId, devFixtures.roadmapId, { name: "x" }),
+      ).rejects.toThrow();
+      expect(count()).toEqual(before);
+    },
+  );
+
+  test("名称の検証と権限の確認をする", async () => {
+    expect(await status(duplicate({ name: " " }))).toBe(422);
+    expect(await status(duplicate({ name: "x".repeat(101) }))).toBe(422);
+    expect(await status(duplicate({}))).toBe(422);
+    const body = { name: "x" };
+    expect(await status(duplicateRoadmap(db, otherUserId, workspaceId, roadmapId, body))).toBe(403);
+    expect(await status(duplicateRoadmap(db, userId, workspaceId, missingId, body))).toBe(404);
+  });
+});
 
 describe("タスクの作成と取得", () => {
   test("作成→取得で保存内容が残り、IDと作成者と日時と順序はサーバーが決める", async () => {

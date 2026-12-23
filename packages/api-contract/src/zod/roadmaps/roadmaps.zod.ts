@@ -251,3 +251,67 @@ export const UpdateRoadmapResponse = zod
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("Project配下のロードマップ。パンくずはWorkspace > Project > Roadmap > 画面の順。");
+
+/**
+ * 同じプロジェクトに、元と同じ順序でTaskを写した新しいRoadmapを作る。すべて写すか、何も作らないかのどちらかになる。
+ * - 写すもの: Roadmapの説明、Taskのタイトル・説明・優先度・ラベル・順序。
+ * - 写さないもの: Commentと、RoadmapとTaskの日付・担当者。statusは全件todoになる。
+ * @summary ロードマップを複製する
+ */
+export const DuplicateRoadmapParams = zod.object({
+  workspaceId: zod.uuid(),
+  roadmapId: zod.uuid(),
+});
+
+export const duplicateRoadmapBodyNameMax = 100;
+
+export const DuplicateRoadmapBody = zod.object({
+  name: zod
+    .string()
+    .min(1)
+    .max(duplicateRoadmapBodyNameMax)
+    .describe("複製先の名称。前後の空白は除いて保存する。空白のみは422。"),
+});
+
+export const duplicateRoadmapResponseNameMax = 100;
+
+export const duplicateRoadmapResponseDescriptionMax = 2000;
+
+export const DuplicateRoadmapResponse = zod
+  .object({
+    id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    projectId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    name: zod.string().min(1).max(duplicateRoadmapResponseNameMax),
+    description: zod.string().max(duplicateRoadmapResponseDescriptionMax).nullish(),
+    startDate: zod
+      .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
+      .optional()
+      .describe("学習を開始する日。"),
+    dueDate: zod
+      .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
+      .optional()
+      .describe("完了予定日。開始日以降に設定する。"),
+    archivedAt: zod
+      .union([
+        zod.iso
+          .datetime({ offset: true })
+          .describe(
+            "UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。",
+          ),
+        zod.null(),
+      ])
+      .optional(),
+    createdBy: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    createdAt: zod.iso
+      .datetime({ offset: true })
+      .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
+    updatedAt: zod.iso
+      .datetime({ offset: true })
+      .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
+    version: zod
+      .int()
+      .min(1)
+      .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
+  })
+  .describe("Project配下のロードマップ。パンくずはWorkspace > Project > Roadmap > 画面の順。");

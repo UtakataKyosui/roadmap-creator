@@ -126,7 +126,7 @@ function MapNode({ data }: NodeProps<RoadmapNode>) {
         </span>
         <span className="ml-auto flex items-center gap-1">
           <MessageSquare className="size-3" aria-hidden />
-          <span className="sr-only">コメント</span>
+          <span className="sr-only">学習メモ</span>
           {task.commentCount}
         </span>
         <Avatar user={assignee} />
