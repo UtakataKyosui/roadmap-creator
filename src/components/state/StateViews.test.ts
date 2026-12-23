@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError } from "@/api/http";
 import { apiErrorMessage, isRetryable } from "@/api/error-message";
-import { EmptyState, ErrorState, LoadingState } from "./StateViews";
+import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "./StateViews";
 
 const apiError = (status: number, code: ConstructorParameters<typeof ApiError>[1]["code"]) =>
   new ApiError(status, { code, message: "内部メッセージ" });
@@ -44,6 +44,16 @@ describe("状態表示", () => {
     );
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("再試行");
+  });
+
+  test("再取得の失敗は通知で知らせ、再試行できるときだけボタンを出す", () => {
+    const render = (error: unknown) =>
+      renderToStaticMarkup(createElement(RefetchNotice, { error, onRetry: () => {} }));
+    const failed = render(apiError(500, "internal"));
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain("最新の内容を取得できませんでした");
+    expect(failed).toContain("再試行");
+    expect(render(apiError(404, "not_found"))).not.toContain("再試行");
   });
 
   test("再試行しても変わらないエラーには再試行ボタンを出さない", () => {

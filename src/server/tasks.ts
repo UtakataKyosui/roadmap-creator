@@ -68,7 +68,10 @@ const decodeCursor = (cursor: string | undefined) => {
 const encodeCursor = (offset: number) =>
   btoa(JSON.stringify({ offset })).replaceAll("+", "-").replaceAll("/", "_");
 
-const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+// タイトルか説明に語を含むか。英字（ASCII）の大小は区別しない。
+// D1はLIKEのパターンを50バイトまでに制限し、日本語17文字で超えるため、instrを使う。
+export const matchesText = (text: string) =>
+  sql`(instr(lower(${tasks.title}), lower(${text})) > 0 or instr(lower(${tasks.description}), lower(${text})) > 0)`;
 
 const orderFor = (sort: string, direction: "asc" | "desc") => {
   const dir = direction === "desc" ? desc : asc;
@@ -130,12 +133,7 @@ export const listTasks = async (
       sql`exists (select 1 from ${taskLabels} where ${taskLabels.taskId} = ${outerTaskId} and ${inArray(taskLabels.labelId, query.labelId)})`,
     );
   }
-  if (query.q) {
-    const pattern = likePattern(query.q);
-    conditions.push(
-      sql`(${tasks.title} like ${pattern} escape '\\' or ${tasks.description} like ${pattern} escape '\\')`,
-    );
-  }
+  if (query.q) conditions.push(matchesText(query.q));
 
   const rows = await db
     .select(taskColumns)
@@ -323,6 +321,32 @@ const sortOrderForMove = async (
   return keyBetween(lower, upper, "/beforeTaskId");
 };
 
+// 採番（読み取り）から書き込みまでの間に、別の操作が同じsortOrderを使うと一意索引に違反する。
+// そのときは、最新の並びから採番し直して書き込みを再試行する。
+const MAX_SORT_ORDER_ATTEMPTS = 8;
+
+const isSortOrderTaken = (error: unknown): boolean =>
+  error instanceof Error &&
+  (/UNIQUE constraint failed: tasks\.roadmap_id, tasks\.status, tasks\.sort_order/.test(
+    error.message,
+  ) ||
+    isSortOrderTaken(error.cause));
+
+const retrySortOrder = async <T>(write: () => Promise<T>): Promise<T> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await write();
+    } catch (error) {
+      if (!isSortOrderTaken(error)) throw error;
+      if (attempt >= MAX_SORT_ORDER_ATTEMPTS) {
+        throw validationFailed([
+          { path: "/status", message: "同じ列への操作が重なりました。もう一度お試しください" },
+        ]);
+      }
+    }
+  }
+};
+
 export const createTask = async (
   db: Db,
   actorId: string,
@@ -339,32 +363,34 @@ export const createTask = async (
 
   const id = uuidv7();
   const now = nowIso();
-  const sortOrder = keyBetween(
-    await edgeKey(db, { roadmapId, status: input.status }, "below"),
-    null,
-    "/status",
-  );
-  await db.batch([
-    db.insert(tasks).values({
-      id,
-      roadmapId,
-      workspaceId,
-      title: input.title,
-      description: input.description ?? null,
-      status: input.status,
-      priority: input.priority,
-      assigneeId: input.assigneeId ?? null,
-      startDate: input.startDate ?? null,
-      dueDate: input.dueDate ?? null,
-      sortOrder,
-      createdBy: actorId,
-      createdAt: now,
-      updatedAt: now,
-    }),
-    ...labelIds.map((labelId) =>
-      db.insert(taskLabels).values({ taskId: id, labelId, workspaceId }),
-    ),
-  ]);
+  await retrySortOrder(async () => {
+    const sortOrder = keyBetween(
+      await edgeKey(db, { roadmapId, status: input.status }, "below"),
+      null,
+      "/status",
+    );
+    await db.batch([
+      db.insert(tasks).values({
+        id,
+        roadmapId,
+        workspaceId,
+        title: input.title,
+        description: input.description ?? null,
+        status: input.status,
+        priority: input.priority,
+        assigneeId: input.assigneeId ?? null,
+        startDate: input.startDate ?? null,
+        dueDate: input.dueDate ?? null,
+        sortOrder,
+        createdBy: actorId,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      ...labelIds.map((labelId) =>
+        db.insert(taskLabels).values({ taskId: id, labelId, workspaceId }),
+      ),
+    ]);
+  });
   return (await findTask(db, workspaceId, roadmapId, id))!;
 };
 
@@ -390,53 +416,51 @@ export const updateTask = async (
     status !== current.status ||
     input.beforeTaskId !== undefined ||
     input.afterTaskId !== undefined;
-  const sortOrder = moves
-    ? await sortOrderForMove(db, current, status, input.beforeTaskId, input.afterTaskId)
-    : undefined;
+  const updated = await retrySortOrder(async (): Promise<{ id: string }[]> => {
+    const sortOrder = moves
+      ? await sortOrderForMove(db, current, status, input.beforeTaskId, input.afterTaskId)
+      : undefined;
 
-  const update = db
-    .update(tasks)
-    .set({
-      ...(input.title !== undefined && { title: input.title }),
-      ...(input.description !== undefined && { description: input.description }),
-      ...(input.status !== undefined && { status: input.status }),
-      ...(input.priority !== undefined && { priority: input.priority }),
-      ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
-      ...(input.startDate !== undefined && { startDate: input.startDate }),
-      ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
-      ...(sortOrder !== undefined && { sortOrder }),
-      updatedAt: nowIso(),
-      version: sql`${tasks.version} + 1`,
-    })
-    .where(and(eq(tasks.id, taskId), eq(tasks.version, input.version)))
-    .returning({ id: tasks.id });
+    const update = db
+      .update(tasks)
+      .set({
+        ...(input.title !== undefined && { title: input.title }),
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.status !== undefined && { status: input.status }),
+        ...(input.priority !== undefined && { priority: input.priority }),
+        ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
+        ...(input.startDate !== undefined && { startDate: input.startDate }),
+        ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
+        ...(sortOrder !== undefined && { sortOrder }),
+        updatedAt: nowIso(),
+        version: sql`${tasks.version} + 1`,
+      })
+      .where(and(eq(tasks.id, taskId), eq(tasks.version, input.version)))
+      .returning({ id: tasks.id });
 
-  // ラベルの付け替えは、versionが一致しているときだけ適用する。
-  // バッチは1つのトランザクションなので、更新（versionを進める）より前に同じ条件で守る。
-  const sameVersion = sql`exists (select 1 from ${tasks} where ${tasks.id} = ${taskId} and ${tasks.version} = ${input.version})`;
-  const relabel: BatchItem<"sqlite">[] =
-    labelIds === undefined
-      ? []
-      : [
-          db.delete(taskLabels).where(and(eq(taskLabels.taskId, taskId), sameVersion)),
-          ...labelIds.map((labelId) =>
-            db
-              .insert(taskLabels)
-              .select(sql`select ${taskId}, ${labelId}, ${workspaceId} where ${sameVersion}`),
-          ),
-        ];
+    // ラベルの付け替えは、versionが一致しているときだけ適用する。
+    // バッチは1つのトランザクションなので、更新（versionを進める）より前に同じ条件で守る。
+    const sameVersion = sql`exists (select 1 from ${tasks} where ${tasks.id} = ${taskId} and ${tasks.version} = ${input.version})`;
+    const relabel: BatchItem<"sqlite">[] =
+      labelIds === undefined
+        ? []
+        : [
+            db.delete(taskLabels).where(and(eq(taskLabels.taskId, taskId), sameVersion)),
+            ...labelIds.map((labelId) =>
+              db
+                .insert(taskLabels)
+                .select(sql`select ${taskId}, ${labelId}, ${workspaceId} where ${sameVersion}`),
+            ),
+          ];
 
-  let updated: { id: string }[];
-  if (relabel.length === 0) {
-    updated = await update;
-  } else {
+    if (relabel.length === 0) return update;
     const statements = [...relabel, update] as unknown as [
       BatchItem<"sqlite">,
       ...BatchItem<"sqlite">[],
     ];
     const results = await db.batch(statements);
-    updated = results.at(-1) as { id: string }[];
-  }
+    return results.at(-1) as { id: string }[];
+  });
   if (updated.length === 0) {
     if (!(await findTask(db, workspaceId, roadmapId, taskId))) throw notFound();
     throw versionConflict();

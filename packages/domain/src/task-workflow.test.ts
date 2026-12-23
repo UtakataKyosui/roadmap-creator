@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { Task } from "@roadmapper/api-contract/models";
-import { initialTaskInput, taskInput, taskPatch, validateTaskInput } from "./task-editor";
+import {
+  initialTaskInput,
+  isTaskInputChanged,
+  taskInput,
+  taskPatch,
+  validateTaskInput,
+} from "./task-editor";
 import { columnTasks, moveDestination } from "./task-position";
 import { timelinePlacement } from "./timeline";
 import { validateRoadmapName } from "./roadmap";
@@ -108,4 +114,11 @@ test("名称は空白のみを拒否し、OpenAPIと同じ文字数上限で検�
   expect(validateRoadmapName("　 ").ok).toBe(false);
   expect(validateRoadmapName("  A  ")).toEqual({ ok: true, name: "A" });
   expect(validateRoadmapName("a".repeat(201)).ok).toBe(false);
+});
+
+test("入力の変更の有無を、元に戻した場合も含めて判定する", () => {
+  const initial = initialTaskInput();
+  expect(isTaskInputChanged(initial, { ...initial, labelIds: [] })).toBe(false);
+  expect(isTaskInputChanged(initial, { ...initial, title: "下書き" })).toBe(true);
+  expect(isTaskInputChanged(initial, { ...initial, labelIds: ["a"] })).toBe(true);
 });

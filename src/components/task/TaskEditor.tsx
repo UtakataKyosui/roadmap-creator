@@ -17,6 +17,7 @@ import type { Task, TaskCreate, TaskStatus } from "@roadmapper/api-contract/mode
 import { ApiError } from "@/api/http";
 import {
   initialTaskInput,
+  isTaskInputChanged,
   taskInput,
   taskPatch,
   validateTaskInput,
@@ -29,7 +30,7 @@ import {
   progressPercent,
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
-import { ErrorState, LoadingState, Notice } from "@/components/state/StateViews";
+import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
 
@@ -41,11 +42,14 @@ function Modal({
   children,
   onClose,
   busy,
+  confirm,
 }: {
   title: string;
   children: ReactNode;
+  // 閉じる操作の要求。変更があれば確認を挟むため、すぐに閉じるとは限らない。
   onClose: () => void;
   busy: boolean;
+  confirm: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -58,6 +62,15 @@ function Modal({
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
   }, []);
+  // 保存中は入力欄が無効になりフォーカスがdialogの外へ外れるため、documentでEscapeを止める。
+  useEffect(() => {
+    if (!busy) return;
+    const block = (event: KeyboardEvent) => {
+      if (event.key === "Escape") event.preventDefault();
+    };
+    document.addEventListener("keydown", block, true);
+    return () => document.removeEventListener("keydown", block, true);
+  }, [busy]);
   return (
     <dialog
       ref={ref}
@@ -67,11 +80,19 @@ function Modal({
         event.preventDefault();
         if (!busy) onClose();
       }}
+      // cancelを止めても、続けてEscapeを押すとブラウザーが直接閉じることがある。
+      // 画面の状態と食い違わないよう開き直し、通常の閉じる操作として扱う。
+      onClose={(event) => {
+        const dialog = event.currentTarget;
+        if (dialog.open || !dialog.isConnected) return;
+        dialog.showModal();
+        if (!busy) onClose();
+      }}
     >
       <h2 id={titleId} className="px-6 pt-5 pr-14 text-lg font-bold">
         {title}
       </h2>
-      {children}
+      <div inert={confirm != null}>{children}</div>
       {/* 初期フォーカスがタイトル入力に当たるよう、閉じるボタンは内容の後に置く。 */}
       <Button
         type="button"
@@ -84,7 +105,32 @@ function Modal({
       >
         <X aria-hidden />
       </Button>
+      {confirm}
     </dialog>
+  );
+}
+
+function DiscardConfirm({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const messageId = useId();
+  const keepRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => keepRef.current?.focus(), []);
+  return (
+    <div
+      role="alertdialog"
+      aria-label="変更の破棄の確認"
+      aria-describedby={messageId}
+      className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-[#f3d3a4] bg-amber-tint px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+    >
+      <p id={messageId} className="min-w-0 flex-1 basis-56 text-xs text-amber">
+        入力した内容はまだ保存されていません。破棄して閉じますか？
+      </p>
+      <Button type="button" variant="outline" size="lg" ref={keepRef} onClick={onKeep}>
+        編集を続ける
+      </Button>
+      <Button type="button" variant="destructive" size="lg" onClick={onDiscard}>
+        破棄して閉じる
+      </Button>
+    </div>
   );
 }
 
@@ -98,36 +144,66 @@ export function TaskEditor({
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const focused = useRef<Element | null>(null);
+  // Escape・閉じる・キャンセルの共通処理。確認中のEscapeは編集に戻る。
+  const requestClose = () => {
+    if (confirming) setConfirming(false);
+    else if (dirty) {
+      focused.current = document.activeElement;
+      setConfirming(true);
+    } else onClose();
+  };
+  // 確認の間は入力欄がinertになりフォーカスを失う。編集に戻ったら元の位置へ戻す。
+  useEffect(() => {
+    if (confirming) return;
+    if (focused.current instanceof HTMLElement) focused.current.focus();
+    focused.current = null;
+  }, [confirming]);
+  const form = { scope, onClose, onCancel: requestClose, onBusy: setBusy, onDirty: setDirty };
   return (
     <Modal
       title={"taskId" in selection ? "学習ステップを編集" : "学習ステップを追加"}
       busy={busy}
-      onClose={onClose}
+      onClose={requestClose}
+      confirm={
+        confirming ? (
+          <DiscardConfirm onKeep={() => setConfirming(false)} onDiscard={onClose} />
+        ) : null
+      }
     >
       {"taskId" in selection ? (
-        <TaskDetail scope={scope} taskId={selection.taskId} onClose={onClose} onBusy={setBusy} />
+        <TaskDetail {...form} taskId={selection.taskId} />
       ) : (
-        <TaskForm scope={scope} status={selection.status} onClose={onClose} onBusy={setBusy} />
+        <TaskForm {...form} status={selection.status} />
       )}
     </Modal>
   );
 }
 
-function TaskDetail({
-  scope,
-  taskId,
-  onClose,
-  onBusy,
-}: {
+type FormProps = {
   scope: TaskScope;
-  taskId: string;
+  // 保存を終えて閉じる。
   onClose: () => void;
+  // 保存せずに閉じることを求める。
+  onCancel: () => void;
   onBusy: (busy: boolean) => void;
-}) {
-  const query = useGetTask(scope.workspaceId, scope.roadmapId, taskId);
+  onDirty: (dirty: boolean) => void;
+};
+
+function TaskDetail({ taskId, ...form }: FormProps & { taskId: string }) {
+  const { scope } = form;
+  // フォームは開いた時点の値とversionを固定するため、キャッシュではなく取り直した内容で始める。
+  const query = useGetTask(scope.workspaceId, scope.roadmapId, taskId, {
+    query: { refetchOnMount: "always", networkMode: "always" },
+  });
   const [revision, setRevision] = useState(0);
-  if (query.isPending) return <LoadingState />;
-  if (query.error)
+  const [opened, setOpened] = useState(false);
+  if (!opened && query.isSuccess && query.isFetchedAfterMount) setOpened(true);
+  // 一度開いたら、以後の再取得が失敗しても入力中のフォームを残す。
+  if (!opened && !query.error) return <LoadingState />;
+  if (!opened || !query.data)
     return (
       <div className="px-6 pb-6">
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
@@ -135,17 +211,22 @@ function TaskDetail({
     );
   if (query.data.status !== 200) return null;
   return (
-    <TaskForm
-      key={revision}
-      scope={scope}
-      task={query.data.data}
-      onClose={onClose}
-      onBusy={onBusy}
-      onReload={async () => {
-        const result = await query.refetch();
-        if (result.isSuccess) setRevision((value) => value + 1);
-      }}
-    />
+    <>
+      {query.error && (
+        <div className="px-6 pt-2 pb-3">
+          <RefetchNotice error={query.error} onRetry={() => void query.refetch()} />
+        </div>
+      )}
+      <TaskForm
+        {...form}
+        key={revision}
+        task={query.data.data}
+        onReload={async () => {
+          const result = await query.refetch();
+          if (result.isSuccess) setRevision((value) => value + 1);
+        }}
+      />
+    </>
   );
 }
 
@@ -154,21 +235,21 @@ function TaskForm({
   task,
   status = "todo",
   onClose,
+  onCancel,
   onBusy,
+  onDirty,
   onReload,
-}: {
-  scope: TaskScope;
+}: FormProps & {
   task?: Task;
   status?: TaskStatus;
-  onClose: () => void;
-  onBusy: (busy: boolean) => void;
   onReload?: () => Promise<void>;
 }) {
   // 再取得でフォームを自動的に置き換えず、編集開始時のversionと値を保持する。
   const [original] = useState(task);
-  const [input, setInput] = useState<TaskCreate>(() =>
-    task ? taskInput(task) : initialTaskInput(status),
-  );
+  const [initial] = useState<TaskCreate>(() => (task ? taskInput(task) : initialTaskInput(status)));
+  const [input, setInput] = useState(initial);
+  const dirty = isTaskInputChanged(initial, input);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const submitting = useRef(false);
@@ -492,7 +573,7 @@ function TaskForm({
         </fieldset>
       </div>
       <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface-sunken px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-        <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onClose}>
+        <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
           キャンセル
         </Button>
         <Button

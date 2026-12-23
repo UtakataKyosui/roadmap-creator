@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { onlineManager } from "@tanstack/react-query";
 import { ApiError } from "./http";
 import type { Task } from "@roadmapper/api-contract/models";
 import { createQueryClient } from "./query-client";
@@ -309,5 +310,25 @@ describe("再試行方針", () => {
   test("検証エラーと不正なJSONは再試行しない", () => {
     expect(retry(0, new ResponseValidationError([]))).toBe(false);
     expect(retry(0, new SyntaxError("Unexpected token"))).toBe(false);
+  });
+});
+
+describe("オフライン中の更新", () => {
+  test("一時停止せずにすぐ失敗し、復帰しても送り直さない", async () => {
+    const client = createQueryClient();
+    const mutationFn = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    onlineManager.setOnline(false);
+    try {
+      const mutation = client.getMutationCache().build(client, { mutationFn });
+      await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(TypeError);
+      expect(mutation.state.isPaused).toBe(false);
+      onlineManager.setOnline(true);
+      await client.resumePausedMutations();
+      expect(mutationFn).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

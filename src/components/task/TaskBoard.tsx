@@ -12,7 +12,7 @@ import { STATUS_FILL, STATUS_LABEL, TASK_STATUSES } from "@roadmapper/domain/tas
 import { useLocalToday } from "@/hooks/use-local-today";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { PageHeader } from "@/components/layout/AppShell";
-import { ErrorState, LoadingState, Notice } from "@/components/state/StateViews";
+import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { TaskCard } from "@roadmapper/ui/task/TaskCard";
@@ -71,7 +71,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
   };
 
   if (query.isPending) return <LoadingState />;
-  if (query.error) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+  if (!query.data) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   const tasks = query.data;
   return (
     <>
@@ -86,6 +86,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
         }
       />
       <main className="flex flex-1 flex-col gap-3 px-5 pb-7 md:px-7">
+        {query.error && <RefetchNotice error={query.error} onRetry={() => void query.refetch()} />}
         {moving && (
           <Notice tone="progress" role="status">
             移動を保存中…

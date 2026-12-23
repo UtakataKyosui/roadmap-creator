@@ -5,9 +5,7 @@ import { ListMyTasksQueryParams } from "@roadmapper/api-contract/zod/my-tasks/my
 import { addDays } from "@roadmapper/domain/calendar-date";
 import type { Db } from "./db";
 import { parseInput } from "./errors";
-import { taskColumns } from "./tasks";
-
-const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+import { matchesText, taskColumns } from "./tasks";
 
 const orderFor = (sort: string, direction: "asc" | "desc") => {
   const dir = direction === "desc" ? desc : asc;
@@ -96,12 +94,7 @@ export const listMyTasks = async (db: Db, actorId: string, search: URLSearchPara
   if (dues?.length) {
     conditions.push(or(...dues.map((due) => dueCondition(due, query.today)))!);
   }
-  if (query.q) {
-    const pattern = likePattern(query.q);
-    conditions.push(
-      sql`(${tasks.title} like ${pattern} escape '\\' or ${tasks.description} like ${pattern} escape '\\')`,
-    );
-  }
+  if (query.q) conditions.push(matchesText(query.q));
   const where = and(...conditions);
 
   const [rows, [filtered], [summary]] = await Promise.all([

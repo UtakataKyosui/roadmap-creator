@@ -24,6 +24,9 @@ export const useWorkspaceOptions = (workspaceId: string) => {
     memberById,
     labelById,
     isPending: membersQuery.isPending || labelsQuery.isPending,
-    error: membersQuery.error ?? labelsQuery.error,
+    // 取得済みの選択肢があれば、裏の再取得の失敗では選択と保存を止めない。
+    error:
+      (membersQuery.data ? null : membersQuery.error) ??
+      (labelsQuery.data ? null : labelsQuery.error),
   };
 };

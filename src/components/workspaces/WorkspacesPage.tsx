@@ -21,7 +21,7 @@ import {
 } from "@/api/generated/endpoints/workspaces/workspaces";
 import type { Workspace, Project } from "@roadmapper/api-contract/models";
 import { AppHeader, PageHeader } from "@/components/layout/AppShell";
-import { EmptyState, ErrorState, LoadingState } from "@/components/state/StateViews";
+import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cacheProjectName, cacheWorkspaceName, removeWorkspaceCache } from "@/api/cache";
 import { NameEditor } from "./NameEditor";
@@ -240,9 +240,14 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
           )}
         </div>
       </div>
+      {projects.isError && projects.data && (
+        <div className="mt-3">
+          <RefetchNotice error={projects.error} onRetry={() => void projects.refetch()} />
+        </div>
+      )}
       {projects.isPending ? (
         <LoadingState label="プロジェクトを読み込み中…" />
-      ) : projects.isError ? (
+      ) : !projects.data ? (
         <ErrorState error={projects.error} onRetry={() => void projects.refetch()} />
       ) : activeProjects.length ? (
         <ul className="mt-3 flex flex-wrap gap-3">

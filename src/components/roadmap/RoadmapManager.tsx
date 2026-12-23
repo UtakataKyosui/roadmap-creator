@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import {
   ArrowRight,
   BookOpen,
@@ -7,6 +7,7 @@ import {
   Map as MapIcon,
   Pencil,
   Plus,
+  RefreshCw,
   Target,
 } from "lucide-react";
 import { useId, useState } from "react";
@@ -15,12 +16,13 @@ import { invalidateRoadmaps } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
   getGetRoadmapQueryKey,
+  getGetRoadmapQueryOptions,
   useCreateRoadmap,
   useListRoadmaps,
   useUpdateRoadmap,
 } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { ApiError } from "@/api/http";
-import { EmptyState, ErrorState, LoadingState } from "@/components/state/StateViews";
+import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import {
   roadmapPeriodLabel,
@@ -51,6 +53,7 @@ function NameField({
   error,
   onSubmit,
   onCancel,
+  onReload,
 }: {
   initial?: string;
   initialPeriod?: Partial<RoadmapPeriod>;
@@ -61,6 +64,8 @@ function NameField({
   error: string | null;
   onSubmit: (name: string, period: RoadmapPeriod) => void;
   onCancel?: () => void;
+  // 競合したときだけ渡す。入力を最新の内容に置き換える。
+  onReload?: () => void;
 }) {
   const [value, setValue] = useState(initial);
   const [period, setPeriod] = useState<RoadmapPeriod>({
@@ -119,6 +124,19 @@ function NameField({
         ) : (
           hint && <p className="text-[11px] text-subtle-foreground">{hint}</p>
         )}
+        {onReload && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="self-start"
+            disabled={pending}
+            onClick={onReload}
+          >
+            <RefreshCw aria-hidden />
+            最新の内容を読み込む（入力を置き換えます）
+          </Button>
+        )}
         {!onCancel && (
           <div className="mt-2 flex flex-wrap gap-2">
             {["TOEIC 800点を目指す", "基本情報技術者に合格する", "チームで英会話を身につける"].map(
@@ -167,30 +185,59 @@ function RoadmapIcon({ index }: { index: number }) {
 
 function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope; index: number }) {
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
+  // 編集開始時のversionと値を保持する。裏の再取得でversionだけが進み、他の人の変更を上書きするのを防ぐ。
+  const [original, setOriginal] = useState<Roadmap | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const [reloadError, setReloadError] = useState<unknown>(null);
   const update = useUpdateRoadmap();
+  const failure = reloadError ?? update.error;
+  const conflict = update.error instanceof ApiError && update.error.isVersionConflict;
 
-  if (editing) {
+  const reload = async () => {
+    setReloading(true);
+    setReloadError(null);
+    try {
+      const response = await queryClient.fetchQuery({
+        ...getGetRoadmapQueryOptions(scope.workspaceId, roadmap.id),
+        staleTime: 0,
+        networkMode: "always",
+      });
+      if (response.status === 200) {
+        update.reset();
+        setOriginal(response.data);
+      }
+    } catch (error) {
+      setReloadError(error);
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  if (original) {
     return (
       <li className="flex items-start gap-3 bg-surface-sunken px-4 py-3">
         <RoadmapIcon index={index} />
         <NameField
-          initial={roadmap.name}
-          initialPeriod={roadmap}
+          key={original.version}
+          initial={original.name}
+          initialPeriod={original}
           hint="Enterで保存、Escでキャンセル"
           submitLabel="保存"
-          pending={update.isPending}
-          error={update.error ? failureMessage(update.error) : null}
+          pending={update.isPending || reloading}
+          error={failure ? failureMessage(failure) : null}
+          onReload={conflict ? () => void reload() : undefined}
           onCancel={() => {
             update.reset();
-            setEditing(false);
+            setReloadError(null);
+            setOriginal(null);
           }}
-          onSubmit={(name, period) =>
+          onSubmit={(name, period) => {
+            setReloadError(null);
             update.mutate(
               {
                 workspaceId: scope.workspaceId,
                 roadmapId: roadmap.id,
-                data: { version: roadmap.version, name, ...period },
+                data: { version: original.version, name, ...period },
               },
               {
                 onSuccess: (response) => {
@@ -200,14 +247,14 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
                       response,
                     );
                   }
-                  setEditing(false);
+                  setOriginal(null);
                 },
                 // 競合時は最新の状態を取得し直す。入力は保持される。
                 onSettled: () =>
                   invalidateRoadmaps(queryClient, scope.workspaceId, scope.projectId, roadmap.id),
               },
-            )
-          }
+            );
+          }}
         />
       </li>
     );
@@ -234,7 +281,7 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
         variant="outline"
         size="icon"
         aria-label={`「${roadmap.name}」の名称と期間を編集`}
-        onClick={() => setEditing(true)}
+        onClick={() => setOriginal(roadmap)}
       >
         <Pencil />
       </Button>
@@ -245,30 +292,33 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
 export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const scope = { workspaceId, projectId };
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const router = useRouter();
   const roadmaps = useListRoadmaps(workspaceId, projectId);
-  const create = useCreateRoadmap();
+  // フック側のonSuccessはPromiseの完了までisPendingを保つ。画面が移るまで再送信させない。
+  const create = useCreateRoadmap({
+    mutation: {
+      onMutate: () => router.state.location.pathname,
+      onSuccess: async (response, _variables, startedAt) => {
+        await invalidateRoadmaps(queryClient, workspaceId, projectId);
+        if (response.status !== 201) return;
+        // 応答を待つ間に別の画面へ移っていたら、連れ戻さない。
+        if (router.state.location.pathname !== startedAt) return;
+        // 作成後はマップへ進み、目標に必要な学習ステップを追加する。
+        await router.navigate({
+          to: "/w/$workspaceId/p/$projectId/r/$roadmapId/map",
+          params: { ...scope, roadmapId: response.data.id },
+        });
+      },
+    },
+  });
   const listId = useId();
   const createId = useId();
 
   const submitCreate = (name: string, period: RoadmapPeriod) =>
-    create.mutate(
-      { workspaceId, projectId, data: { name, ...period } },
-      {
-        onSuccess: async (response) => {
-          await invalidateRoadmaps(queryClient, workspaceId, projectId);
-          if (response.status !== 201) return;
-          // 作成後はマップへ進み、目標に必要な学習ステップを追加する。
-          await navigate({
-            to: "/w/$workspaceId/p/$projectId/r/$roadmapId/map",
-            params: { ...scope, roadmapId: response.data.id },
-          });
-        },
-      },
-    );
+    create.mutate({ workspaceId, projectId, data: { name, ...period } });
 
   if (roadmaps.isPending) return <LoadingState />;
-  if (roadmaps.error)
+  if (!roadmaps.data)
     return <ErrorState error={roadmaps.error} onRetry={() => roadmaps.refetch()} />;
 
   const items = roadmaps.data.status === 200 ? roadmaps.data.data.filter((r) => !r.archivedAt) : [];
@@ -300,6 +350,9 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
           </span>
         </div>
       </div>
+      {roadmaps.error && (
+        <RefetchNotice error={roadmaps.error} onRetry={() => void roadmaps.refetch()} />
+      )}
       {items.length === 0 ? (
         <div className="rounded-md border bg-surface">
           <EmptyState

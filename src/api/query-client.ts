@@ -33,7 +33,8 @@ export const createQueryClient = () => {
         retry: shouldRetry,
       },
       // 更新系は二重実行を避けるため再試行しない。
-      mutations: { retry: false },
+      // オフラインでも一時停止せずすぐ失敗させ、復帰時に古い操作が勝手に送信されないようにする。
+      mutations: { retry: false, networkMode: "always" },
     },
   });
   return client;
