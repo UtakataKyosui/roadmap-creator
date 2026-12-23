@@ -122,3 +122,16 @@ test("入力の変更の有無を、元に戻した場合も含めて判定す�
   expect(isTaskInputChanged(initial, { ...initial, title: "下書き" })).toBe(true);
   expect(isTaskInputChanged(initial, { ...initial, labelIds: ["a"] })).toBe(true);
 });
+
+test("ラベルは順序の違いを変更とみなさず、追加・削除・入れ替えだけを変更とする", () => {
+  const current = { ...task("a", "a0"), labelIds: ["x", "y"] };
+  const original = taskInput(current);
+  const reordered = { ...original, labelIds: ["y", "x"] };
+  expect(isTaskInputChanged(original, reordered)).toBe(false);
+  expect(taskPatch(current, reordered)).toEqual({ version: 3 });
+  for (const labelIds of [["x", "y", "z"], ["x"], [], ["x", "z"]]) {
+    const input = { ...original, labelIds };
+    expect(isTaskInputChanged(original, input)).toBe(true);
+    expect(taskPatch(current, input)).toEqual({ version: 3, labelIds });
+  }
+});
