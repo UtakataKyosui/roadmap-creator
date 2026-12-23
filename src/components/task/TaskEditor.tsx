@@ -9,7 +9,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { useCreateTask, useGetTask, useUpdateTask } from "@/api/generated/endpoints/tasks/tasks";
@@ -280,7 +280,8 @@ function TaskForm({
   const [initial] = useState<TaskCreate>(() => (task ? taskInput(task) : initialTaskInput(status)));
   const [input, setInput] = useState(initial);
   const dirty = isTaskInputChanged(initial, input);
-  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
+  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const submitting = useRef(false);
