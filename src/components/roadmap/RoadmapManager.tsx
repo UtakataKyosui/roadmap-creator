@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import {
   ArrowRight,
   BookOpen,
@@ -198,10 +198,7 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
   const [reloadError, setReloadError] = useState<unknown>(null);
   const update = useUpdateRoadmap();
   const [duplicating, setDuplicating] = useState(false);
-  const openMap = useOpenNewRoadmap(scope);
-  const duplicate = useDuplicateRoadmap({
-    mutation: { onSuccess: (response) => openMap(response.data.id) },
-  });
+  const duplicate = useDuplicateRoadmap({ mutation: useOpenNewRoadmap(scope) });
   const failure = reloadError ?? update.error;
   const conflict = update.error instanceof ApiError && update.error.isVersionConflict;
 
@@ -341,23 +338,25 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
 // フック側のonSuccessで待つと、画面が移るまでisPendingが続き、再送信を防げる。
 const useOpenNewRoadmap = (scope: Scope) => {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  return async (roadmapId: string) => {
-    await invalidateRoadmaps(queryClient, scope.workspaceId, scope.projectId);
-    await navigate({
-      to: "/w/$workspaceId/p/$projectId/r/$roadmapId/map",
-      params: { ...scope, roadmapId },
-    });
+  const router = useRouter();
+  return {
+    onMutate: () => router.state.location.pathname,
+    onSuccess: async (response: { data: Roadmap }, _variables: unknown, startedAt: string) => {
+      await invalidateRoadmaps(queryClient, scope.workspaceId, scope.projectId);
+      // 応答を待つ間に別の画面へ移っていたら、連れ戻さない。
+      if (router.state.location.pathname !== startedAt) return;
+      await router.navigate({
+        to: "/w/$workspaceId/p/$projectId/r/$roadmapId/map",
+        params: { ...scope, roadmapId: response.data.id },
+      });
+    },
   };
 };
 
 export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const scope = { workspaceId, projectId };
   const roadmaps = useListRoadmaps(workspaceId, projectId);
-  const openMap = useOpenNewRoadmap(scope);
-  const create = useCreateRoadmap({
-    mutation: { onSuccess: (response) => openMap(response.data.id) },
-  });
+  const create = useCreateRoadmap({ mutation: useOpenNewRoadmap(scope) });
   const listId = useId();
   const createId = useId();
 
