@@ -7,9 +7,9 @@ import type { Db } from "../db";
 
 const migrationsDir = new URL("../../../db/migrations/", import.meta.url);
 
-const migrationStatements = () =>
+const migrationStatements = (select: (name: string) => boolean) =>
   readdirSync(migrationsDir)
-    .filter((name) => name.endsWith(".sql"))
+    .filter((name) => name.endsWith(".sql") && select(name))
     .sort()
     .flatMap((name) =>
       readFileSync(new URL(name, migrationsDir), "utf8")
@@ -18,12 +18,24 @@ const migrationStatements = () =>
         .filter(Boolean),
     );
 
+export const applyMigrations = (sqlite: DatabaseSync, select: (name: string) => boolean) => {
+  for (const statement of migrationStatements(select)) sqlite.exec(statement);
+};
+
+// D1はLIKEのパターンが50バイトを超えるとエラーにするが、node:sqliteの上限は緩く、テストで見逃す。
+// 利用者の入力をLIKEで照合する実装に戻らないよう、テスト用DBではLIKEそのものを失敗させる。
+const forbidLike = (sqlite: DatabaseSync) =>
+  sqlite.function("like", { varargs: true }, () => {
+    throw new Error("D1のLIKEは50バイトまでのため使わない（matchesTextを使う）");
+  });
+
 // 本番のD1と同じスキーマを、メモリ上のSQLiteに生成済みのマイグレーションで作る。
 // D1と同様に、外部キーを有効にし、batchを1つのトランザクションとして実行する。
 export const createTestDb = (options: { failOn?: RegExp } = {}) => {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const statement of migrationStatements()) sqlite.exec(statement);
+  applyMigrations(sqlite, () => true);
+  forbidLike(sqlite);
 
   const run = (sql: string, params: unknown[], method: string) => {
     if (options.failOn?.test(sql)) throw new Error("simulated database failure");

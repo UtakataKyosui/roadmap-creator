@@ -483,6 +483,54 @@ describe("並べ替えと列間移動", () => {
     expect(await titles()).toEqual(["a", ...inserted.toReversed(), "z"]);
   });
 
+  test("同じ列への同時の作成・移動でもsortOrderは重複せず、間へ移動できる", async () => {
+    const movers = await Promise.all(
+      ["m1", "m2", "m3"].map((title) => makeTask({ title, status: "review" })),
+    );
+    const created = await Promise.all(["a", "b", "c"].map((title) => makeTask({ title })));
+    await Promise.all(
+      movers.map((task, i) =>
+        updateTask(db, userId, workspaceId, roadmapId, task.id, {
+          version: 1,
+          status: "todo",
+          // ラベルの付け替えを伴う更新（batch）も再試行できる。
+          ...(i === 0 && { labelIds: [labelA] }),
+        }),
+      ),
+    );
+    const { items } = await listTasks(
+      db,
+      userId,
+      workspaceId,
+      roadmapId,
+      new URLSearchParams("status=todo"),
+    );
+    expect(items).toHaveLength(6);
+    expect(new Set(items.map((task) => task.sortOrder)).size).toBe(6);
+    expect(
+      items.every((task) => task.version === (created.some((c) => c.id === task.id) ? 1 : 2)),
+    ).toBe(true);
+    expect(items.find((task) => task.id === movers[0].id)?.labelIds).toEqual([labelA]);
+
+    const moved = await makeTask({ title: "between", status: "done" });
+    await updateTask(db, userId, workspaceId, roadmapId, moved.id, {
+      version: 1,
+      status: "todo",
+      beforeTaskId: items[0].id,
+      afterTaskId: items[1].id,
+    });
+    expect((await titles("status=todo"))[1]).toBe("between");
+  });
+
+  test("採番の再試行を使い切ると422になり、何も書き込まない", async () => {
+    // どのキーで書き込んでも重複する状況を、書き込みの失敗で再現する。
+    sqlite.exec(
+      "CREATE TRIGGER taken BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: tasks.roadmap_id, tasks.status, tasks.sort_order'); END",
+    );
+    expect(await details(makeTask({ title: "x" }))).toEqual(["/status"]);
+    expect(await titles()).toEqual([]);
+  });
+
   test("移動先の列にないタスクや、自分自身の指定は422", async () => {
     const a = await makeTask({ title: "a" });
     const b = await makeTask({ title: "b", status: "done" });
@@ -598,6 +646,12 @@ describe("タスク一覧", () => {
     expect(await titles("q=実")).toEqual(["実装"]);
     expect(await titles("q=100%25_")).toEqual(["設計"]);
     expect(await titles("q=%25")).toEqual(["設計"]);
+
+    // D1のLIKEの上限（50バイト）を超える長さでも検索できる。
+    const long = "あ%_\\".repeat(50);
+    await makeTask({ title: "Long", description: `前${long}後` });
+    expect(await titles(new URLSearchParams({ q: long }).toString())).toEqual(["Long"]);
+    expect(await titles("q=lONG")).toEqual(["Long"]);
   });
 
   test("並べ替え: 期限日は未設定を末尾に、優先度は緊急が最大", async () => {

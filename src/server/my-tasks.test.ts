@@ -123,6 +123,8 @@ describe("マイタスク", () => {
     await add("100%達成");
     await add("1000達成");
     expect(await titles({ q: "100%" })).toEqual(["100%達成"]);
+    await add("あ%_\\".repeat(50));
+    expect(await titles({ q: "あ%_\\".repeat(50) })).toHaveLength(1);
   });
 
   test("期限の昇順は期限なしを末尾にし、降順でも期限なしは末尾", async () => {

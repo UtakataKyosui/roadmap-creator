@@ -97,7 +97,7 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 ### タスクの並び順
 
-- `sortOrder` は fractional indexing のキー。作成時は同じ Roadmap・同じ status 列の末尾に採番する。
+- `sortOrder` は fractional indexing のキー。作成時は同じ Roadmap・同じ status 列の末尾に採番する。列内での重複は一意索引で防ぎ、同時の作成・移動でキーが重なったときは採番し直して再試行する。
 - `PATCH` で `beforeTaskId` / `afterTaskId` を送ると、移動先の列でその間に入る。`null` は先頭／末尾。片方を省略すると、省略した側は列内で隣接するタスクを境界にする。status だけ変えると移動先の列の末尾に入る。
 - status と sortOrder は同じ `UPDATE` で更新する。移動先の列にないタスクや、順序が逆転した指定は 422。
 

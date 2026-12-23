@@ -176,7 +176,7 @@ export const tasks = sqliteTable(
     version: integer("version").notNull().default(1),
   },
   (t) => [
-    index("tasks_roadmap_status_order_idx").on(t.roadmapId, t.status, t.sortOrder),
+    uniqueIndex("tasks_roadmap_status_order_unique").on(t.roadmapId, t.status, t.sortOrder),
     index("tasks_assignee_idx").on(t.assigneeId),
     uniqueIndex("tasks_id_workspace_unique").on(t.id, t.workspaceId),
     foreignKey({
