@@ -38,7 +38,7 @@ describe("sortOrderの一意索引のマイグレーション", () => {
     sqlite.exec("PRAGMA foreign_keys = ON");
     applyMigrations(sqlite, (name) => name < target);
     seedTestDb(sqlite);
-    // キーの桁が変わる境界（62件目、3906件目）をまたぐ件数にする。
+    // 62進の繰り上がり（62件目、3844件目）をまたぐ件数にする。
     for (let i = 0; i < 3910; i++) {
       insertTask(sqlite, `t${String(9999 - i)}`, "todo", `a${Math.floor(i / 500)}`);
     }

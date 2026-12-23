@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import {
   ArrowRight,
   BookOpen,
@@ -292,16 +292,19 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
 export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const scope = { workspaceId, projectId };
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const router = useRouter();
   const roadmaps = useListRoadmaps(workspaceId, projectId);
   // フック側のonSuccessはPromiseの完了までisPendingを保つ。画面が移るまで再送信させない。
   const create = useCreateRoadmap({
     mutation: {
-      onSuccess: async (response) => {
+      onMutate: () => router.state.location.pathname,
+      onSuccess: async (response, _variables, startedAt) => {
         await invalidateRoadmaps(queryClient, workspaceId, projectId);
         if (response.status !== 201) return;
+        // 応答を待つ間に別の画面へ移っていたら、連れ戻さない。
+        if (router.state.location.pathname !== startedAt) return;
         // 作成後はマップへ進み、目標に必要な学習ステップを追加する。
-        await navigate({
+        await router.navigate({
           to: "/w/$workspaceId/p/$projectId/r/$roadmapId/map",
           params: { ...scope, roadmapId: response.data.id },
         });
