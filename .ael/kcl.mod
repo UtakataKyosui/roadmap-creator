@@ -18,4 +18,6 @@ ignore = [
   "scripts/**",
   "designs/**",
   "public/**",
+  # 外部から取り込んだ Agent Skill (docs/agent-skills.md)
+  ".agents/**",
 ]

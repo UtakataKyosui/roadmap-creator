@@ -58,7 +58,7 @@ pnpm ael map
 
 [`.ael/system.k`](../.ael/system.k) にあるのは、パッケージの依存方向（`api-contract` ← `domain` ← `ui` ← アプリ）だけ。振る舞いや設計判断は書いていない。同じ方針は `vite.config.ts` の lint にもあるため、依存の方針を変えるときは両方を直す。
 
-- `ael check` が見るのはソースの静的 import。対象外のパス（生成クライアント、設定ファイル、`scripts/`、`designs/`、`public/`）は [`.ael/kcl.mod`](../.ael/kcl.mod) の `ignore` にある
+- `ael check` が見るのはソースの静的 import。対象外のパス（生成クライアント、設定ファイル、`scripts/`、`designs/`、`public/`、`.agents/`）は [`.ael/kcl.mod`](../.ael/kcl.mod) の `ignore` にある
 - `.ael/` に未コミットの変更があると、`ael check` は承認の必要な仕様変更として失敗する。内容を確認したら `pnpm ael check --yes` で検査する
 - `.ael/.gen/` は実行時に生成されるためコミットしない
 
