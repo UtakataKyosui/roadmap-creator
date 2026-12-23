@@ -16,6 +16,7 @@ import {
   validateRoadmapPeriod,
   type RoadmapPeriod,
 } from "@roadmapper/domain/roadmap";
+import { fieldClass } from "@roadmapper/ui/lib/field";
 
 export function PeriodFields({
   value,
@@ -30,15 +31,15 @@ export function PeriodFields({
 }) {
   const id = useId();
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex max-w-md flex-wrap gap-3">
       {(
         [
           ["startDate", "開始日"],
           ["dueDate", "完了予定日"],
         ] as const
       ).map(([key, label]) => (
-        <div key={key} className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-${key}`} className="text-xs font-semibold">
+        <div key={key} className="flex min-w-36 flex-1 flex-col gap-1.5">
+          <label htmlFor={`${id}-${key}`} className="text-[13px] font-semibold">
             {label}
           </label>
           <input
@@ -49,7 +50,7 @@ export function PeriodFields({
             onChange={(event) => onChange({ ...value, [key]: event.target.value || null })}
             aria-invalid={errorId ? true : undefined}
             aria-describedby={errorId}
-            className="h-9 rounded-sm border border-border-strong bg-surface px-3 text-xs focus:border-indigo focus:outline-none"
+            className={fieldClass}
           />
         </div>
       ))}
@@ -73,7 +74,7 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
 
   if (!editing)
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
         <CalendarDays aria-hidden className="size-4" />
         <span>{roadmapPeriodLabel(roadmap)}</span>
         <Button
@@ -87,14 +88,17 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
           }}
         >
           <Pencil aria-hidden />
-          期間を設定
+          <span>
+            <span className="max-sm:sr-only">期間を</span>
+            {roadmap.startDate || roadmap.dueDate ? "変更" : "設定"}
+          </span>
         </Button>
       </div>
     );
 
   return (
     <form
-      className="mt-3 space-y-3 rounded-sm border bg-surface-sunken p-3"
+      className="mt-2 space-y-3 rounded-sm border bg-surface-sunken p-3"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();

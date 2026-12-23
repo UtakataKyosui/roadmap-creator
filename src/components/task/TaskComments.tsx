@@ -5,6 +5,8 @@ import { useId, useRef, useState } from "react";
 import type { Comment } from "@roadmapper/api-contract/models";
 import { formatCommentTime, validateComment } from "@roadmapper/domain/comment";
 import { Button } from "@roadmapper/ui/components/ui/button";
+import { fieldClass } from "@roadmapper/ui/lib/field";
+import { cn } from "@roadmapper/ui/lib/utils";
 import { invalidateComments } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
@@ -42,22 +44,25 @@ export function TaskComments({
   const message = invalid ?? (create.error ? apiErrorMessage(create.error) : null);
 
   return (
-    <section aria-labelledby={`${id}-title`} className="space-y-3 border-t px-6 py-5">
+    <section
+      aria-labelledby={`${id}-title`}
+      className="space-y-3 border-t bg-surface-sunken px-6 py-5"
+    >
       <div>
         <h3
           id={`${id}-title`}
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm font-bold outline-none"
+          className="text-base font-bold outline-none"
         >
           学習メモ
           {comments.data && (
-            <span className="ml-2 rounded-full bg-surface-subtle px-[7px] text-[11px]">
+            <span className="ml-2 text-[13px] font-normal text-muted-foreground tabular-nums">
               {items.length}
             </span>
           )}
         </h3>
-        <p className="mt-1 text-xs text-subtle-foreground">
+        <p className="mt-1 text-[13px] text-muted-foreground">
           学んだことを残しましょう。メンバー全員が読めます。
         </p>
       </div>
@@ -70,10 +75,10 @@ export function TaskComments({
         <RefetchNotice error={comments.error} onRetry={() => void comments.refetch()} />
       )}
       {comments.data && items.length === 0 && (
-        <p className="text-xs text-subtle-foreground">まだメモがありません。</p>
+        <p className="text-[13px] text-muted-foreground">まだメモがありません。</p>
       )}
       {items.length > 0 && (
-        <ul className="divide-y rounded-sm border">
+        <ul className="divide-y rounded-sm border bg-surface">
           {items.map((comment) => (
             <CommentItem
               key={comment.id}
@@ -109,14 +114,14 @@ export function TaskComments({
           );
         }}
       >
-        <label htmlFor={`${id}-body`} className="mb-1.5 block text-xs font-semibold">
+        <label htmlFor={`${id}-body`} className="mb-1.5 block text-[13px] font-semibold">
           メモを追加
         </label>
         <textarea
           id={`${id}-body`}
           ref={inputRef}
           rows={3}
-          className="w-full rounded-sm border border-border-strong bg-surface-sunken px-3 py-2.5 text-[13px] leading-normal focus:border-indigo focus:bg-surface focus:outline-none aria-invalid:border-destructive read-only:opacity-60"
+          className={cn(fieldClass, "h-auto w-full py-2.5 leading-normal read-only:opacity-60")}
           placeholder="例：第1章を読み終えた。用語が難しいので、明日もう一度見直す"
           value={draft}
           readOnly={create.isPending}
@@ -128,7 +133,7 @@ export function TaskComments({
           }}
         />
         {message && (
-          <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-danger">
+          <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] text-danger">
             {message}
           </p>
         )}
@@ -183,14 +188,14 @@ function CommentItem({
           </Button>
         )}
       </div>
-      <p className="text-[13px] leading-relaxed break-words whitespace-pre-wrap">{comment.body}</p>
+      <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{comment.body}</p>
       {asking && (
         <div
           role="group"
           aria-label="メモの削除の確認"
           className="flex flex-wrap items-center justify-end gap-2"
         >
-          <p role="alert" className="min-w-0 flex-1 basis-40 text-xs text-danger">
+          <p role="alert" className="min-w-0 flex-1 basis-40 text-[13px] text-danger">
             {remove.error ? apiErrorMessage(remove.error) : "削除すると元に戻せません。"}
           </p>
           <Button

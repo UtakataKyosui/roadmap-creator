@@ -39,7 +39,7 @@ const PROGRESS_PERCENT: Record<TaskStatus, number> = {
 
 export const progressPercent = (status: TaskStatus) => PROGRESS_PERCENT[status];
 
-// 色はui-design.penのステータス色（未着手=グレー、進行中=indigo、レビュー=amber、完了=teal）。
+// ステータス色（未着手=グレー、進行中=indigo、振り返り=amber、完了=teal）。値は src/styles/app.css が持つ。
 export const STATUS_TONE: Record<TaskStatus, string> = {
   todo: "bg-surface-subtle text-muted-foreground",
   in_progress: "bg-indigo-tint text-indigo",

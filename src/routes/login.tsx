@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Map as MapIcon } from "lucide-react";
 import { useState } from "react";
 import { authClient } from "@/api/auth-client";
+import { BrandedPanel } from "@/components/layout/Brand";
 import { Notice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { loginErrorMessage, loginUrl, safeRedirect } from "@roadmapper/domain/auth-redirect";
@@ -47,29 +47,24 @@ function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-surface-subtle p-6">
-      <section className="flex w-full max-w-sm flex-col gap-5 rounded-lg border bg-surface p-8">
-        <div className="flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-[8px] bg-indigo text-white">
-            <MapIcon aria-hidden className="size-5" />
-          </span>
-          <span className="text-lg font-semibold">Roadmap Studio</span>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-xl font-bold">登録・ログイン</h1>
-          <p className="text-xs leading-normal text-subtle-foreground">
-            Googleアカウントで登録・ログインします。初めての方はアカウントが自動で作成されます。
-          </p>
-        </div>
-        {message && (
-          <Notice tone="error" role="alert">
-            {message}
-          </Notice>
-        )}
-        <Button size="lg" disabled={pending} onClick={continueWithGoogle}>
-          {pending ? "Googleへ移動しています…" : message ? "もう一度Googleで続行" : "Googleで続行"}
-        </Button>
-      </section>
-    </main>
+    <BrandedPanel>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-[22px] font-bold">登録・ログイン</h1>
+        <p className="text-sm text-muted-foreground">
+          目標までの道のりを小さなステップに分けて、自分やチームのペースで学べます。
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Googleアカウントで登録・ログインします。初めての方はアカウントが自動で作成されます。
+        </p>
+      </div>
+      {message && (
+        <Notice tone="error" role="alert">
+          {message}
+        </Notice>
+      )}
+      <Button size="lg" disabled={pending} onClick={continueWithGoogle}>
+        {pending ? "Googleへ移動しています…" : message ? "もう一度Googleで続行" : "Googleで続行"}
+      </Button>
+    </BrandedPanel>
   );
 }

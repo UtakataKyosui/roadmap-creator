@@ -23,8 +23,8 @@ function ProjectPage() {
 
   return (
     <AppShell workspace={workspace} project={project} trail={[workspaceName, projectName]}>
-      <PageHeader title="ロードマップ" description="目標を決めて、学びの道筋をつくりましょう" />
-      <main className="p-6">
+      <main className="page-column">
+        <PageHeader title="ロードマップ" description="目標を決めて、学びの道筋をつくりましょう" />
         <RoadmapManager workspaceId={workspaceId} projectId={projectId} />
       </main>
     </AppShell>

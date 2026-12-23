@@ -9,8 +9,7 @@ export function Avatar({
   user?: Pick<User, "name" | "avatarUrl">;
   className?: string;
 }) {
-  const base =
-    "inline-flex size-[22px] shrink-0 items-center justify-center rounded-full text-[10px]";
+  const base = "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px]";
   if (!user) {
     return (
       <span
@@ -29,7 +28,7 @@ export function Avatar({
     <span
       role="img"
       aria-label={user.name}
-      className={cn(base, "bg-indigo font-semibold text-white", className)}
+      className={cn(base, "bg-indigo-tint font-semibold text-indigo-strong", className)}
     >
       {Array.from(user.name)[0]}
     </span>

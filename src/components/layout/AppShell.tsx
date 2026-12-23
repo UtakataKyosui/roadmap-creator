@@ -1,11 +1,11 @@
 import { Link, useRouteContext, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   LayoutList,
   ListChecks,
   LogOut,
-  Sprout,
   Building2,
   Users,
 } from "lucide-react";
@@ -20,6 +20,7 @@ import { Avatar } from "@roadmapper/ui/task/Avatar";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import type { View } from "@roadmapper/domain/breadcrumb";
 import { cn } from "@roadmapper/ui/lib/utils";
+import { Brand } from "./Brand";
 
 type Named = { id: string; name: string };
 
@@ -75,16 +76,10 @@ export function AppHeader({
   const workspacePage = pathname === "/" || pathname === "/workspaces";
 
   return (
-    <header className="app-header shrink-0 border-b bg-surface">
+    <header className="shrink-0 border-b bg-surface">
       <div className="header-main">
-        <Link
-          to="/"
-          className="header-brand flex shrink-0 items-center gap-3 text-[15px] font-semibold"
-        >
-          <span className="flex size-8 items-center justify-center rounded-[10px] bg-indigo text-white">
-            <Sprout aria-hidden className="size-4" />
-          </span>
-          <span>Roadmap Studio</span>
+        <Link to="/" className="header-brand flex shrink-0 items-center">
+          <Brand />
         </Link>
         <nav aria-label="メインナビゲーション" className="header-navigation">
           <Link
@@ -152,28 +147,26 @@ export function AppHeader({
       </div>
       <div className="header-context">
         <nav aria-label="パンくず" className="min-w-0 flex-1 overflow-hidden">
-          <ol className="flex items-center gap-1.5 text-xs text-subtle-foreground">
+          <ol className="flex items-center gap-1.5 text-[13px] text-subtle-foreground">
             {trail.map((item, index) => {
               const current = index === trail.length - 1;
-              // 狭い画面では現在地とその1つ上だけを出す。
-              const hiddenOnMobile = index < trail.length - 2;
+              // 狭い画面では1つだけ出す。ロードマップの中では名前と表示がすぐ下に見えるため、
+              // 一覧へ戻るリンク（プロジェクト）を、ほかの画面では現在地を出す。
+              const shownOnMobile = index === (trail.length > 2 ? 1 : trail.length - 1);
               return (
                 <Fragment key={index}>
                   {index > 0 && (
-                    <ChevronRight
-                      aria-hidden
-                      className={cn(
-                        "size-3 shrink-0",
-                        index <= trail.length - 2 && "max-sm:hidden",
-                      )}
-                    />
+                    <ChevronRight aria-hidden className="size-3 shrink-0 max-sm:hidden" />
+                  )}
+                  {shownOnMobile && !current && (
+                    <ChevronLeft aria-hidden className="size-4 shrink-0 sm:hidden" />
                   )}
                   <li
                     aria-current={current ? "page" : undefined}
                     className={cn(
-                      "truncate",
+                      "truncate pointer-coarse:[&>a]:inline-block pointer-coarse:[&>a]:py-3",
                       current && "font-semibold text-foreground",
-                      hiddenOnMobile && "max-sm:hidden",
+                      !shownOnMobile && "max-sm:hidden",
                     )}
                   >
                     {item}
@@ -224,7 +217,7 @@ function UserMenu() {
         </span>
       )}
       <Avatar user={user} />
-      <span className="hidden max-w-32 truncate text-xs lg:inline">{user.name}</span>
+      <span className="hidden max-w-32 truncate text-[13px] lg:inline">{user.name}</span>
       <Button
         variant="ghost"
         size="sm"
@@ -262,7 +255,7 @@ function RoadmapSwitcher({
       </label>
       <select
         id="header-roadmap"
-        className="header-roadmap-select h-8 appearance-none rounded-sm border bg-surface py-1 pr-8 pl-3 text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-indigo"
+        className="header-roadmap-select h-9 appearance-none rounded-sm border border-border-strong bg-surface pr-8 pl-3 text-[13px] text-muted-foreground"
         value={roadmap?.id ?? ""}
         disabled={!enabled || roadmaps.isPending || roadmaps.isError || items.length === 0}
         onChange={(event) => {
@@ -295,27 +288,39 @@ function RoadmapSwitcher({
       </select>
       <ChevronDown
         aria-hidden
-        className="pointer-events-none absolute top-2 right-2 size-4 text-muted-foreground"
+        className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
       />
     </div>
   );
 }
 
-// 各画面の見出し行。説明文と右端の操作を任意で持つ。
-export function PageHeader({
+// 一覧や設定の画面の見出し。画面の名前と、必要なら1文の説明を置く。
+export function PageHeader({ title, description }: { title: string; description?: string }) {
+  return (
+    <div className="mb-6">
+      <h1 className="text-[22px] font-bold">{title}</h1>
+      {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+    </div>
+  );
+}
+
+// ロードマップの各表示の操作行。表示名はタブで見えているため、見出しは読み上げだけに使う。
+export function ViewToolbar({
   title,
-  description,
+  children,
   actions,
 }: {
   title: string;
-  description?: string;
-  actions?: ReactNode;
+  children?: ReactNode;
+  actions: ReactNode;
 }) {
   return (
-    <div className="page-header flex min-h-20 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-7 py-4">
-      <h2 className="text-base font-bold">{title}</h2>
-      {description && <p className="text-xs text-subtle-foreground">{description}</p>}
-      {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
+    <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 px-(--gutter) py-3">
+      <h2 className="sr-only">{title}</h2>
+      {children}
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
+        {actions}
+      </div>
     </div>
   );
 }

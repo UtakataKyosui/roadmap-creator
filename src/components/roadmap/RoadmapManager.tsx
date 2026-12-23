@@ -1,15 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import {
-  ArrowRight,
-  BookOpen,
+  ChevronRight,
   CircleAlert,
   Copy,
   Map as MapIcon,
   Pencil,
   Plus,
   RefreshCw,
-  Target,
 } from "lucide-react";
 import { useId, useState } from "react";
 import type { Roadmap } from "@roadmapper/api-contract/models";
@@ -34,6 +32,7 @@ import {
   type RoadmapPeriod,
 } from "@roadmapper/domain/roadmap";
 import { PeriodFields } from "./RoadmapPeriod";
+import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
 
 type Scope = { workspaceId: string; projectId: string };
@@ -84,7 +83,8 @@ function NameField({
 
   return (
     <form
-      className="flex flex-1 flex-wrap items-start gap-2"
+      // 作成フォームは縦に積み、一覧の中の編集・複製では入力欄の右に操作を並べる。
+      className={cn("flex flex-wrap items-start gap-3", !onCancel && "flex-col items-stretch")}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -95,8 +95,10 @@ function NameField({
         if (result.ok && !dateError) onSubmit(result.name, period);
       }}
     >
-      <div className="flex min-w-0 flex-1 basis-full flex-col gap-1.5 sm:basis-0">
-        <label htmlFor={inputId} className={label ? "text-xs font-semibold" : "sr-only"}>
+      <div
+        className={cn("flex min-w-0 flex-1 flex-col gap-1.5", onCancel && "basis-full sm:basis-0")}
+      >
+        <label htmlFor={inputId} className={label ? "text-[13px] font-semibold" : "sr-only"}>
           {label ?? "ロードマップの名称"}
         </label>
         <input
@@ -113,8 +115,25 @@ function NameField({
           aria-describedby={shown ? errorId : undefined}
           autoFocus={onCancel !== undefined}
           placeholder="例：TOEIC 800点を目指す"
-          className="h-9 w-full rounded-sm border border-border-strong bg-surface px-3 text-[13px] focus:border-indigo focus:outline-none aria-invalid:border-destructive"
+          className={cn(fieldClass, "w-full")}
         />
+        {!onCancel && (
+          <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="目標の例">
+            {["TOEIC 800点を目指す", "基本情報技術者に合格する", "チームで英会話を身につける"].map(
+              (example) => (
+                <button
+                  key={example}
+                  type="button"
+                  disabled={pending}
+                  className="rounded-full border border-border-strong px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-indigo hover:text-indigo"
+                  onClick={() => setValue(example)}
+                >
+                  {example}
+                </button>
+              ),
+            )}
+          </div>
+        )}
         {withPeriod && (
           <PeriodFields
             value={period}
@@ -124,12 +143,12 @@ function NameField({
           />
         )}
         {shown ? (
-          <p id={errorId} role="alert" className="flex items-center gap-1 text-xs text-danger">
+          <p id={errorId} role="alert" className="flex items-center gap-1 text-[13px] text-danger">
             <CircleAlert aria-hidden className="size-3.5 shrink-0" />
             {shown}
           </p>
         ) : (
-          hint && <p className="text-[11px] text-subtle-foreground">{hint}</p>
+          hint && <p className="text-[13px] text-muted-foreground">{hint}</p>
         )}
         {onReload && (
           <Button
@@ -144,25 +163,8 @@ function NameField({
             最新の内容を読み込む（入力を置き換えます）
           </Button>
         )}
-        {!onCancel && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {["TOEIC 800点を目指す", "基本情報技術者に合格する", "チームで英会話を身につける"].map(
-              (example) => (
-                <button
-                  key={example}
-                  type="button"
-                  disabled={pending}
-                  className="rounded-full border bg-surface-sunken px-3 py-1.5 text-[10px] text-muted-foreground transition-colors hover:border-indigo hover:text-indigo"
-                  onClick={() => setValue(example)}
-                >
-                  {example}
-                </button>
-              ),
-            )}
-          </div>
-        )}
       </div>
-      <div className={cn("flex gap-2", label && "sm:pt-[22px]")}>
+      <div className={cn("flex gap-2", onCancel ? label && "sm:pt-[26px]" : "[&>button]:flex-1")}>
         <Button type="submit" size="lg" disabled={pending}>
           {!onCancel && <Plus aria-hidden />}
           {pending ? "保存中…" : submitLabel}
@@ -177,20 +179,7 @@ function NameField({
   );
 }
 
-const ICON_TONE = ["text-indigo", "text-teal", "text-amber"];
-
-function RoadmapIcon({ index }: { index: number }) {
-  return (
-    <span
-      aria-hidden
-      className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-surface-subtle"
-    >
-      <MapIcon className={cn("size-4", ICON_TONE[index % ICON_TONE.length])} />
-    </span>
-  );
-}
-
-function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope; index: number }) {
+function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
   const queryClient = useQueryClient();
   // 編集開始時のversionと値を保持する。裏の再取得でversionだけが進み、他の人の変更を上書きするのを防ぐ。
   const [original, setOriginal] = useState<Roadmap | null>(null);
@@ -224,8 +213,7 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
 
   if (original) {
     return (
-      <li className="flex items-start gap-3 bg-surface-sunken px-4 py-3">
-        <RoadmapIcon index={index} />
+      <li className="bg-surface-sunken p-5">
         <NameField
           key={original.version}
           initial={original.name}
@@ -271,8 +259,7 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
 
   if (duplicating) {
     return (
-      <li className="flex items-start gap-3 bg-surface-sunken px-4 py-3">
-        <RoadmapIcon index={index} />
+      <li className="bg-surface-sunken p-5">
         <NameField
           initial={duplicateRoadmapName(roadmap.name)}
           label={`「${roadmap.name}」を複製`}
@@ -298,38 +285,39 @@ function RoadmapRow({ roadmap, scope, index }: { roadmap: Roadmap; scope: Scope;
   }
 
   return (
-    <li className="flex min-h-24 flex-wrap items-center gap-3 px-5 py-4">
-      <RoadmapIcon index={index} />
-      <div className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] sm:basis-0">
-        <p className="mb-1 text-[10px] tracking-wider text-subtle-foreground">目指しているゴール</p>
-        <span className="block truncate text-sm font-semibold">{roadmap.name}</span>
-        <p className="mt-1 text-xs text-muted-foreground">{roadmapPeriodLabel(roadmap)}</p>
+    // 行のどこを押しても開けるよう、名称のリンクを行全体に広げる。複製・編集はその上に置く。
+    <li className="relative flex items-center gap-1 py-4 pr-3 pl-5 transition-colors hover:bg-surface-sunken sm:pr-4">
+      <div className="min-w-0 flex-1 pr-2">
+        <Link
+          to="/w/$workspaceId/p/$projectId/r/$roadmapId/map"
+          params={{ ...scope, roadmapId: roadmap.id }}
+          className="line-clamp-2 text-base font-semibold break-words after:absolute after:inset-0 hover:text-indigo"
+        >
+          {roadmap.name}
+        </Link>
+        <p className="mt-0.5 text-[13px] break-keep text-muted-foreground">
+          {roadmapPeriodLabel(roadmap)}
+        </p>
       </div>
-      <Link
-        to="/w/$workspaceId/p/$projectId/r/$roadmapId/map"
-        params={{ ...scope, roadmapId: roadmap.id }}
-        className="mr-auto ml-11 inline-flex items-center gap-1 text-xs font-semibold text-indigo hover:underline sm:mx-0 pointer-coarse:min-h-11"
-        aria-label={`「${roadmap.name}」のロードマップを開く`}
-      >
-        学びを続ける
-        <ArrowRight aria-hidden className="size-3.5" />
-      </Link>
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
+        className="relative text-muted-foreground"
         aria-label={`「${roadmap.name}」を複製`}
         onClick={() => setDuplicating(true)}
       >
         <Copy />
       </Button>
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
+        className="relative text-muted-foreground"
         aria-label={`「${roadmap.name}」の名称と期間を編集`}
         onClick={() => setOriginal(roadmap)}
       >
         <Pencil />
       </Button>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
     </li>
   );
 }
@@ -370,70 +358,45 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const items = roadmaps.data.status === 200 ? roadmaps.data.data.filter((r) => !r.archivedAt) : [];
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <div className="roadmap-hero">
-        <p className="mb-4 flex items-center gap-2 text-[11px] font-semibold tracking-[0.16em] text-indigo">
-          <BookOpen className="size-4" aria-hidden /> LEARN AT YOUR OWN PACE
-        </p>
-        <h1 className="text-2xl font-bold leading-relaxed md:text-3xl">
-          なりたい自分への道を、描こう。
-        </h1>
-        <p className="mt-3 max-w-xl text-sm leading-7 text-muted-foreground">
-          資格の合格も、新しいスキルも。目標までの道のりを小さなステップに分けて、自分やチームのペースで進めましょう。
-        </p>
-        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-xs font-medium text-indigo">
-          <span className="flex items-center gap-2">
-            <Target className="size-4" aria-hidden />
-            目標を決める
-          </span>
-          <span className="flex items-center gap-2">
-            <MapIcon className="size-4" aria-hidden />
-            学びの道筋をつくる
-          </span>
-          <span className="flex items-center gap-2">
-            <ArrowRight className="size-4" aria-hidden />
-            一歩ずつ進める
-          </span>
-        </div>
+    <div className="page-split">
+      <div className="space-y-4">
+        {roadmaps.error && (
+          <RefetchNotice error={roadmaps.error} onRetry={() => void roadmaps.refetch()} />
+        )}
+        {items.length === 0 ? (
+          <div className="rounded-lg border bg-surface">
+            <EmptyState
+              icon={<MapIcon />}
+              title="ロードマップがまだありません"
+              description="たどり着きたい目標を一つ決めて、名前をつけるところから始めましょう。資格の合格も、新しいスキルも、小さなステップに分けて進められます。"
+            />
+          </div>
+        ) : (
+          <section aria-labelledby={listId}>
+            <h2 id={listId} className="mb-3 flex items-baseline gap-2 text-base font-bold">
+              取り組んでいるロードマップ
+              <span className="text-[13px] font-normal text-muted-foreground tabular-nums">
+                {items.length}
+              </span>
+            </h2>
+            <ul className="divide-y overflow-hidden rounded-lg border bg-surface">
+              {items.map((roadmap) => (
+                <RoadmapRow key={roadmap.id} roadmap={roadmap} scope={scope} />
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-      {roadmaps.error && (
-        <RefetchNotice error={roadmaps.error} onRetry={() => void roadmaps.refetch()} />
-      )}
-      {items.length === 0 ? (
-        <div className="rounded-md border bg-surface">
-          <EmptyState
-            title="ロードマップがまだありません"
-            description="まずは、たどり着きたい目標を一つ決めてみましょう。"
-          />
-        </div>
-      ) : (
-        <section aria-labelledby={listId} className="overflow-hidden rounded-md border bg-surface">
-          <h2
-            id={listId}
-            className="flex items-center gap-2 border-b bg-surface-sunken px-4 py-3 text-xs font-semibold text-muted-foreground"
-          >
-            取り組んでいるロードマップ
-            <span className="rounded-full bg-surface-subtle px-[7px] text-[11px]">
-              {items.length}
-            </span>
-          </h2>
-          <ul className="divide-y">
-            {items.map((roadmap, index) => (
-              <RoadmapRow key={roadmap.id} roadmap={roadmap} scope={scope} index={index} />
-            ))}
-          </ul>
-        </section>
-      )}
       <section
         aria-labelledby={createId}
-        className="flex flex-col gap-5 rounded-lg border bg-surface p-6"
+        className="flex flex-col gap-4 rounded-lg border bg-surface p-5"
       >
         <div>
-          <h2 id={createId} className="text-sm font-bold">
-            次は、何を目指しますか？
+          <h2 id={createId} className="text-base font-bold">
+            新しいロードマップ
           </h2>
-          <p className="mt-1 text-xs text-subtle-foreground">
-            達成したい目標に名前をつけましょう。作成後に、必要な学習ステップを追加できます。
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            達成したい目標に名前をつけます。学習ステップは作成後に追加できます。
           </p>
         </div>
         <NameField
