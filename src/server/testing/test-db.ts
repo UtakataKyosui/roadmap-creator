@@ -1,5 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { is } from "drizzle-orm";
+import { SQLiteRaw } from "drizzle-orm/sqlite-core/query-builders/raw";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
 import * as schema from "../../../db/schema";
 import { devFixtures } from "../../../db/dev-fixtures";
@@ -66,6 +68,14 @@ export const createTestDb = (options: { failOn?: RegExp } = {}) => {
     },
     { schema },
   ) as unknown as Db;
+
+  // DrizzleのD1ドライバーは、引数を持つdb.run(sql)などをbatchで実行できない。テストだけ通るのを防ぐ。
+  const batch = db.batch.bind(db);
+  db.batch = ((queries: Parameters<typeof batch>[0]) => {
+    if (queries.some((query) => is(query, SQLiteRaw) && query.getQuery().params.length > 0))
+      throw new Error("D1のbatchでは引数つきの生SQLを使えない（insert().select()などを使う）");
+    return batch(queries);
+  }) as unknown as typeof db.batch;
 
   return { db, sqlite };
 };

@@ -32,12 +32,15 @@ import { Route as ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteImport } from '.
 import { Route as WWorkspaceIdPProjectIdIndexRouteImport } from './routes/w.$workspaceId.p.$projectId.index'
 import { Route as ApiWorkspacesWorkspaceIdInvitationsInvitationIdResendRouteImport } from './routes/api/workspaces.$workspaceId.invitations.$invitationId.resend'
 import { Route as ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRouteImport } from './routes/api/workspaces.$workspaceId.projects.$projectId.roadmaps'
+import { Route as ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRouteImport } from './routes/api/workspaces.$workspaceId.roadmaps.$roadmapId.duplicate'
 import { Route as ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteImport } from './routes/api/workspaces.$workspaceId.roadmaps.$roadmapId.tasks'
 import { Route as WWorkspaceIdPProjectIdRRoadmapIdRouteImport } from './routes/w.$workspaceId.p.$projectId.r.$roadmapId'
 import { Route as ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteImport } from './routes/api/workspaces.$workspaceId.roadmaps.$roadmapId.tasks.$taskId'
 import { Route as WWorkspaceIdPProjectIdRRoadmapIdBoardRouteImport } from './routes/w.$workspaceId.p.$projectId.r.$roadmapId.board'
 import { Route as WWorkspaceIdPProjectIdRRoadmapIdMapRouteImport } from './routes/w.$workspaceId.p.$projectId.r.$roadmapId.map'
 import { Route as WWorkspaceIdPProjectIdRRoadmapIdTimelineRouteImport } from './routes/w.$workspaceId.p.$projectId.r.$roadmapId.timeline'
+import { Route as ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteImport } from './routes/api/workspaces.$workspaceId.roadmaps.$roadmapId.tasks.$taskId.comments'
+import { Route as ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRouteImport } from './routes/api/workspaces.$workspaceId.roadmaps.$roadmapId.tasks.$taskId.comments.$commentId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -166,6 +169,12 @@ const ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRoute =
     path: '/roadmaps',
     getParentRoute: () => ApiWorkspacesWorkspaceIdProjectsProjectIdRoute,
   } as any)
+const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute =
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRouteImport.update({
+    id: '/duplicate',
+    path: '/duplicate',
+    getParentRoute: () => ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRoute,
+  } as any)
 const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRoute =
   ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteImport.update({
     id: '/tasks',
@@ -202,6 +211,24 @@ const WWorkspaceIdPProjectIdRRoadmapIdTimelineRoute =
     path: '/timeline',
     getParentRoute: () => WWorkspaceIdPProjectIdRRoadmapIdRoute,
   } as any)
+const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRoute =
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteImport.update(
+    {
+      id: '/comments',
+      path: '/comments',
+      getParentRoute: () =>
+        ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute,
+    } as any,
+  )
+const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute =
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRouteImport.update(
+    {
+      id: '/$commentId',
+      path: '/$commentId',
+      getParentRoute: () =>
+        ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRoute,
+    } as any,
+  )
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -227,12 +254,15 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceId/p/$projectId/': typeof WWorkspaceIdPProjectIdIndexRoute
   '/api/workspaces/$workspaceId/invitations/$invitationId/resend': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdResendRoute
   '/api/workspaces/$workspaceId/projects/$projectId/roadmaps': typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute
   '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteWithChildren
   '/w/$workspaceId/p/$projectId/r/$roadmapId': typeof WWorkspaceIdPProjectIdRRoadmapIdRouteWithChildren
-  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteWithChildren
   '/w/$workspaceId/p/$projectId/r/$roadmapId/board': typeof WWorkspaceIdPProjectIdRRoadmapIdBoardRoute
   '/w/$workspaceId/p/$projectId/r/$roadmapId/map': typeof WWorkspaceIdPProjectIdRRoadmapIdMapRoute
   '/w/$workspaceId/p/$projectId/r/$roadmapId/timeline': typeof WWorkspaceIdPProjectIdRRoadmapIdTimelineRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteWithChildren
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -257,12 +287,15 @@ export interface FileRoutesByTo {
   '/w/$workspaceId/p/$projectId': typeof WWorkspaceIdPProjectIdIndexRoute
   '/api/workspaces/$workspaceId/invitations/$invitationId/resend': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdResendRoute
   '/api/workspaces/$workspaceId/projects/$projectId/roadmaps': typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute
   '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteWithChildren
   '/w/$workspaceId/p/$projectId/r/$roadmapId': typeof WWorkspaceIdPProjectIdRRoadmapIdRouteWithChildren
-  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteWithChildren
   '/w/$workspaceId/p/$projectId/r/$roadmapId/board': typeof WWorkspaceIdPProjectIdRRoadmapIdBoardRoute
   '/w/$workspaceId/p/$projectId/r/$roadmapId/map': typeof WWorkspaceIdPProjectIdRRoadmapIdMapRoute
   '/w/$workspaceId/p/$projectId/r/$roadmapId/timeline': typeof WWorkspaceIdPProjectIdRRoadmapIdTimelineRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteWithChildren
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -289,12 +322,15 @@ export interface FileRoutesById {
   '/w/$workspaceId/p/$projectId/': typeof WWorkspaceIdPProjectIdIndexRoute
   '/api/workspaces/$workspaceId/invitations/$invitationId/resend': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdResendRoute
   '/api/workspaces/$workspaceId/projects/$projectId/roadmaps': typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute
   '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteWithChildren
   '/w/$workspaceId/p/$projectId/r/$roadmapId': typeof WWorkspaceIdPProjectIdRRoadmapIdRouteWithChildren
-  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteWithChildren
   '/w/$workspaceId/p/$projectId/r/$roadmapId/board': typeof WWorkspaceIdPProjectIdRRoadmapIdBoardRoute
   '/w/$workspaceId/p/$projectId/r/$roadmapId/map': typeof WWorkspaceIdPProjectIdRRoadmapIdMapRoute
   '/w/$workspaceId/p/$projectId/r/$roadmapId/timeline': typeof WWorkspaceIdPProjectIdRRoadmapIdTimelineRoute
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteWithChildren
+  '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -322,12 +358,15 @@ export interface FileRouteTypes {
     | '/w/$workspaceId/p/$projectId/'
     | '/api/workspaces/$workspaceId/invitations/$invitationId/resend'
     | '/api/workspaces/$workspaceId/projects/$projectId/roadmaps'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/board'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/map'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/timeline'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -352,12 +391,15 @@ export interface FileRouteTypes {
     | '/w/$workspaceId/p/$projectId'
     | '/api/workspaces/$workspaceId/invitations/$invitationId/resend'
     | '/api/workspaces/$workspaceId/projects/$projectId/roadmaps'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/board'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/map'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/timeline'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId'
   id:
     | '__root__'
     | '/'
@@ -383,12 +425,15 @@ export interface FileRouteTypes {
     | '/w/$workspaceId/p/$projectId/'
     | '/api/workspaces/$workspaceId/invitations/$invitationId/resend'
     | '/api/workspaces/$workspaceId/projects/$projectId/roadmaps'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/board'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/map'
     | '/w/$workspaceId/p/$projectId/r/$roadmapId/timeline'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments'
+    | '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -568,6 +613,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRouteImport
       parentRoute: typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRoute
     }
+    '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate': {
+      id: '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate'
+      path: '/duplicate'
+      fullPath: '/api/workspaces/$workspaceId/roadmaps/$roadmapId/duplicate'
+      preLoaderRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRouteImport
+      parentRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRoute
+    }
     '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks': {
       id: '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks'
       path: '/tasks'
@@ -609,6 +661,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/w/$workspaceId/p/$projectId/r/$roadmapId/timeline'
       preLoaderRoute: typeof WWorkspaceIdPProjectIdRRoadmapIdTimelineRouteImport
       parentRoute: typeof WWorkspaceIdPProjectIdRRoadmapIdRoute
+    }
+    '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments': {
+      id: '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments'
+      path: '/comments'
+      fullPath: '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments'
+      preLoaderRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteImport
+      parentRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute
+    }
+    '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId': {
+      id: '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId'
+      path: '/$commentId'
+      fullPath: '/api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId/comments/$commentId'
+      preLoaderRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRouteImport
+      parentRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRoute
     }
   }
 }
@@ -673,14 +739,44 @@ const ApiWorkspacesWorkspaceIdProjectsRouteWithChildren =
     ApiWorkspacesWorkspaceIdProjectsRouteChildren,
   )
 
+interface ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteChildren {
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute
+}
+
+const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteChildren: ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteChildren =
+  {
+    ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute:
+      ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute,
+  }
+
+const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteWithChildren =
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRoute._addFileChildren(
+    ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteChildren,
+  )
+
+interface ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteChildren {
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteWithChildren
+}
+
+const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteChildren: ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteChildren =
+  {
+    ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRoute:
+      ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsRouteWithChildren,
+  }
+
+const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteWithChildren =
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute._addFileChildren(
+    ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteChildren,
+  )
+
 interface ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteChildren {
-  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteWithChildren
 }
 
 const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteChildren: ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteChildren =
   {
     ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute:
-      ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRoute,
+      ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdRouteWithChildren,
   }
 
 const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteWithChildren =
@@ -689,11 +785,14 @@ const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteWithChildren =
   )
 
 interface ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteChildren {
+  ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute
   ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteWithChildren
 }
 
 const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteChildren: ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteChildren =
   {
+    ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute:
+      ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdDuplicateRoute,
     ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRoute:
       ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksRouteWithChildren,
   }

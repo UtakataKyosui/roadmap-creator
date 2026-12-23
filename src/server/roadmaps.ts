@@ -1,7 +1,9 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import { roadmaps } from "../../db/schema";
+import { generateNKeysBetween } from "fractional-indexing";
+import { roadmaps, taskLabels, tasks } from "../../db/schema";
 import {
   CreateRoadmapBody,
+  DuplicateRoadmapBody,
   UpdateRoadmapBody,
 } from "@roadmapper/api-contract/zod/roadmaps/roadmaps.zod";
 import { assertIds, findRoadmap, requireMember, requireProject } from "./access";
@@ -85,6 +87,86 @@ export const getRoadmap = async (
   const roadmap = await findRoadmap(db, workspaceId, roadmapId);
   if (!roadmap) throw notFound();
   return roadmap;
+};
+
+// タスクとラベルを写した新しいロードマップを、同じプロジェクトに作る。
+export const duplicateRoadmap = async (
+  db: Db,
+  actorId: string,
+  workspaceId: string,
+  roadmapId: string,
+  body: unknown,
+) => {
+  const source = await getRoadmap(db, actorId, workspaceId, roadmapId);
+  const name = trimmedName(parseInput(DuplicateRoadmapBody, body).name);
+
+  // 並び順キーは列（status）ごとに採番されるため、全件をtodoに集めると重複する。
+  // マップと同じ全体の順（sortOrder, id）で振り直す。
+  const originals = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(eq(tasks.roadmapId, roadmapId), eq(tasks.workspaceId, workspaceId)))
+    .orderBy(asc(tasks.sortOrder), asc(tasks.id));
+  const keys = generateNKeysBetween(null, null, originals.length);
+  // D1の束縛パラメータは1文に100個までなので、対応表はJSONの1つの値で渡す。
+  const copies = JSON.stringify(
+    originals.map(({ id }, index) => ({ from: id, to: uuidv7(), key: keys[index] })),
+  );
+  const copyTable = sql`json_each(${copies}) as copy`;
+  const field = (name: "from" | "to" | "key") =>
+    sql<string>`copy.value ->> ${sql.raw(`'${name}'`)}`;
+
+  const now = nowIso();
+  const id = uuidv7();
+  // batchは1つのトランザクションなので、途中で失敗すると何も残らない。
+  const [[created]] = await db.batch([
+    db
+      .insert(roadmaps)
+      .values({
+        id,
+        projectId: source.projectId,
+        workspaceId,
+        name,
+        description: source.description,
+        createdBy: actorId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+    db.insert(tasks).select(
+      db
+        .select({
+          id: field("to").as("id"),
+          roadmapId: sql<string>`${id}`.as("roadmap_id"),
+          workspaceId: tasks.workspaceId,
+          title: tasks.title,
+          description: tasks.description,
+          status: sql<"todo">`'todo'`.as("status"),
+          priority: tasks.priority,
+          assigneeId: sql<null>`null`.as("assignee_id"),
+          startDate: sql<null>`null`.as("start_date"),
+          dueDate: sql<null>`null`.as("due_date"),
+          sortOrder: field("key").as("sort_order"),
+          createdBy: sql<string>`${actorId}`.as("created_by"),
+          createdAt: sql<string>`${now}`.as("created_at"),
+          updatedAt: sql<string>`${now}`.as("updated_at"),
+          version: sql<number>`1`.as("version"),
+        })
+        .from(tasks)
+        .innerJoin(copyTable, eq(tasks.id, field("from"))),
+    ),
+    db.insert(taskLabels).select(
+      db
+        .select({
+          taskId: field("to").as("task_id"),
+          labelId: taskLabels.labelId,
+          workspaceId: taskLabels.workspaceId,
+        })
+        .from(taskLabels)
+        .innerJoin(copyTable, eq(taskLabels.taskId, field("from"))),
+    ),
+  ]);
+  return created;
 };
 
 export const updateRoadmap = async (

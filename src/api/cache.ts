@@ -4,6 +4,7 @@ import {
   getListProjectsQueryKey,
   type listProjectsResponseSuccess,
 } from "./generated/endpoints/projects/projects";
+import { getListCommentsQueryKey } from "./generated/endpoints/comments/comments";
 import {
   getGetRoadmapQueryKey,
   getListRoadmapsQueryKey,
@@ -115,6 +116,20 @@ export const invalidateTasks = (
           queryKey: getGetTaskQueryKey(workspaceId, roadmapId, taskId),
         })
       : undefined,
+  ]);
+
+// 学習メモの投稿・削除の後に呼ぶ。カードに出す件数も更新する。
+export const invalidateComments = (
+  queryClient: QueryClient,
+  workspaceId: string,
+  roadmapId: string,
+  taskId: string,
+) =>
+  Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: getListCommentsQueryKey(workspaceId, roadmapId, taskId),
+    }),
+    invalidateTasks(queryClient, workspaceId, roadmapId, taskId),
   ]);
 
 // ログアウト時に呼ぶ。別ユーザーのキャッシュを残さない。

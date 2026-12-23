@@ -8,6 +8,7 @@
 
 export * from "./calendarDate";
 export * from "./comment";
+export * from "./commentCreate";
 export * from "./error";
 export * from "./errorCode";
 export * from "./errorDetail";
@@ -47,6 +48,7 @@ export * from "./projectCreate";
 export * from "./projectUpdate";
 export * from "./roadmap";
 export * from "./roadmapCreate";
+export * from "./roadmapDuplicate";
 export * from "./roadmapUpdate";
 export * from "./task";
 export * from "./taskCreate";

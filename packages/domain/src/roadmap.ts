@@ -32,3 +32,11 @@ export const validateRoadmapName = (input: string): NameResult => {
   }
   return { ok: true, name };
 };
+
+// 複製先の名称の初期値。上限を超える分は元の名称を短くする（絵文字などの途中では切らない）。
+export const duplicateRoadmapName = (name: string) => {
+  const suffix = "のコピー";
+  const chars = Array.from(new Intl.Segmenter("ja").segment(name), ({ segment }) => segment);
+  while (chars.join("").length + suffix.length > createRoadmapBodyNameMax) chars.pop();
+  return chars.join("").trimEnd() + suffix;
+};

@@ -31,6 +31,7 @@ import {
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
+import { TaskComments } from "./TaskComments";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
 
@@ -144,15 +145,19 @@ export function TaskEditor({
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [asked, setAsked] = useState(false);
+  const dirty = formDirty || draft.trim() !== "";
+  // 確認の間に投稿が終わるなど、失う入力がなくなれば確認も消す。
+  const confirming = asked && dirty;
   const focused = useRef<Element | null>(null);
   // Escape・閉じる・キャンセルの共通処理。確認中のEscapeは編集に戻る。
   const requestClose = () => {
-    if (confirming) setConfirming(false);
+    if (confirming) setAsked(false);
     else if (dirty) {
       focused.current = document.activeElement;
-      setConfirming(true);
+      setAsked(true);
     } else onClose();
   };
   // 確認の間は入力欄がinertになりフォーカスを失う。編集に戻ったら元の位置へ戻す。
@@ -161,20 +166,18 @@ export function TaskEditor({
     if (focused.current instanceof HTMLElement) focused.current.focus();
     focused.current = null;
   }, [confirming]);
-  const form = { scope, onClose, onCancel: requestClose, onBusy: setBusy, onDirty: setDirty };
+  const form = { scope, onClose, onCancel: requestClose, onBusy: setBusy, onDirty: setFormDirty };
   return (
     <Modal
       title={"taskId" in selection ? "学習ステップを編集" : "学習ステップを追加"}
       busy={busy}
       onClose={requestClose}
       confirm={
-        confirming ? (
-          <DiscardConfirm onKeep={() => setConfirming(false)} onDiscard={onClose} />
-        ) : null
+        confirming ? <DiscardConfirm onKeep={() => setAsked(false)} onDiscard={onClose} /> : null
       }
     >
       {"taskId" in selection ? (
-        <TaskDetail {...form} taskId={selection.taskId} />
+        <TaskDetail {...form} taskId={selection.taskId} draft={draft} onDraft={setDraft} />
       ) : (
         <TaskForm {...form} status={selection.status} />
       )}
@@ -192,13 +195,24 @@ type FormProps = {
   onDirty: (dirty: boolean) => void;
 };
 
-function TaskDetail({ taskId, ...form }: FormProps & { taskId: string }) {
+function TaskDetail({
+  taskId,
+  draft,
+  onDraft,
+  ...form
+}: FormProps & { taskId: string; draft: string; onDraft: (value: string) => void }) {
   const { scope } = form;
   // フォームは開いた時点の値とversionを固定するため、キャッシュではなく取り直した内容で始める。
   const query = useGetTask(scope.workspaceId, scope.roadmapId, taskId, {
     query: { refetchOnMount: "always", networkMode: "always" },
   });
   const [revision, setRevision] = useState(0);
+  const [savedWithDraft, setSavedWithDraft] = useState(false);
+  // 保存中もメモは書ける。保存を始めた時点ではなく、終えた時点の下書きで閉じるかを決める。
+  const latestDraft = useRef(draft);
+  useEffect(() => {
+    latestDraft.current = draft;
+  }, [draft]);
   const [opened, setOpened] = useState(false);
   if (!opened && query.isSuccess && query.isFetchedAfterMount) setOpened(true);
   // 一度開いたら、以後の再取得が失敗しても入力中のフォームを残す。
@@ -217,15 +231,31 @@ function TaskDetail({ taskId, ...form }: FormProps & { taskId: string }) {
           <RefetchNotice error={query.error} onRetry={() => void query.refetch()} />
         </div>
       )}
+      {savedWithDraft && draft.trim() !== "" && (
+        <div className="px-6 pt-2 pb-3">
+          <Notice tone="info" role="status">
+            学習ステップを保存しました。書きかけの学習メモは、まだ投稿していません。
+          </Notice>
+        </div>
+      )}
       <TaskForm
         {...form}
         key={revision}
         task={query.data.data}
+        onClose={() => {
+          // 書きかけの学習メモがあれば、保存後の内容で開いたままにして失わせない。
+          if (latestDraft.current.trim() === "") form.onClose();
+          else {
+            setSavedWithDraft(true);
+            setRevision((value) => value + 1);
+          }
+        }}
         onReload={async () => {
           const result = await query.refetch();
           if (result.isSuccess) setRevision((value) => value + 1);
         }}
       />
+      <TaskComments path={{ ...scope, taskId }} draft={draft} onDraft={onDraft} />
     </>
   );
 }
@@ -302,6 +332,8 @@ function TaskForm({
     }
     submitting.current = true;
     onBusy(true);
+    // 保存後の再取得が終わるまで入力を止める。その間の入力は、閉じるときに失われる。
+    setReloading(true);
     setErrors({});
     try {
       if (original)
@@ -326,6 +358,7 @@ function TaskForm({
       }
     } finally {
       submitting.current = false;
+      setReloading(false);
       onBusy(false);
     }
   };
@@ -350,7 +383,7 @@ function TaskForm({
       <div className="space-y-3.5 px-6 pt-1 pb-4">
         <p className="text-xs text-subtle-foreground">
           {original
-            ? `学習内容や予定を見直しましょう。進捗 ${progressPercent(input.status ?? "todo")}% · コメント ${original.commentCount}`
+            ? `学習内容や予定を見直しましょう。進捗 ${progressPercent(input.status ?? "todo")}%`
             : "目標に向けて、無理なく取り組める一歩を決めましょう。"}
         </p>
         {failure && (
