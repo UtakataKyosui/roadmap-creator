@@ -160,7 +160,7 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 `src/start.ts` で、全リクエストに `src/server/request-guard.ts` のミドルウェアを通す。
 
-- GET・HEAD 以外の `/api/*` は、別オリジンからの要求を 403 にする。`Sec-Fetch-Site`、`Origin`、`Referer` の順に見て、どれもない要求（ブラウザー以外）は通す。`/api/auth/*` は Better Auth が検査するため除く。
+- GET・HEAD 以外の要求は、別オリジンからなら 403 にする。ルーターは大文字小文字や `%61` のような表記の違いを区別しないため、経路の名前では対象を絞らない。`Sec-Fetch-Site`、`Origin`、`Referer` の順に見て、どれもない要求（ブラウザー以外）は通す。例外は `/api/auth/*` だけで、Better Auth が検査する。
 - サーバー関数は TanStack Start の既定と同じ検査を明示する。`src/start.ts` があると既定の検査は自動で入らないため、外さない。
 - 画面と API の応答に `Content-Security-Policy`（`frame-ancestors 'none'; base-uri 'self'; object-src 'none'`）、`Referrer-Policy`、`X-Content-Type-Options` を付ける。`script-src` は nonce が必要なため含めない。CDN から直接返る静的ファイルは対象外。
 

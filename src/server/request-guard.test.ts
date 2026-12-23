@@ -60,6 +60,17 @@ describe("状態を変えるAPIの送信元の検査", () => {
     },
   );
 
+  // ルーターはどれもAPIの経路として扱う。
+  test.each(["/API/workspaces", "/%61pi/workspaces", "/api/%77orkspaces", "/api/AUTH/sign-out"])(
+    "綴りを変えた%sも検査する",
+    async (path) => {
+      const headers = { origin: "https://other.test", "sec-fetch-site": "cross-site" };
+      const { response, run } = await send(`${origin}${path}`, { method: "POST", headers });
+      expect(response.status).toBe(403);
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
   test.each(["POST", "PATCH", "DELETE"])("同じオリジンからの%sは通る", async (method) => {
     const cases: Record<string, string>[] = [
       { origin },

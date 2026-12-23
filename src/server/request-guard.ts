@@ -9,26 +9,23 @@ export const securityHeaders = [
   ["X-Content-Type-Options", "nosniff"],
 ] as const;
 
-const isGuardedApiRequest = (request: Request) => {
-  const { pathname } = new URL(request.url);
-  return (
-    request.method !== "GET" &&
-    request.method !== "HEAD" &&
-    pathname.startsWith("/api/") &&
-    // Better Authは自分でOriginを検査する。
-    !pathname.startsWith("/api/auth/")
-  );
-};
+// ルーターは大文字小文字を区別せず、%61のような表記も復号して経路を選ぶ。
+// 「/api/で始まるか」で対象を選ぶと別の綴りが漏れるため、状態を変える要求はすべて対象にする。
+const isGuardedRequest = (request: Request) =>
+  request.method !== "GET" &&
+  request.method !== "HEAD" &&
+  // Better Authは自分でOriginを検査する。綴りが違うものは除外せず、検査する側に倒す。
+  !new URL(request.url).pathname.startsWith("/api/auth/");
 
 const securityHeadersMiddleware = createMiddleware().server(({ next }) => {
   for (const [name, value] of securityHeaders) setResponseHeader(name, value);
   return next();
 });
 
-// 状態を変えるAPIは同じオリジンからだけ受け付ける。
+// 状態を変える要求は同じオリジンからだけ受け付ける。
 // ブラウザーは必ず送信元を示すため、送信元のヘッダーが一つもないもの（SSRやCLI）は通す。
-const apiOriginMiddleware = createCsrfMiddleware({
-  filter: ({ request }) => isGuardedApiRequest(request),
+const originMiddleware = createCsrfMiddleware({
+  filter: ({ request }) => isGuardedRequest(request),
   allowRequestsWithoutOriginCheck: true,
   failureResponse: () => toErrorResponse(forbidden()),
 });
@@ -41,6 +38,6 @@ const serverFnOriginMiddleware = createCsrfMiddleware({
 // ヘッダーを先に設定し、拒否した応答にも付ける。
 export const requestGuards = [
   securityHeadersMiddleware,
-  apiOriginMiddleware,
+  originMiddleware,
   serverFnOriginMiddleware,
 ];
