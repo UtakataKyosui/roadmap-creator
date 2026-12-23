@@ -7,6 +7,12 @@ export type MapNodeData =
   | { kind: "task"; task: Task; side: MapSide };
 export type RoadmapNode = Node<MapNodeData, "roadmap">;
 
+// マップで上から時計回りに並べる順序。画像の番号にも同じ順序を使う。
+export const orderMapTasks = (tasks: readonly Task[]) =>
+  [...tasks].sort((a, b) =>
+    a.sortOrder < b.sortOrder ? -1 : a.sortOrder > b.sortOrder ? 1 : a.id.localeCompare(b.id),
+  );
+
 // ステータスで列を作らず、中央のロードマップからタスクを放射状に配置する。
 // 線は所属を表し、APIにないタスク間の依存関係は推測しない。
 export function buildTaskMap(tasks: Task[], name: string) {
@@ -25,9 +31,7 @@ export function buildTaskMap(tasks: Task[], name: string) {
     },
   ];
   const edges: Edge[] = [];
-  const ordered = [...tasks].sort((a, b) =>
-    a.sortOrder < b.sortOrder ? -1 : a.sortOrder > b.sortOrder ? 1 : a.id.localeCompare(b.id),
-  );
+  const ordered = orderMapTasks(tasks);
   let offset = 0;
   let ring = 0;
   while (offset < ordered.length) {

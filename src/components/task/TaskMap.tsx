@@ -14,8 +14,11 @@ import {
 import { CalendarDays, Check, GitBranch, MessageSquare, Plus, RotateCcw } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
+import { useGetRoadmap } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { PageHeader } from "@/components/layout/AppShell";
+import { useRoadmapImageExport } from "@/components/roadmap/RoadmapImageExport";
 import { ErrorState, LoadingState, Notice } from "@/components/state/StateViews";
+import type { Roadmap } from "@roadmapper/api-contract/models";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { formatShortDate, isOverdue } from "@roadmapper/domain/calendar-date";
 import { buildTaskMap, type RoadmapNode } from "@roadmapper/domain/task-map";
@@ -145,12 +148,16 @@ const edgeOptions = {
 export function TaskMap({
   scope,
   initialToday,
-  name,
+  roadmap: initialRoadmap,
 }: {
   scope: TaskScope;
   initialToday: string;
-  name: string;
+  roadmap: Roadmap;
 }) {
+  // 期間や名称は同じ画面で編集できるため、loaderの値ではなく最新の取得結果を使う。
+  const roadmap =
+    useGetRoadmap(initialRoadmap.workspaceId, initialRoadmap.id).data?.data ?? initialRoadmap;
+  const { name } = roadmap;
   const query = useQuery(roadmapTasksOptions(scope.workspaceId, scope.roadmapId));
   const options = useWorkspaceOptions(scope.workspaceId);
   const today = useLocalToday(initialToday);
@@ -158,6 +165,11 @@ export function TaskMap({
   const [layoutKey, setLayoutKey] = useState(0);
   const graph = useMemo(() => buildTaskMap(query.data ?? [], name), [query.data, name]);
   const [nodes, setNodes, onNodesChange] = useNodesState<RoadmapNode>(graph.nodes);
+  const imageExport = useRoadmapImageExport(
+    query.data && !options.isPending
+      ? { roadmap, tasks: query.data, labels: options.labels, today }
+      : null,
+  );
   // 再取得後も画面内の配置を保ち、追加・削除と編集した内容は同期する。
   useEffect(() => {
     setNodes((before) => {
@@ -186,6 +198,7 @@ export function TaskMap({
               <RotateCcw aria-hidden />
               配置を整える
             </Button>
+            {imageExport.button}
             <Button onClick={() => setSelection({ status: "todo" })}>
               <Plus aria-hidden />
               ステップを追加
@@ -194,6 +207,7 @@ export function TaskMap({
         }
       />
       <main className="flex min-h-0 flex-1 flex-col">
+        {imageExport.notice}
         {query.isPending ? (
           <LoadingState />
         ) : query.error ? (
