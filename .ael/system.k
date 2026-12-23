@@ -1,0 +1,71 @@
+import ael
+import ael.impl
+import ael.ref
+
+# パッケージの依存方向。vite.config.ts の no-restricted-imports と同じ方針を記録する。
+# api-contract ← domain ← ui ← app の順に利用し、逆方向は禁止する。
+
+ael.Component("api_contract") {
+    title = "API契約の生成物"
+    statement = "openapi/openapi.yaml から Orval が生成する型と Zod スキーマを持つ。"
+    forbids = [
+        ael.Forbid(ref.component("domain")) { reason = "生成される契約は他の層に依存しない。" }
+        ael.Forbid(ref.component("ui")) { reason = "生成される契約は他の層に依存しない。" }
+        ael.Forbid(ref.component("app")) { reason = "packagesからアプリのファイルは参照しない。" }
+    ]
+}
+
+ael.Component("domain") {
+    title = "ドメインロジック"
+    statement = "画面に依存しない純粋なロジックを持つ。"
+    uses = [ael.Use(ref.component("api_contract")) { purpose = "契約の型と Zod スキーマを使う。" }]
+    forbids = [
+        ael.Forbid(ref.component("ui")) { reason = "domainは画面に依存しない。" }
+        ael.Forbid(ref.component("app")) { reason = "packagesからアプリのファイルは参照しない。" }
+        ael.Forbid(ref.component("react")) { reason = "domainは画面に依存しない。" }
+    ]
+}
+
+ael.Component("ui") {
+    title = "表示部品"
+    statement = "表示だけを担う。ルーティング・データ取得・サーバー機能はアプリに置く。"
+    uses = [
+        ael.Use(ref.component("api_contract")) { purpose = "契約の型を使う。" }
+        ael.Use(ref.component("domain")) { purpose = "表示に使う純粋なロジックを呼ぶ。" }
+    ]
+    forbids = [
+        ael.Forbid(ref.component("app")) { reason = "packagesからアプリのファイルは参照しない。" }
+        ael.Forbid(ref.component("app_frameworks")) { reason = "uiは表示だけを担う。" }
+    ]
+}
+
+ael.Component("app") {
+    title = "アプリ本体"
+    statement = "ルーティング、データ取得、サーバー処理、DBスキーマを持つ。"
+    uses = [
+        ael.Use(ref.component("api_contract")) { purpose = "API の型と Zod スキーマを使う。" }
+        ael.Use(ref.component("domain")) { purpose = "ドメインロジックを呼ぶ。" }
+        ael.Use(ref.component("ui")) { purpose = "画面を組み立てる。" }
+    ]
+}
+
+ael.Component("react") {
+    title = "React"
+    statement = "画面描画のための外部依存。"
+    external = True
+}
+
+ael.Component("app_frameworks") {
+    title = "TanStack と Void"
+    statement = "ルーティング・データ取得・サーバー機能を担う外部依存。"
+    external = True
+}
+
+impl.Bind(ref.component("api_contract")) { owns = [impl.glob("packages/api-contract/**")] }
+impl.Bind(ref.component("domain")) { owns = [impl.glob("packages/domain/**")] }
+impl.Bind(ref.component("ui")) { owns = [impl.glob("packages/ui/**")] }
+impl.Bind(ref.component("app")) { owns = [impl.glob("src/**"), impl.glob("db/**"), impl.glob("env.ts")] }
+impl.Bind(ref.component("react")) { packages = ["react", "react-dom"] }
+impl.Bind(ref.component("app_frameworks")) {
+    packages = ["@tanstack/react-router", "@tanstack/react-query", "@tanstack/react-start", "@tanstack/react-router-devtools", "@tanstack/react-router-ssr-query", "void"]
+}
