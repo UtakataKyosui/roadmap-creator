@@ -208,6 +208,11 @@ function TaskDetail({
   });
   const [revision, setRevision] = useState(0);
   const [savedWithDraft, setSavedWithDraft] = useState(false);
+  // 保存中もメモは書ける。保存を始めた時点ではなく、終えた時点の下書きで閉じるかを決める。
+  const latestDraft = useRef(draft);
+  useEffect(() => {
+    latestDraft.current = draft;
+  }, [draft]);
   const [opened, setOpened] = useState(false);
   if (!opened && query.isSuccess && query.isFetchedAfterMount) setOpened(true);
   // 一度開いたら、以後の再取得が失敗しても入力中のフォームを残す。
@@ -239,7 +244,7 @@ function TaskDetail({
         task={query.data.data}
         onClose={() => {
           // 書きかけの学習メモがあれば、保存後の内容で開いたままにして失わせない。
-          if (draft.trim() === "") form.onClose();
+          if (latestDraft.current.trim() === "") form.onClose();
           else {
             setSavedWithDraft(true);
             setRevision((value) => value + 1);
@@ -327,6 +332,8 @@ function TaskForm({
     }
     submitting.current = true;
     onBusy(true);
+    // 保存後の再取得が終わるまで入力を止める。その間の入力は、閉じるときに失われる。
+    setReloading(true);
     setErrors({});
     try {
       if (original)
@@ -351,6 +358,7 @@ function TaskForm({
       }
     } finally {
       submitting.current = false;
+      setReloading(false);
       onBusy(false);
     }
   };
