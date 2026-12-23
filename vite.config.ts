@@ -17,9 +17,15 @@ export default defineConfig({
   staged: {
     "*": "vp check --fix",
   },
-  fmt: { ignorePatterns: [".agents/**"] },
+  // .claude/skills は .agents/skills へのリンク。辿って検査や整形をしないように両方を除く。
+  fmt: { ignorePatterns: [".agents/**", ".claude/skills/**"] },
   lint: {
-    ignorePatterns: ["src/api/generated/**", "packages/api-contract/src/**"],
+    ignorePatterns: [
+      "src/api/generated/**",
+      "packages/api-contract/src/**",
+      ".agents/**",
+      ".claude/skills/**",
+    ],
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: { "vite-plus/prefer-vite-plus-imports": "error" },
     // パッケージの依存は api-contract ← domain ← ui ← アプリ の一方向に保つ。

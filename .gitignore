@@ -37,3 +37,6 @@ yarn.lock
 .claude/goals/
 .claude/checkpoints/
 .claude/compactions/
+
+# taste-skill の確認スクリプトが作るローカル出力 (docs/agent-skills.md)
+.taste-skill/

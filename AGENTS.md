@@ -25,3 +25,7 @@ release. Add a tool name to select part of the graph. For example, run
 - [ ] If setup, runtime, or package-manager behavior looks wrong, run `vp env doctor` and include its output when asking for help.
 
 <!--VITE PLUS END-->
+
+## Agent Skill の指示より、このリポジトリの決まりを優先する
+
+Agent Skill の助言がこのリポジトリの決まり（AGENTS.md、`vite.config.ts` の lint 設定、`docs/`、パッケージ境界）と食い違うときは、リポジトリの決まりを優先する（詳しくは [`docs/agent-skills.md`](docs/agent-skills.md)）。
