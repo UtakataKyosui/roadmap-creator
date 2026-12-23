@@ -1,3 +1,5 @@
+-- void:allow-destructive
+-- 上の許可は DROP INDEX のため。同じ列の一意索引に置き換えるだけで、行は削除しない。
 -- 一意索引を作る前に、同じ列でsort_orderが重複している列だけを、表示順（sort_order, id）のまま振り直す。
 -- 値はfractional-indexingのキー: 0〜61番目は a0〜az、次の3844件は b00〜bzz、それ以降は c000〜。
 UPDATE `tasks` SET `sort_order` = `ranked`.`key` FROM (

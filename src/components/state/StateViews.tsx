@@ -82,6 +82,24 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   );
 }
 
+// 取得済みの内容を残したまま、裏の再取得に失敗したことを知らせる。
+// 全画面のErrorStateに差し替えると、入力中のフォームごと失われるため、データがあるときはこちらを使う。
+export function RefetchNotice({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  return (
+    <Notice tone="error" role="alert">
+      <span className="min-w-0 flex-1">
+        最新の内容を取得できませんでした。{apiErrorMessage(error)}
+      </span>
+      {isRetryable(error) && (
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          <RefreshCw aria-hidden />
+          再試行
+        </Button>
+      )}
+    </Notice>
+  );
+}
+
 const NOTICE_TONE = {
   error: ["border-[#f6c9c5] bg-danger-tint text-danger", CircleAlert],
   progress: ["border-transparent bg-indigo-tint font-semibold text-indigo", LoaderCircle],
