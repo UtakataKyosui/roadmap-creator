@@ -1,0 +1,47 @@
+schema: spec-driven
+
+context: |
+  Language: ja
+  All artifacts must be written in ja.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  ## プロジェクト
+  roadmap-creator は、自分や知り合いが学習するためのロードマップを作成するWebアプリケーション。
+  Workspace、Project、Roadmap、Task を扱う。
+
+  ## 技術構成
+  - TanStack Start / Router / Query、React 19、Tailwind CSS。API はサーバールート（src/routes/api/）。
+  - DB は Cloudflare D1（Drizzle、void/db）。配備は Void。
+  - ツールは Vite+（vp check、vp run test --run）と pnpm。全検証は vp run verify。
+
+  ## 守ること
+  - API 契約の正本は openapi/openapi.yaml。型・Zod・クライアントは Orval で生成し、手で書かない。
+  - 依存は api-contract → domain → UI → アプリの順に利用し、逆方向は参照しない。
+  - 更新は version で楽観ロックし、不一致は 409（version_conflict）。PATCH の省略は据え置き、null は未設定化。
+  - エラーは code / message / details の共通形式。
+
+  ## 参照先
+  README.md、docs/backend.md、docs/phase1-screens.md、docs/contributing.md、docs/deployment.md
+skillsScope: project
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

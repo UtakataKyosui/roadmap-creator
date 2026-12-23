@@ -31,3 +31,12 @@ yarn.lock
 .wrangler/
 .void/*
 !.void/project.json
+
+# Claude Code: 個人設定と、Mod が作るローカル状態 (docs/claude-mods.md)
+.claude/settings.local.json
+.claude/goals/
+.claude/checkpoints/
+.claude/compactions/
+
+# taste-skill の確認スクリプトが作るローカル出力 (docs/agent-skills.md)
+.taste-skill/

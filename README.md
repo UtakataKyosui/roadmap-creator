@@ -10,6 +10,14 @@
 
 API サーバーは TanStack Start のサーバールート、DB は Cloudflare D1（Drizzle）。DB 選定の理由、ローカル起動、マイグレーション、seed の手順は [`docs/backend.md`](docs/backend.md) を参照。
 
+## Agentic Engineering のツール
+
+tla-ts、react-tla、OpenSpec、AEL の用途とコマンドは [`docs/agentic-engineering.md`](docs/agentic-engineering.md) を参照。
+
+Claude Code で開くと有効になる Mod と、起動前に必要な `PATH` の設定は [`docs/claude-mods.md`](docs/claude-mods.md) を参照。
+
+コーディングエージェント向けの Skill の一覧と更新手順は [`docs/agent-skills.md`](docs/agent-skills.md) を参照。
+
 ## API 契約
 
 画面構成と操作仕様は [`docs/phase1-screens.md`](docs/phase1-screens.md)、検証・CI/CDと配備手順は [`docs/deployment.md`](docs/deployment.md) を参照。

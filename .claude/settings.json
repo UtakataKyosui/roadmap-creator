@@ -1,0 +1,25 @@
+{
+  "extraKnownMarketplaces": {
+    "utakata-cc-mod": {
+      "source": {
+        "source": "github",
+        "repo": "UtakataKyosui/utakata-cc-mod"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "source-citation@utakata-cc-mod": true,
+    "verification-gate@utakata-cc-mod": true,
+    "task-checkpoint@utakata-cc-mod": true,
+    "execution-budget@utakata-cc-mod": true,
+    "trust-boundary@utakata-cc-mod": true,
+    "goal-orchestrator@utakata-cc-mod": true,
+    "change-review@utakata-cc-mod": true,
+    "workspace-isolation@utakata-cc-mod": true,
+    "auto-compact@utakata-cc-mod": true,
+    "code-finder@utakata-cc-mod": true,
+    "harness-profile@utakata-cc-mod": true,
+    "stack-pr@utakata-cc-mod": true,
+    "approval-guard@utakata-cc-mod": true
+  }
+}
