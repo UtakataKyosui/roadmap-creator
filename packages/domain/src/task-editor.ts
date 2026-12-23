@@ -23,10 +23,20 @@ export const taskInput = (task: Task): TaskCreate => ({
   labelIds: [...task.labelIds],
 });
 
-const changedEntries = (original: TaskCreate, input: TaskCreate) =>
-  Object.entries(input).filter(
-    ([key, value]) => JSON.stringify(value) !== JSON.stringify(original[key as keyof TaskCreate]),
-  );
+// ラベルは集合なので、順序をそろえて比べる。
+const comparable = (input: TaskCreate): TaskCreate => ({
+  ...input,
+  labelIds: input.labelIds && [...input.labelIds].sort(),
+});
+
+const changedEntries = (original: TaskCreate, input: TaskCreate) => {
+  const before = comparable(original);
+  const after = comparable(input);
+  return Object.entries(input).filter(([key]) => {
+    const field = key as keyof TaskCreate;
+    return JSON.stringify(after[field]) !== JSON.stringify(before[field]);
+  });
+};
 
 export const isTaskInputChanged = (original: TaskCreate, input: TaskCreate) =>
   changedEntries(original, input).length > 0;
