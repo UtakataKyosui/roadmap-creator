@@ -162,6 +162,16 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 認証の環境変数が未設定の開発ビルド（`import.meta.env.DEV`）に限り、`db/dev-fixtures.ts` の開発用ユーザーとして扱う。環境変数を設定すると開発ビルドでも実際のログインが必要になる。本番ビルドでは未設定でも開発用ユーザーにはならず、常に 401 を返す。
 
+画面のサーバー描画で使うセッション取得（`src/server/session-user.ts`）は、401 を未ログインとして扱う。DB 障害などの想定外の失敗は原因をサーバーのログに残し、固定文言のエラーに置き換える。エラーの内容は HTML に書き出されるため、元の例外をそのまま投げない。
+
+### 送信元の検査とセキュリティヘッダー
+
+`src/start.ts` で、全リクエストに `src/server/request-guard.ts` のミドルウェアを通す。
+
+- GET・HEAD 以外の要求は、別オリジンからなら 403 にする。ルーターは大文字小文字や `%61` のような表記の違いを区別しないため、経路の名前では対象を絞らない。`Sec-Fetch-Site`、`Origin`、`Referer` の順に見て、どれもない要求（ブラウザー以外）は通す。例外は `/api/auth/*` だけで、Better Auth が検査する。
+- サーバー関数は TanStack Start の既定と同じ検査を明示する。`src/start.ts` があると既定の検査は自動で入らないため、外さない。
+- 画面と API の応答に `Content-Security-Policy`（`frame-ancestors 'none'; base-uri 'self'; object-src 'none'`）、`Referrer-Policy`、`X-Content-Type-Options` を付ける。`script-src` は nonce が必要なため含めない。CDN から直接返る静的ファイルは対象外。
+
 ## 認証（Google ログイン）
 
 | 項目           | 内容                                                                                                 |
