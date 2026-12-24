@@ -1033,7 +1033,7 @@ export const getAcceptInvitationUrl = (token: string) => {
 
 /**
  * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
- * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。
+ * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。削除・退会の後に受諾済みの招待を使うと422。
  * 取り消された・期限切れの招待は422で、detailsに理由を返す。
  * @summary 招待を受諾してWorkspaceに参加する
  */
@@ -1106,7 +1106,7 @@ export type AcceptInvitationMutationVariables = { token: string };
 
 /**
  * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
- * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。
+ * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。削除・退会の後に受諾済みの招待を使うと422。
  * 取り消された・期限切れの招待は422で、detailsに理由を返す。
  * @summary 招待を受諾してWorkspaceに参加する
  */

@@ -1,7 +1,8 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { type SQL, and, desc, eq, exists, inArray, sql } from "drizzle-orm";
 import { invitations, memberships, users, workspaces } from "../../db/schema";
 import { CreateInvitationBody } from "@roadmapper/api-contract/zod/invitations/invitations.zod";
-import { assertIds, requireMember } from "./access";
+import { rolesWith } from "@roadmapper/domain/permissions";
+import { assertIds, requirePermission } from "./access";
 import type { Db } from "./db";
 import { forbidden, notFound, parseInput, validationFailed } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
@@ -53,11 +54,27 @@ const reason = (path: string, message: string) => validationFailed([{ path, mess
 // 受諾も取消もされていない招待。読み取りから更新までに状態が変わりうるため、更新の条件にも使う。
 const unsettled = sql`${invitations.acceptedAt} is null and ${invitations.revokedAt} is null`;
 
-// 招待の管理はowner/adminだけが行える。
-const requireManager = async (db: Db, workspaceId: string, actorId: string) => {
-  const role = await requireMember(db, workspaceId, actorId);
-  if (role === "member") throw forbidden();
-};
+// 確認の後に降格・削除されても招待を出せないよう、書き込みの文に付ける条件。
+const actorMembership = (workspaceId: string, actorId: string) =>
+  and(
+    eq(memberships.workspaceId, workspaceId),
+    eq(memberships.userId, actorId),
+    inArray(memberships.role, rolesWith("manage")),
+  );
+
+const stillManages = (db: Db, workspaceId: string, actorId: string) =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(memberships)
+      .where(actorMembership(workspaceId, actorId)),
+  );
+
+// insert ... select に渡すため、値を列の名前を付けた式にする。
+const asColumns = <T extends Record<string, unknown>>(row: T) =>
+  Object.fromEntries(Object.entries(row).map(([key, value]) => [key, sql`${value}`.as(key)])) as {
+    [K in keyof T]: SQL.Aliased<T[K]>;
+  };
 
 const findInvitation = async (db: Db, workspaceId: string, invitationId: string) => {
   const [row] = await db
@@ -103,7 +120,7 @@ export const listInvitations = async (
   { now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const rows = await db
     .select()
     .from(invitations)
@@ -120,7 +137,7 @@ export const createInvitation = async (
   { mailer = logMailer, now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   // 前後の空白は、検証の前に取り除く。
   const trimmed =
     typeof body === "object" && body !== null && "email" in body && typeof body.email === "string"
@@ -162,19 +179,27 @@ export const createInvitation = async (
   };
   try {
     // 期限切れの招待が残っていれば取り消し、新しい招待に置き換える。
-    await db.batch([
+    const [, inserted] = await db.batch([
       db
         .update(invitations)
         .set({ revokedAt: timestamp, updatedAt: timestamp })
         .where(
           and(
+            stillManages(db, workspaceId, actorId),
             pending ? eq(invitations.id, pending.id) : sql`0`,
             sql`${invitations.expiresAt} <= ${now.toISOString()}`,
             unsettled,
           ),
         ),
-      db.insert(invitations).values(row),
+      // 値はすべてrowのもの。招待する人が今も管理できるときだけ、1行を追加する。
+      db
+        .insert(invitations)
+        .select(
+          db.select(asColumns(row)).from(memberships).where(actorMembership(workspaceId, actorId)),
+        )
+        .returning({ id: invitations.id }),
     ]);
+    if (!inserted.length) throw forbidden();
   } catch (error) {
     // 同時に同じメールアドレスへ招待された場合は、部分一意インデックスが拒否する。
     if (String(error).includes("UNIQUE")) {
@@ -195,7 +220,7 @@ export const resendInvitation = async (
   { mailer = logMailer, now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId, invitationId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const row = await findInvitation(db, workspaceId, invitationId);
   const status = statusOf(row, now);
   if (status === "accepted") throw reason("", "既に受諾されている招待は再送できません");
@@ -210,9 +235,10 @@ export const resendInvitation = async (
   const applied = await db
     .update(invitations)
     .set(updated)
-    .where(and(eq(invitations.id, row.id), unsettled))
+    .where(and(eq(invitations.id, row.id), unsettled, stillManages(db, workspaceId, actorId)))
     .returning({ id: invitations.id });
   if (!applied.length) {
+    await requirePermission(db, workspaceId, actorId, "manage");
     const current = await findInvitation(db, workspaceId, invitationId);
     throw reason(
       "",
@@ -238,7 +264,7 @@ export const revokeInvitation = async (
   { now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId, invitationId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const row = await findInvitation(db, workspaceId, invitationId);
   const status = statusOf(row, now);
   if (status === "revoked") return;
@@ -270,6 +296,14 @@ const actorEmail = async (db: Db, actorId: string) => {
   return user?.email.toLowerCase();
 };
 
+const isMember = async (db: Db, workspaceId: string, userId: string) => {
+  const [member] = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
+  return !!member;
+};
+
 export const getInvitationPreview = async (
   db: Db,
   actorId: string,
@@ -282,6 +316,7 @@ export const getInvitationPreview = async (
     .from(workspaces)
     .where(eq(workspaces.id, row.workspaceId));
   return {
+    isMember: await isMember(db, row.workspaceId, actorId),
     workspaceName: workspace?.name ?? "",
     status: statusOf(row, now),
     expiresAt: row.expiresAt,
@@ -302,7 +337,10 @@ export const acceptInvitation = async (
   if ((await actorEmail(db, actorId)) !== row.email) throw forbidden();
 
   if (status === "accepted") {
-    if (row.acceptedBy === actorId) return { workspaceId: row.workspaceId, alreadyMember: true };
+    // 受諾の後に削除・退会していれば、同じ招待では戻れない。
+    if (row.acceptedBy === actorId && (await isMember(db, row.workspaceId, actorId))) {
+      return { workspaceId: row.workspaceId, alreadyMember: true };
+    }
     throw reason("", "この招待は既に使われています");
   }
   if (status === "revoked") throw reason("", "この招待は取り消されました");

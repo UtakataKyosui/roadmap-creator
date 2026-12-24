@@ -1,6 +1,6 @@
 import { and, asc, eq, exists, sql } from "drizzle-orm";
 import { labels, memberships, projects, users, workspaces } from "../../db/schema";
-import { assertIds, requireMember, requireProject } from "./access";
+import { assertIds, requireMember, requirePermission, requireProject } from "./access";
 import { archivedAtFor } from "./archive";
 import type { Db } from "./db";
 import {
@@ -13,10 +13,6 @@ import {
 } from "@roadmapper/api-contract/zod/projects/projects.zod";
 import { forbidden, notFound, parseInput, validationFailed, versionConflict } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
-
-const requireManager = async (db: Db, workspaceId: string, actorId: string) => {
-  if ((await requireMember(db, workspaceId, actorId)) === "member") throw forbidden();
-};
 
 const trimmedName = (value: string) => {
   const name = value.trim();
@@ -31,7 +27,7 @@ export const updateWorkspace = async (
   body: unknown,
 ) => {
   assertIds(workspaceId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const input = parseInput(UpdateWorkspaceBody, body);
   const [updated] = await db
     .update(workspaces)
@@ -59,7 +55,7 @@ export const updateProject = async (
   body: unknown,
 ) => {
   assertIds(workspaceId, projectId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   await requireProject(db, workspaceId, projectId);
   const input = parseInput(UpdateProjectBody, body);
   const [updated] = await db
@@ -125,7 +121,7 @@ export const createProject = async (
   body: unknown,
 ) => {
   assertIds(workspaceId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const input = parseInput(CreateProjectBody, body);
   const now = nowIso();
   const [created] = await db
@@ -143,7 +139,7 @@ export const createProject = async (
 
 export const deleteWorkspace = async (db: Db, actorId: string, workspaceId: string) => {
   assertIds(workspaceId);
-  if ((await requireMember(db, workspaceId, actorId)) !== "owner") throw forbidden();
+  await requirePermission(db, workspaceId, actorId, "own");
   const [deleted] = await db
     .delete(workspaces)
     .where(

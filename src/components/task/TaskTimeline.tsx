@@ -24,6 +24,7 @@ import { cn } from "@roadmapper/ui/lib/utils";
 import { Avatar } from "@roadmapper/ui/task/Avatar";
 import { PriorityBadge } from "@roadmapper/ui/task/badges";
 import { TaskEditor, type EditorSelection, type TaskScope } from "./TaskEditor";
+import { useReadOnly } from "@/hooks/use-my-role";
 
 const DAYS = 28;
 const CELL = 30;
@@ -49,6 +50,7 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
   const start = addDays(today, offset);
   const end = addDays(start, DAYS - 1);
   const [selection, setSelection] = useState<EditorSelection | null>(null);
+  const readOnly = useReadOnly(scope.workspaceId);
   const days = Array.from({ length: DAYS }, (_, i) => {
     const date = addDays(start, i);
     const info = dayInfo(date);
@@ -85,10 +87,12 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                 <ChevronRight aria-hidden className="size-3.5" />
               </button>
             </div>
-            <Button data-add-task onClick={() => setSelection({ status: "todo" })}>
-              <Plus aria-hidden />
-              ステップを追加
-            </Button>
+            {!readOnly && (
+              <Button data-add-task onClick={() => setSelection({ status: "todo" })}>
+                <Plus aria-hidden />
+                ステップを追加
+              </Button>
+            )}
           </>
         }
       >
@@ -110,8 +114,12 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
           <ErrorState error={query.error} onRetry={() => query.refetch()} />
         ) : query.data.length === 0 ? (
           <EmptyState
-            title="学習の予定を立てましょう"
-            description="ステップを追加して、取り組む期間を設定してください。"
+            title={readOnly ? "ステップはまだありません" : "学習の予定を立てましょう"}
+            description={
+              readOnly
+                ? "編集できるメンバーが追加すると、ここに表示されます。"
+                : "ステップを追加して、取り組む期間を設定してください。"
+            }
           />
         ) : (
           <div

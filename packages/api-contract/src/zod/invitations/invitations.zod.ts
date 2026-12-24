@@ -21,8 +21,8 @@ export const ListInvitationsResponseItem = zod
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     email: zod.email(),
     role: zod
-      .enum(["admin", "member"])
-      .describe("招待できるのはadminとmember。ownerは招待で付与しない。"),
+      .enum(["admin", "member", "viewer"])
+      .describe("招待できるのはadmin・member・viewer。ownerは招待で付与しない。"),
     status: zod
       .enum(["pending", "accepted", "revoked", "expired"])
       .describe("表示名は pending=招待中、accepted=参加済み、revoked=取消、expired=期限切れ。"),
@@ -62,9 +62,9 @@ export const createInvitationBodyEmailMax = 254;
 export const CreateInvitationBody = zod.object({
   email: zod.email().max(createInvitationBodyEmailMax),
   role: zod
-    .enum(["admin", "member"])
+    .enum(["admin", "member", "viewer"])
     .optional()
-    .describe("招待できるのはadminとmember。ownerは招待で付与しない。"),
+    .describe("招待できるのはadmin・member・viewer。ownerは招待で付与しない。"),
 });
 
 export const CreateInvitationResponse = zod
@@ -75,8 +75,8 @@ export const CreateInvitationResponse = zod
         workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
         email: zod.email(),
         role: zod
-          .enum(["admin", "member"])
-          .describe("招待できるのはadminとmember。ownerは招待で付与しない。"),
+          .enum(["admin", "member", "viewer"])
+          .describe("招待できるのはadmin・member・viewer。ownerは招待で付与しない。"),
         status: zod
           .enum(["pending", "accepted", "revoked", "expired"])
           .describe("表示名は pending=招待中、accepted=参加済み、revoked=取消、expired=期限切れ。"),
@@ -138,8 +138,8 @@ export const ResendInvitationResponse = zod
         workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
         email: zod.email(),
         role: zod
-          .enum(["admin", "member"])
-          .describe("招待できるのはadminとmember。ownerは招待で付与しない。"),
+          .enum(["admin", "member", "viewer"])
+          .describe("招待できるのはadmin・member・viewer。ownerは招待で付与しない。"),
         status: zod
           .enum(["pending", "accepted", "revoked", "expired"])
           .describe("表示名は pending=招待中、accepted=参加済み、revoked=取消、expired=期限切れ。"),
@@ -199,11 +199,12 @@ export const GetInvitationPreviewResponse = zod.object({
   emailMatches: zod
     .boolean()
     .describe("ログイン中のユーザーのメールアドレスが、招待先と一致するか。"),
+  isMember: zod.boolean().describe("ログイン中のユーザーが、このWorkspaceのメンバーか。"),
 });
 
 /**
  * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
- * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。
+ * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。削除・退会の後に受諾済みの招待を使うと422。
  * 取り消された・期限切れの招待は422で、detailsに理由を返す。
  * @summary 招待を受諾してWorkspaceに参加する
  */

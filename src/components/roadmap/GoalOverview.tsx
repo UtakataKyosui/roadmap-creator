@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useGetRoadmap } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
 import { TaskEditor, type EditorSelection, type TaskScope } from "@/components/task/TaskEditor";
+import { useReadOnly } from "@/hooks/use-my-role";
 import type { View } from "@roadmapper/domain/breadcrumb";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
@@ -35,6 +36,7 @@ export function GoalOverview({
     tasks.find((task) => task.status === "review") ??
     tasks.find((task) => task.status === "todo");
   const ready = query.isSuccess;
+  const readOnly = useReadOnly(scope.workspaceId);
 
   return (
     <section className="goal-overview" aria-label="目標と進み具合">
@@ -76,7 +78,7 @@ export function GoalOverview({
               />
             </div>
           </div>
-          {ready && (next || !tasks.length) ? (
+          {ready && (next || (!tasks.length && !readOnly)) ? (
             <button
               type="button"
               className="flex min-w-0 items-center gap-3 rounded-sm bg-indigo-tint px-3.5 py-2 text-left text-indigo-strong transition-colors hover:bg-[color-mix(in_oklab,var(--indigo-tint),var(--indigo)_10%)]"
@@ -92,7 +94,8 @@ export function GoalOverview({
               <ChevronRight aria-hidden className="size-4 shrink-0" />
             </button>
           ) : (
-            ready && (
+            ready &&
+            tasks.length > 0 && (
               <p className="flex items-center gap-2 text-sm font-semibold text-indigo">
                 <Check aria-hidden className="size-4 shrink-0" />
                 すべてのステップを達成しました

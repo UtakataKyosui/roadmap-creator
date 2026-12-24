@@ -38,7 +38,7 @@ export const ListLabelsResponseItem = zod
 export const ListLabelsResponse = zod.array(ListLabelsResponseItem);
 
 /**
- * メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
+ * viewer以外のメンバーが実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
  * @summary ラベルを作成する
  */
 export const CreateLabelParams = zod.object({
@@ -120,7 +120,7 @@ export const UpdateLabelResponse = zod
   );
 
 /**
- * メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
+ * viewer以外のメンバーが実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
  * @summary ラベルを削除する
  */
 export const DeleteLabelParams = zod.object({

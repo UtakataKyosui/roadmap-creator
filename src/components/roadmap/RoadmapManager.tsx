@@ -27,6 +27,8 @@ import { useListProjects } from "@/api/generated/endpoints/projects/projects";
 import { ApiError } from "@/api/http";
 import { ArchivedList, ArchiveResult } from "@/components/state/Archive";
 import { useArchiveRoadmap } from "@/hooks/use-archive";
+import { useReadOnly } from "@/hooks/use-my-role";
+import { ReadOnlyNotice } from "@/components/state/ReadOnlyNotice";
 import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import {
@@ -250,12 +252,14 @@ function RoadmapRow({
   roadmap,
   scope,
   canDuplicate,
+  readOnly,
   archiving,
   onArchive,
 }: {
   roadmap: Roadmap;
   scope: Scope;
   canDuplicate: boolean;
+  readOnly: boolean;
   archiving: boolean;
   onArchive: () => void;
 }) {
@@ -297,7 +301,7 @@ function RoadmapRow({
     }
   };
 
-  if (original) {
+  if (original && !readOnly) {
     return (
       <li ref={editorRef} className="bg-surface-sunken p-5">
         <NameField
@@ -346,7 +350,7 @@ function RoadmapRow({
   }
 
   // 複製中にプロジェクトがアーカイブされたら、フォームも閉じる。
-  if (duplicating && canDuplicate) {
+  if (duplicating && canDuplicate && !readOnly) {
     return (
       <li className="bg-surface-sunken p-5">
         <NameField
@@ -389,7 +393,7 @@ function RoadmapRow({
           {roadmapPeriodLabel(roadmap)}
         </p>
       </div>
-      {canDuplicate && (
+      {canDuplicate && !readOnly && (
         <Button
           ref={duplicateRef}
           variant="ghost"
@@ -401,27 +405,31 @@ function RoadmapRow({
           <Copy />
         </Button>
       )}
-      <Button
-        ref={editRef}
-        variant="ghost"
-        size="icon"
-        className="relative text-muted-foreground"
-        aria-label={`「${roadmap.name}」の名称・説明・期間を編集`}
-        onClick={() => setOriginal(roadmap)}
-      >
-        <Pencil />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        // 無効の間もクリックを受け止め、下の行のリンクへ抜けないようにする。
-        className="relative text-muted-foreground disabled:pointer-events-auto"
-        aria-label={`「${roadmap.name}」をアーカイブ`}
-        disabled={archiving}
-        onClick={onArchive}
-      >
-        <Archive />
-      </Button>
+      {!readOnly && (
+        <>
+          <Button
+            ref={editRef}
+            variant="ghost"
+            size="icon"
+            className="relative text-muted-foreground"
+            aria-label={`「${roadmap.name}」の名称・説明・期間を編集`}
+            onClick={() => setOriginal(roadmap)}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            // 無効の間もクリックを受け止め、下の行のリンクへ抜けないようにする。
+            className="relative text-muted-foreground disabled:pointer-events-auto"
+            aria-label={`「${roadmap.name}」をアーカイブ`}
+            disabled={archiving}
+            onClick={onArchive}
+          >
+            <Archive />
+          </Button>
+        </>
+      )}
       <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground max-sm:hidden" />
     </li>
   );
@@ -456,6 +464,8 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const project = projects.data?.data.find((item) => item.id === projectId);
   // アーカイブ済みのプロジェクトで作ると見えなくなるため、作成と複製は出さない。
   const active = !project?.archivedAt;
+  const readOnly = useReadOnly(workspaceId);
+  const canCreate = active && !readOnly;
   const archive = useArchiveRoadmap(workspaceId, projectId);
   const setArchived = (roadmap: Roadmap, archived: boolean) =>
     archive.mutate({
@@ -476,8 +486,9 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const archived = all.filter((r) => r.archivedAt);
 
   return (
-    <div className={cn(active && "page-split")}>
+    <div className={cn(canCreate && "page-split")}>
       <div className="space-y-4">
+        {readOnly && <ReadOnlyNotice />}
         {project && <ArchivedProjectNotice key={project.id} project={project} />}
         <ArchiveResult done={archive.data?.data} error={archive.error} />
         {roadmaps.error && (
@@ -493,9 +504,11 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
                   : "ロードマップがまだありません"
               }
               description={
-                archived.length
-                  ? "アーカイブ済みのロードマップは、下の一覧から復元できます。"
-                  : "たどり着きたい目標を一つ決めて、名前をつけるところから始めましょう。資格の合格も、新しいスキルも、小さなステップに分けて進められます。"
+                readOnly
+                  ? "編集できるメンバーが作成すると、ここに表示されます。"
+                  : archived.length
+                    ? "アーカイブ済みのロードマップは、下の一覧から復元できます。"
+                    : "たどり着きたい目標を一つ決めて、名前をつけるところから始めましょう。資格の合格も、新しいスキルも、小さなステップに分けて進められます。"
               }
             />
           </div>
@@ -514,6 +527,7 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
                   roadmap={roadmap}
                   scope={scope}
                   canDuplicate={active}
+                  readOnly={readOnly}
                   archiving={archive.isPending}
                   onArchive={() => setArchived(roadmap, true)}
                 />
@@ -525,7 +539,7 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
           title="アーカイブ済みのロードマップ"
           items={archived}
           pending={archive.isPending}
-          restore={(roadmap) => setArchived(roadmap, false)}
+          restore={readOnly ? undefined : (roadmap) => setArchived(roadmap, false)}
           renderItem={(roadmap) => (
             <Link
               to="/w/$workspaceId/p/$projectId/r/$roadmapId/map"
@@ -537,7 +551,7 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
           )}
         />
       </div>
-      {active && (
+      {canCreate && (
         <section
           aria-labelledby={createId}
           className="flex flex-col gap-4 rounded-lg border bg-surface p-5"

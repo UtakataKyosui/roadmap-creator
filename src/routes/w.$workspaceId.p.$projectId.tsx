@@ -1,6 +1,9 @@
 import { Outlet, createFileRoute, notFound } from "@tanstack/react-router";
 import { getListProjectsQueryOptions } from "@/api/generated/endpoints/projects/projects";
-import { getListWorkspacesQueryOptions } from "@/api/generated/endpoints/workspaces/workspaces";
+import {
+  getListWorkspaceMembersQueryOptions,
+  getListWorkspacesQueryOptions,
+} from "@/api/generated/endpoints/workspaces/workspaces";
 import { ApiError } from "@/api/http";
 import { isUuid } from "@roadmapper/domain/ids";
 
@@ -20,6 +23,8 @@ export const Route = createFileRoute("/w/$workspaceId/p/$projectId")({
       const project =
         projects.status === 200 ? projects.data.find((p) => p.id === params.projectId) : undefined;
       if (!workspace || !project) throw notFound();
+      // 閲覧者に編集の操作を一瞬でも出さないよう、役割を先に取得する。失敗しても画面は開く。
+      await queryClient.prefetchQuery(getListWorkspaceMembersQueryOptions(params.workspaceId));
       return { workspace, project };
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) throw notFound();
