@@ -22,7 +22,7 @@ import type { View } from "@roadmapper/domain/breadcrumb";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { Brand } from "./Brand";
 
-type Named = { id: string; name: string };
+type Named = { id: string; name: string; archivedAt?: string | null };
 
 const navItem =
   "header-nav-link flex items-center gap-2 whitespace-nowrap text-[13px] text-muted-foreground transition-colors hover:text-indigo [&_svg]:size-4 [&_svg]:shrink-0";
@@ -70,9 +70,12 @@ export function AppHeader({
   const workspaces = useListWorkspaces();
   const selectedWorkspace = workspace ?? workspaces.data?.data[0];
   const projects = useListProjects(selectedWorkspace?.id ?? "", {
-    query: { enabled: !!selectedWorkspace && !project },
+    query: { enabled: !!selectedWorkspace },
   });
-  const selectedProject = project ?? projects.data?.data.find((item) => !item.archivedAt);
+  // 表示中のプロジェクトがアーカイブ済みなら、移動先と切り替えは最初のアクティブなプロジェクトにする。
+  const current = projects.data?.data.find((item) => item.id === project?.id) ?? project;
+  const selectedProject =
+    current && !current.archivedAt ? current : projects.data?.data.find((item) => !item.archivedAt);
   const workspacePage = pathname === "/" || pathname === "/workspaces";
 
   return (
@@ -104,7 +107,7 @@ export function AppHeader({
             <span
               aria-disabled="true"
               className={cn(navItem, "opacity-50")}
-              title="ワークスペースとプロジェクトを作成してください"
+              title="利用中のワークスペースとプロジェクトがありません"
             >
               <LayoutList aria-hidden />
               ロードマップ
@@ -112,7 +115,10 @@ export function AppHeader({
           )}
           <Link
             to="/my-tasks"
-            search={{ workspaceId: workspace?.id, projectId: project?.id }}
+            search={{
+              workspaceId: workspace?.id,
+              projectId: project ? selectedProject?.id : undefined,
+            }}
             className={navItem}
             activeProps={{ className: navActive }}
           >
@@ -256,7 +262,8 @@ function RoadmapSwitcher({
       <select
         id="header-roadmap"
         className="header-roadmap-select h-9 appearance-none rounded-sm border border-border-strong bg-surface pr-8 pl-3 text-[13px] text-muted-foreground"
-        value={roadmap?.id ?? ""}
+        // アーカイブ済みを表示中は選択肢にないため、未選択にする。
+        value={items.find((item) => item.id === roadmap?.id)?.id ?? ""}
         disabled={!enabled || roadmaps.isPending || roadmaps.isError || items.length === 0}
         onChange={(event) => {
           const roadmapId = event.target.value;
