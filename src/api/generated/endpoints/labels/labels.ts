@@ -320,7 +320,7 @@ export const getCreateLabelUrl = (workspaceId: string) => {
 };
 
 /**
- * メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
+ * viewer以外のメンバーが実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
  * @summary ラベルを作成する
  */
 export const createLabel = async (
@@ -392,7 +392,7 @@ export type CreateLabelMutationError = ErrorType<
 export type CreateLabelMutationVariables = { workspaceId: string; data: LabelInput };
 
 /**
- * メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
+ * viewer以外のメンバーが実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
  * @summary ラベルを作成する
  */
 export const useCreateLabel = <
@@ -623,7 +623,7 @@ export const getDeleteLabelUrl = (workspaceId: string, labelId: string) => {
 };
 
 /**
- * メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
+ * viewer以外のメンバーが実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
  * @summary ラベルを削除する
  */
 export const deleteLabel = async (
@@ -685,7 +685,7 @@ export type DeleteLabelMutationError = ErrorType<
 export type DeleteLabelMutationVariables = { workspaceId: string; labelId: string };
 
 /**
- * メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
+ * viewer以外のメンバーが実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
  * @summary ラベルを削除する
  */
 export const useDeleteLabel = <

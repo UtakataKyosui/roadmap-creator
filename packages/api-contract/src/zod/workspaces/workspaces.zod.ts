@@ -155,8 +155,82 @@ export const ListWorkspaceMembersResponseItem = zod
         "内部User。Google認証主体（AuthAccount.providerAccountId）とは別のIDで、メール変更で別Userを作らない。",
       ),
     role: zod
-      .enum(["owner", "admin", "member"])
-      .describe("オーナー / 管理者 / メンバー。Workspaceには最低1人のownerを保つ。"),
+      .enum(["owner", "admin", "member", "viewer"])
+      .describe(
+        "オーナー / 管理者 / メンバー / 閲覧者。Workspaceには最低1人のownerを保つ。\nviewerは閲覧だけで、Workspace内の作成・変更・削除はすべて403（自分の退会を除く）。操作と権限の対応はdocs/backend.mdを参照。\n",
+      ),
   })
   .describe("Workspaceのメンバー。担当者の選択肢に使う。");
 export const ListWorkspaceMembersResponse = zod.array(ListWorkspaceMembersResponseItem);
+
+/**
+ * ownerは全員の役割を変更できる。adminはmember・viewerの間だけ変更でき、owner・adminには触れられない。
+ * 自分の役割を変更できるのはownerの降格だけで、他にownerがいる場合に限る。
+ * currentRoleが現在の役割と一致しなければ409。最後のownerを降格する変更は422。
+ * owner・adminでなくなる場合は、そのメンバーが出した招待中の招待も取り消す。
+ * @summary メンバーの役割を変更する
+ */
+export const UpdateWorkspaceMemberParams = zod.object({
+  workspaceId: zod.uuid(),
+  userId: zod.uuid(),
+});
+
+export const UpdateWorkspaceMemberBody = zod.object({
+  role: zod
+    .enum(["owner", "admin", "member", "viewer"])
+    .describe(
+      "オーナー / 管理者 / メンバー / 閲覧者。Workspaceには最低1人のownerを保つ。\nviewerは閲覧だけで、Workspace内の作成・変更・削除はすべて403（自分の退会を除く）。操作と権限の対応はdocs/backend.mdを参照。\n",
+    ),
+  currentRole: zod
+    .enum(["owner", "admin", "member", "viewer"])
+    .describe("変更前の役割。現在の役割と一致しない場合は409。"),
+});
+
+export const updateWorkspaceMemberResponseUserNameMin = 1;
+export const updateWorkspaceMemberResponseUserNameMax = 100;
+
+export const UpdateWorkspaceMemberResponse = zod
+  .object({
+    user: zod
+      .object({
+        id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+        name: zod
+          .string()
+          .min(updateWorkspaceMemberResponseUserNameMin)
+          .max(updateWorkspaceMemberResponseUserNameMax),
+        email: zod.email(),
+        avatarUrl: zod.url().nullish(),
+        createdAt: zod.iso
+          .datetime({ offset: true })
+          .describe(
+            "UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。",
+          ),
+        updatedAt: zod.iso
+          .datetime({ offset: true })
+          .describe(
+            "UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。",
+          ),
+      })
+      .describe(
+        "内部User。Google認証主体（AuthAccount.providerAccountId）とは別のIDで、メール変更で別Userを作らない。",
+      ),
+    role: zod
+      .enum(["owner", "admin", "member", "viewer"])
+      .describe(
+        "オーナー / 管理者 / メンバー / 閲覧者。Workspaceには最低1人のownerを保つ。\nviewerは閲覧だけで、Workspace内の作成・変更・削除はすべて403（自分の退会を除く）。操作と権限の対応はdocs/backend.mdを参照。\n",
+      ),
+  })
+  .describe("Workspaceのメンバー。担当者の選択肢に使う。");
+
+/**
+ * ownerは全員、adminはmember・viewerだけを削除できる。自分の退会は役割によらずできる。最後のownerは削除・退会できず422。
+ * 担当していたタスクは未担当に戻し（versionを1進める）、学習メモと作成者の記録は残す。
+ * そのメンバーが出した、またはそのメンバー宛ての招待中の招待は取り消す。
+ * @summary メンバーを削除する（自分を指定すると退会）
+ */
+export const RemoveWorkspaceMemberParams = zod.object({
+  workspaceId: zod.uuid(),
+  userId: zod.uuid(),
+});
+
+export const RemoveWorkspaceMemberResponse = zod.void();

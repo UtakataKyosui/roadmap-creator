@@ -14,4 +14,6 @@ export interface InvitationPreview {
   expiresAt: Timestamp;
   /** ログイン中のユーザーのメールアドレスが、招待先と一致するか。 */
   emailMatches: boolean;
+  /** ログイン中のユーザーが、このWorkspaceのメンバーか。 */
+  isMember: boolean;
 }

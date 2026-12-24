@@ -2,12 +2,12 @@ import { and, eq } from "drizzle-orm";
 import type { ZodType } from "zod";
 import { CreateLabelBody, UpdateLabelBody } from "@roadmapper/api-contract/zod/labels/labels.zod";
 import { labels } from "../../db/schema";
-import { assertIds, requireMember } from "./access";
+import { assertIds, requirePermission } from "./access";
 import type { Db } from "./db";
 import { notFound, parseInput, validationFailed } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
 
-// ラベルは学習内容を分けるための道具なので、役割によらずメンバーが管理できる。
+// ラベルは学習内容を分けるための道具なので、編集できるメンバー（viewer以外）なら管理できる。
 const parseLabel = (schema: ZodType<{ name: string; color: string }>, body: unknown) => {
   const input = parseInput(schema, body);
   const name = input.name.trim();
@@ -35,7 +35,7 @@ const inWorkspace = (workspaceId: string, labelId: string) =>
 
 export const createLabel = async (db: Db, actorId: string, workspaceId: string, body: unknown) => {
   assertIds(workspaceId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   const input = parseLabel(CreateLabelBody, body);
   const now = nowIso();
   const [created] = await rejectTakenName(() =>
@@ -55,7 +55,7 @@ export const updateLabel = async (
   body: unknown,
 ) => {
   assertIds(workspaceId, labelId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   const input = parseLabel(UpdateLabelBody, body);
   const [updated] = await rejectTakenName(() =>
     db
@@ -75,7 +75,7 @@ export const deleteLabel = async (
   labelId: string,
 ) => {
   assertIds(workspaceId, labelId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   // タスクとの紐づけは外部キーの連鎖削除で消える。
   const [deleted] = await db
     .delete(labels)

@@ -7,11 +7,12 @@
  */
 
 /**
- * 招待できるのはadminとmember。ownerは招待で付与しない。
+ * 招待できるのはadmin・member・viewer。ownerは招待で付与しない。
  */
 export type InvitationRole = (typeof InvitationRole)[keyof typeof InvitationRole];
 
 export const InvitationRole = {
   admin: "admin",
   member: "member",
+  viewer: "viewer",
 } as const;
