@@ -6,6 +6,13 @@
     "workers_dev": true,
     "preview_urls": false,
     "routes": [],
+    "observability": {
+      "enabled": true,
+      "logs": {
+        "enabled": true,
+        "invocation_logs": false
+      }
+    },
     "d1_databases": [
       {
         "binding": "DB",
@@ -18,7 +25,6 @@
   "resolved": {
     "account_id": "a5fe722b1d3ed1cb2dd9665abafcd39e",
     "compatibility_date": "2026-02-24",
-    "name": "tanstack-start-example-basic",
     "workers_dev": true,
     "preview_urls": false,
     "routes": [],
@@ -29,7 +35,15 @@
         "database_id": "d5548b00-e360-48ac-9629-35f00cffccfa",
         "migrations_dir": "./db/migrations"
       }
-    ]
+    ],
+    "name": "tanstack-start-example-basic",
+    "observability": {
+      "enabled": true,
+      "logs": {
+        "enabled": true,
+        "invocation_logs": false
+      }
+    }
   },
-  "text": "{\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"compatibility_date\": \"2026-02-24\",\n  \"name\": \"tanstack-start-example-basic\",\n  \"workers_dev\": true,\n  \"preview_urls\": false,\n  \"routes\": [],\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"tanstack-start-example-basic-db\",\n      \"database_id\": \"d5548b00-e360-48ac-9629-35f00cffccfa\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ]\n}\n"
+  "text": "{\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"compatibility_date\": \"2026-02-24\",\n  \"workers_dev\": true,\n  \"preview_urls\": false,\n  \"routes\": [],\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"tanstack-start-example-basic-db\",\n      \"database_id\": \"d5548b00-e360-48ac-9629-35f00cffccfa\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ],\n  \"name\": \"tanstack-start-example-basic\",\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": {\n      \"enabled\": true,\n      \"invocation_logs\": false\n    }\n  }\n}\n"
 }
