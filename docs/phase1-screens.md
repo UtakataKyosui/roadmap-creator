@@ -9,7 +9,12 @@ OpenPencilではNoto Sans JPを解決してからプレビューを書き出す�
 色・角丸は `.fig` の変数と `src/styles/app.css` のトークンを同じ値で対応させる。
 ステータスの色は未着手=グレー、進行中=indigo（緑）、振り返り=amber、完了=teal（青緑）で全画面共通。色だけで区別せず、必ず名前を並べる。
 
-2026年12月に実装の見た目を整えた（下の「見た目の決まり」）。`.fig` は未更新のため、食い違うところは実装とこの文書を優先する。
+2026年12月に実装の見た目を整えた（下の「見た目の決まり」）。`.fig` に反映したのは色と角丸だけで、余白、文字の大きさ、画面の構成は更新していない。
+食い違うところは実装とこの文書を優先する。
+
+- `.fig` の変数は、色18個と `radius-sm`・`radius-md`・`radius-lg` が `app.css` の同じ名前のトークンと同じ値。`--input` と `--radius-xl` に対応する変数はない
+- 変数に結び付いていない色と角丸のうち、旧トークンと同じ値だったものも新しい値にした。どのトークンとも違う色（グラフの線、薄いindigoの枠やミニマップなど）は残っている
+- `designs/source/` の生成元は移行時の値のままで、実行すると旧い色に戻る
 
 ### 見た目の決まり
 
@@ -33,15 +38,15 @@ OpenPencilではNoto Sans JPを解決してからプレビューを書き出す�
 
 | フレーム／コンポーネント        | 保存後のノードID | プレビュー                                            |
 | ------------------------------- | ---------------- | ----------------------------------------------------- |
-| Phase1 / ボード                 | `0:181`          | `designs/previews/phase1-board-1440.png`              |
-| Phase1 / タイムライン           | `0:283`          | `designs/previews/phase1-timeline-1440.png`           |
-| Phase1 / ロードマップ一覧・作成 | `0:743`          | `designs/previews/phase1-roadmaps-editing-1440.png`   |
-| Phase1 / タスク詳細・編集       | `0:848`          | `designs/previews/phase1-task-edit-conflict-1440.png` |
-| Phase1 / 状態・競合             | `0:949`          | `designs/previews/phase1-states-1440.png`             |
-| Phase1 / マップ                 | `0:1019`         | `designs/previews/phase1-map-1440.png`                |
-| Task Card（4バリアント）        | `0:5`            | `designs/previews/phase1-task-card.png`（進行中）     |
+| Phase1 / ボード                 | `1612949046:1`   | `designs/previews/phase1-board-1440.png`              |
+| Phase1 / タイムライン           | `1757328930:1`   | `designs/previews/phase1-timeline-1440.png`           |
+| Phase1 / ロードマップ一覧・作成 | `50945839:1`     | `designs/previews/phase1-roadmaps-editing-1440.png`   |
+| Phase1 / タスク詳細・編集       | `688851617:1`    | `designs/previews/phase1-task-edit-conflict-1440.png` |
+| Phase1 / 状態・競合             | `954013604:1`    | `designs/previews/phase1-states-1440.png`             |
+| Phase1 / マップ                 | `60008724:1`     | `designs/previews/phase1-map-1440.png`                |
+| Task Card（4バリアント）        | `717029249:1`    | `designs/previews/phase1-task-card.png`（進行中）     |
 
-ノードIDは再保存で変わる場合があるため、フレーム名を併記する。
+ノードIDは `.fig` に保存されている値（`openpencil` CLIが表示するもの）。アプリや再保存で変わる場合があるため、フレーム名を併記する。
 モーダルのプレビューは競合・期限エラーを示す単独の画面案で、背景のボードは省略している。
 ボードのカードでは優先度の文言を差し替えているが、チップは共通のグレー背景。実装の高・緊急はamber・dangerで強調する。
 未担当のカードではデザインのアバターを非表示にしている。実装では未設定を示す破線の円を表示する。
