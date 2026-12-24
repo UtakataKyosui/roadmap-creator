@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from "@testing-library/dom";
+import { screen, waitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
@@ -234,6 +234,39 @@ describe("タスクの編集画面でのラベル操作", () => {
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "新しいラベル名" }));
     expect(await db.select().from(labels)).toHaveLength(0);
   });
+
+  test.each([
+    ["保存", "PATCH", "を編集", "保存"],
+    ["削除", "DELETE", "を削除", "削除する"],
+  ])(
+    "ラベルの%sを待つ間に別の欄へ移ったら、フォーカスを奪わない",
+    async (_, method, open, send) => {
+      let release = () => {};
+      const waiting = new Promise<void>((resolve) => (release = resolve));
+      intercept(method, /\/labels\/[^/]+$/, async (request) => {
+        await waiting;
+        return request();
+      });
+      await openLabels();
+      const [label] = await db.select().from(labels);
+      const row = `ラベル「${label.name}」${open}`;
+      await click(row);
+      const panel = within(screen.getByRole("group", { name: "ラベルの作成と管理" }));
+      await userEvent.click(panel.getByRole("button", { name: send }));
+      const description = screen.getByRole("textbox", { name: "説明" });
+      await userEvent.click(description);
+
+      release();
+      // 通信が終わると、行は元に戻るか消える。
+      await waitFor(() => expect(panel.queryByRole("button", { name: send })).toBeNull());
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "保存" }).ariaDisabled).not.toBe("true"),
+      );
+      // フォーカスは描画の後の処理で移るため、それが済むのを待つ。
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(document.activeElement).toBe(description);
+    },
+  );
 });
 
 test("招待を受諾すると参加して、ロードマップを開く", async () => {

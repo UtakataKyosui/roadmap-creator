@@ -11,6 +11,7 @@ import {
 import { ApiError } from "@/api/http";
 import type { Label, LabelInput } from "@roadmapper/api-contract/models";
 import { Button } from "@roadmapper/ui/components/ui/button";
+import { isFocusUnmoved } from "@/lib/keep-focus";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
 
@@ -150,11 +151,12 @@ function LabelRow({
       onSuccess: async () => {
         await removeCachedLabel(client, workspaceId, label.id);
         // 再取得を待つ間にフォーカスを失わないよう、行が消える前に移す。
-        onDeleted();
+        if (isFocusUnmoved(rowRef.current)) onDeleted();
       },
       onSettled: () => invalidateLabels(client, workspaceId, { deleted: true }),
     },
   });
+  const rowRef = useRef<HTMLLIElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   // 編集や確認を閉じたら、開いたボタンへフォーカスを戻す。
@@ -176,7 +178,7 @@ function LabelRow({
 
   if (mode === "edit")
     return (
-      <li className="py-2">
+      <li ref={rowRef} className="py-2">
         <LabelForm
           initial={label}
           nameLabel={`「${label.name}」の新しい名前`}
@@ -189,14 +191,16 @@ function LabelRow({
             await update.mutateAsync({ workspaceId, labelId: label.id, data });
             // 名前順の並べ替えを描画してから戻す。先に戻すと、行の移動でフォーカスを失う。
             await new Promise((resolve) => setTimeout(resolve));
-            close(editRef);
+            // 待つ間に別の欄へ移っていたら、フォーカスを奪わない。
+            if (isFocusUnmoved(rowRef.current)) close(editRef);
+            else setMode("view");
           }}
         />
       </li>
     );
 
   return (
-    <li className="py-1">
+    <li ref={rowRef} className="py-1">
       <div className="flex items-center gap-1">
         <span
           aria-hidden
