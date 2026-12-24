@@ -300,8 +300,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       tla:
-        specifier: 0.0.24
-        version: 0.0.24
+        specifier: 0.0.22
+        version: 0.0.22
       typescript:
         specifier: npm:@typescript/typescript6@^6.0.2
         version: '@typescript/typescript6@6.0.2'
@@ -4971,8 +4971,8 @@ packages:
     resolution: {integrity: sha512-vQI5Rq1NevTZawb0SjLhdz3yWZxNWJpfVMTsxQWOlOrHgZXw0xZ8ojoxOPc7qtJDZUVbjtunZCVp+VNibn01eA==}
     hasBin: true
 
-  tla@0.0.24:
-    resolution: {integrity: sha512-s02uOpbVp5R1N9en4KEKn+vpHTewPT5D1Ik/lwcE/l7OZkUYPYjw5Y4h+zY4bjoKi8QlYiGaV7EtmV3nblLx9A==}
+  tla@0.0.22:
+    resolution: {integrity: sha512-uQfnqeSJRuQrx47RytYnSRiyPpDk0AaV0y92c1+YB8H1eFX+PufhAMy5bCsnuogHrEtKE10LThpQFSq4l+pRKg==}
     hasBin: true
 
   tldts-core@6.1.86:
@@ -9344,7 +9344,7 @@ snapshots:
     dependencies:
       '@typescript/typescript6': 6.0.2
 
-  tla@0.0.24:
+  tla@0.0.22:
     dependencies:
       '@typescript/typescript6': 6.0.2
 

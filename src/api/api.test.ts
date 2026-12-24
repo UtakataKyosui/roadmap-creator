@@ -62,6 +62,26 @@ const task: Task = {
   version: 1,
 };
 
+const myTasksResponse = {
+  status: 200 as const,
+  headers: new Headers(),
+  data: {
+    items: [],
+    page: 1,
+    pageSize: 20,
+    totalCount: 0,
+    summary: {
+      total: 0,
+      todo: 0,
+      inProgress: 0,
+      review: 0,
+      done: 0,
+      overdue: 0,
+      dueThisWeek: 0,
+    },
+  },
+};
+
 const stubFetch = (status: number, body: unknown) => {
   const fetchMock = vi.fn(
     async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }),
@@ -102,7 +122,7 @@ describe("画面用の全ページ取得", () => {
   test("タスクの更新後は、マイタスクのキャッシュも無効にする", async () => {
     const client = createQueryClient();
     const key = getListMyTasksQueryKey({ today: "2026-06-10", page: 2 });
-    client.setQueryData(key, { items: [] });
+    client.setQueryData(key, myTasksResponse);
     await invalidateTasks(client, workspaceId, roadmapId);
     expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     client.clear();
@@ -110,7 +130,7 @@ describe("画面用の全ページ取得", () => {
   test("ロードマップの名称変更後は全ページのマイタスクを無効にする", async () => {
     const client = createQueryClient();
     const keys = [1, 2].map((page) => getListMyTasksQueryKey({ today: "2026-06-10", page }));
-    for (const key of keys) client.setQueryData(key, { items: [{ roadmapName: "変更前" }] });
+    for (const key of keys) client.setQueryData(key, myTasksResponse);
     await invalidateRoadmaps(client, workspaceId, "project", roadmapId);
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     client.clear();
@@ -184,7 +204,7 @@ describe("生成されたquery/mutation", () => {
     const projectKey = getListProjectsQueryKey(workspaceId);
     client.setQueryData(workspaceKey, { status: 200, headers: new Headers(), data: [workspace] });
     client.setQueryData(projectKey, { status: 200, headers: new Headers(), data: [project] });
-    client.setQueryData(getListMyTasksQueryKey(), { data: [] });
+    client.setQueryData(getListMyTasksQueryKey(), myTasksResponse);
     await cacheWorkspaceName(client, { ...workspace, name: "チームの新名称", version: 2 });
     await cacheProjectName(client, { ...project, name: "プロジェクトの新名称", version: 2 });
     expect(client.getQueryData(workspaceKey)).toMatchObject({
@@ -265,7 +285,18 @@ describe("生成されたquery/mutation", () => {
     const listKey = getListWorkspacesQueryKey();
     const tasksKey = getListTasksQueryOptions(workspaceId, roadmapId).queryKey;
     const otherKey = getListTasksQueryOptions(otherId, roadmapId).queryKey;
-    client.setQueryData(listKey, { status: 200, data: [{ id: workspaceId }, { id: otherId }] });
+    const workspace = {
+      id: workspaceId,
+      name: "チーム",
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+      version: 1,
+    };
+    client.setQueryData(listKey, {
+      status: 200,
+      headers: new Headers(),
+      data: [workspace, { ...workspace, id: otherId }],
+    });
     client.setQueryData(tasksKey, {
       status: 200,
       headers: new Headers(),
@@ -276,7 +307,7 @@ describe("生成されたquery/mutation", () => {
       headers: new Headers(),
       data: { items: [], nextCursor: null },
     });
-    client.setQueryData(getListMyTasksQueryKey(), { data: [task] });
+    client.setQueryData(getListMyTasksQueryKey(), myTasksResponse);
     await removeWorkspaceCache(client, workspaceId);
     expect(client.getQueryData(listKey)).toMatchObject({ data: [{ id: otherId }] });
     expect(client.getQueryData(tasksKey)).toBeUndefined();
