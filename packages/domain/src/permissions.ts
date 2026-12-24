@@ -18,6 +18,9 @@ export type Permission = keyof typeof PERMITTED;
 export const can = (role: MembershipRole | undefined, permission: Permission) =>
   !!role && (PERMITTED[permission] as readonly MembershipRole[]).includes(role);
 
+export const rolesWith = (permission: Permission): readonly MembershipRole[] =>
+  PERMITTED[permission];
+
 export const MEMBERSHIP_ROLES = PERMITTED.view;
 
 const belowManager = (role: MembershipRole) => !can(role, "manage");

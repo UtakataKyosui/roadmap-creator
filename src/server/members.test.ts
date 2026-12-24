@@ -1,9 +1,14 @@
-import { and, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, test } from "vite-plus/test";
+import { and, eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { invitations, memberships, tasks } from "../../db/schema";
 import { devFixtures } from "../../db/dev-fixtures";
 import { uuidv7 } from "./ids";
-import { acceptInvitation, createInvitation, getInvitationPreview } from "./invitations";
+import {
+  acceptInvitation,
+  createInvitation,
+  getInvitationPreview,
+  resendInvitation,
+} from "./invitations";
 import { removeWorkspaceMember, updateWorkspaceMember } from "./members";
 import { listMyTasks } from "./my-tasks";
 import { createTask, updateTask } from "./tasks";
@@ -253,5 +258,44 @@ describe("メンバーの削除と退会", () => {
       .from(memberships)
       .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, memberId)));
     expect(rows).toEqual([]);
+  });
+});
+
+describe("確認の後に権限を失った人の招待", () => {
+  const loseAccess = {
+    降格: () => change(ownerId, adminId, "member", "admin"),
+    削除: () => remove(ownerId, adminId),
+  };
+  const cases = Object.keys(loseAccess) as (keyof typeof loseAccess)[];
+  const pending = () =>
+    db
+      .select()
+      .from(invitations)
+      .where(sql`${invitations.revokedAt} is null`);
+
+  test.each(cases)("作成の直前に%sされたら、招待を残さない", async (kind) => {
+    const batch = db.batch.bind(db);
+    const interleaved = vi.spyOn(db, "batch").mockImplementationOnce(async (queries) => {
+      interleaved.mockRestore();
+      await loseAccess[kind]();
+      return batch(queries);
+    });
+    await expect(
+      createInvitation(db, adminId, workspaceId, { email: "alt@example.com", role: "admin" }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(await pending()).toEqual([]);
+  });
+
+  test.each(cases)("再送の直前に%sされたら、新しいURLを発行しない", async (kind) => {
+    const { invitation } = await createInvitation(db, ownerId, workspaceId, {
+      email: "alt@example.com",
+    });
+    const before = await pending();
+    interrupt = { before: /^update "invitations" set "token_hash"/i, run: loseAccess[kind] };
+    await expect(resendInvitation(db, adminId, workspaceId, invitation.id)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(interrupt).toBeUndefined();
+    expect(await pending()).toEqual(before);
   });
 });
