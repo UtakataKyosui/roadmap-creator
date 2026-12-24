@@ -16,6 +16,7 @@ import {
   validateRoadmapPeriod,
   type RoadmapPeriod,
 } from "@roadmapper/domain/roadmap";
+import { useReadOnly } from "@/hooks/use-my-role";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { keepFocus, keepFocusAfterSave } from "@/lib/keep-focus";
 
@@ -71,6 +72,7 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
   const [version, setVersion] = useState(roadmap.version);
   const errorId = useId();
   const update = useUpdateRoadmap();
+  const readOnly = useReadOnly(roadmap.workspaceId);
   const queryClient = useQueryClient();
   const openRef = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -78,28 +80,30 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
     setEditing(false);
   };
 
-  if (!editing)
+  if (!editing || readOnly)
     return (
       <div className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
         <CalendarDays aria-hidden className="size-4" />
         <span>{roadmapPeriodLabel(roadmap)}</span>
-        <Button
-          ref={openRef}
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setValue({ startDate: roadmap.startDate ?? null, dueDate: roadmap.dueDate ?? null });
-            setVersion(roadmap.version);
-            setError(null);
-            setEditing(true);
-          }}
-        >
-          <Pencil aria-hidden />
-          <span>
-            <span className="max-sm:sr-only">期間を</span>
-            {roadmap.startDate || roadmap.dueDate ? "変更" : "設定"}
-          </span>
-        </Button>
+        {!readOnly && (
+          <Button
+            ref={openRef}
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setValue({ startDate: roadmap.startDate ?? null, dueDate: roadmap.dueDate ?? null });
+              setVersion(roadmap.version);
+              setError(null);
+              setEditing(true);
+            }}
+          >
+            <Pencil aria-hidden />
+            <span>
+              <span className="max-sm:sr-only">期間を</span>
+              {roadmap.startDate || roadmap.dueDate ? "変更" : "設定"}
+            </span>
+          </Button>
+        )}
       </div>
     );
 

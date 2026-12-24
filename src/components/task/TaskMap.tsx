@@ -29,6 +29,7 @@ import {
 import { STATUS_LABEL, TASK_STATUSES } from "@roadmapper/domain/task";
 import { useLocalToday } from "@/hooks/use-local-today";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useReadOnly } from "@/hooks/use-my-role";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { Avatar } from "@roadmapper/ui/task/Avatar";
@@ -169,6 +170,7 @@ export function TaskMap({
   const query = useQuery(roadmapTasksOptions(scope.workspaceId, scope.roadmapId));
   const options = useWorkspaceOptions(scope.workspaceId);
   const today = useLocalToday(initialToday);
+  const readOnly = useReadOnly(scope.workspaceId);
   const [selection, setSelection] = useState<EditorSelection | null>(null);
   const [layoutKey, setLayoutKey] = useState(0);
   const compact = useMediaQuery("(max-width: 639px)");
@@ -220,10 +222,12 @@ export function TaskMap({
               </Button>
             )}
             {imageExport.button}
-            <Button data-add-task onClick={() => setSelection({ status: "todo" })}>
-              <Plus aria-hidden />
-              ステップを追加
-            </Button>
+            {!readOnly && (
+              <Button data-add-task onClick={() => setSelection({ status: "todo" })}>
+                <Plus aria-hidden />
+                ステップを追加
+              </Button>
+            )}
           </>
         }
       >
@@ -254,13 +258,23 @@ export function TaskMap({
           <div className="mx-(--gutter) mb-7 flex flex-1 items-center justify-center rounded-lg border bg-surface">
             <EmptyState
               icon={<GitBranch />}
-              title="最初のステップを決めましょう"
-              description="「参考書の第1章を読む」「単語を30個覚える」のように、無理なく取り組める大きさに分けて追加します。取り組む期間は、あとから決められます。"
+              title={readOnly ? "ステップはまだありません" : "最初のステップを決めましょう"}
+              description={
+                readOnly
+                  ? "編集できるメンバーが追加すると、ここに表示されます。"
+                  : "「参考書の第1章を読む」「単語を30個覚える」のように、無理なく取り組める大きさに分けて追加します。取り組む期間は、あとから決められます。"
+              }
               action={
-                <Button size="lg" className="mt-2" onClick={() => setSelection({ status: "todo" })}>
-                  <Plus aria-hidden />
-                  最初のステップを追加
-                </Button>
+                !readOnly && (
+                  <Button
+                    size="lg"
+                    className="mt-2"
+                    onClick={() => setSelection({ status: "todo" })}
+                  >
+                    <Plus aria-hidden />
+                    最初のステップを追加
+                  </Button>
+                )
               }
             />
           </div>

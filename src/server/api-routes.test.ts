@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { testUtils } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import {
   authSessions,
@@ -65,10 +65,12 @@ import {
   CreateWorkspaceResponse,
   ListWorkspaceMembersResponse,
   ListWorkspacesResponse,
+  UpdateWorkspaceMemberResponse,
   UpdateWorkspaceResponse,
 } from "@roadmapper/api-contract/zod/workspaces/workspaces.zod";
 import { createAuth, type AuthConfig } from "./better-auth";
 import { createComment } from "./comments";
+import { uuidv7 } from "./ids";
 import { createInvitation } from "./invitations";
 import { createTask } from "./tasks";
 import { createTestDb, otherUserId, otherWorkspaceId, seedTestDb } from "./testing/test-db";
@@ -190,6 +192,24 @@ const notifyMe = async () => {
   });
   return "0190a000-0000-7000-8000-0000000000aa";
 };
+
+const addMember = (role: "owner" | "admin" | "member" | "viewer") =>
+  db.insert(memberships).values({
+    id: uuidv7(),
+    workspaceId,
+    userId: otherUserId,
+    role,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  });
+
+const roleOf = async (memberId: string) =>
+  (
+    await db
+      .select({ role: memberships.role })
+      .from(memberships)
+      .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, memberId)))
+  )[0]?.role;
 
 // キーは「メソッド ルート」。ルートやメソッドを追加したら、ここにも追加する（下のテストが失敗する）。
 const cases: Record<string, () => Scenario | Promise<Scenario>> = {
@@ -367,6 +387,29 @@ const cases: Record<string, () => Scenario | Promise<Scenario>> = {
     status: 204,
     verify: async () => expect(await db.select().from(labels)).toHaveLength(0),
   }),
+  "PATCH /api/workspaces/$workspaceId/members/$userId": async () => {
+    await addMember("member");
+    return {
+      params: { workspaceId, userId: otherUserId },
+      body: { role: "viewer", currentRole: "member" },
+      status: 200,
+      verify: async (json) => {
+        expect(parseResponse(UpdateWorkspaceMemberResponse, json)).toMatchObject({
+          user: { id: otherUserId },
+          role: "viewer",
+        });
+        expect(await roleOf(otherUserId)).toBe("viewer");
+      },
+    };
+  },
+  "DELETE /api/workspaces/$workspaceId/members/$userId": async () => {
+    await addMember("member");
+    return {
+      params: { workspaceId, userId: otherUserId },
+      status: 204,
+      verify: async () => expect(await roleOf(otherUserId)).toBeUndefined(),
+    };
+  },
   "GET /api/workspaces/$workspaceId/members": () => ({
     params: { workspaceId },
     status: 200,
@@ -675,4 +718,49 @@ describe.each(Object.keys(cases))("%s", (key) => {
     }
     expect(snapshot()).toEqual(before);
   });
+});
+
+// viewerは閲覧だけ。書き込みのルートを追加すると自動でここに含まれ、403にしなければ失敗する。
+// ワークスペースの中身を変えないルートだけを、理由を添えて除く。
+const NOT_WORKSPACE_WRITES = [
+  "POST /api/auth/$", // 認証（Better Auth）
+  "POST /api/workspaces", // 自分がownerになる新しいワークスペースの作成
+  "POST /api/invitations/$token/accept", // 招待先本人の参加
+  "PATCH /api/me", // 自分の表示名の変更
+  "POST /api/me/notifications/$notificationId/read", // 自分宛ての通知の既読
+  "PUT /api/me/notification-settings", // 自分の通知の受け取り設定
+];
+
+describe.each(
+  Object.keys(cases).filter(
+    (key) => !key.startsWith("GET ") && !NOT_WORKSPACE_WRITES.includes(key),
+  ),
+)("viewerの%s", (key) => {
+  test("403で、何も変更しない", async () => {
+    const scenario = await cases[key]();
+    await db
+      .update(memberships)
+      .set({ role: "viewer" })
+      .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
+    const before = snapshot();
+    const response = await call(key, scenario, { cookie });
+    expect(response.status, await response.clone().text()).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "forbidden" });
+    expect(snapshot()).toEqual(before);
+  });
+});
+
+test("viewerでも閲覧のルートは使え、招待の一覧だけは403", async () => {
+  const { taskPath } = await taskWithComment();
+  await db
+    .update(memberships)
+    .set({ role: "viewer" })
+    .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
+  const params = { ...taskPath, projectId };
+  const read = (key: string) =>
+    call(key, { params, status: 200, verify: () => {} }, { cookie }).then((r) => r.status);
+  const reads = Object.keys(cases).filter((key) => key.startsWith("GET /api/workspaces/"));
+  for (const key of reads) {
+    expect(await read(key), key).toBe(key.endsWith("/invitations") ? 403 : 200);
+  }
 });

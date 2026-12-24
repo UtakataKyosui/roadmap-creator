@@ -124,6 +124,16 @@ export const removeWorkspaceCache = async (queryClient: QueryClient, workspaceId
   ]);
 };
 
+// メンバーの役割変更・削除の後に呼ぶ。自分の役割、担当者の一覧、招待、タスクの担当、マイタスクが変わる。
+export const invalidateMembers = (queryClient: QueryClient, workspaceId: string) =>
+  Promise.all([
+    queryClient.invalidateQueries({
+      predicate: ({ queryKey }) =>
+        String(queryKey[0]).startsWith(`/api/workspaces/${workspaceId}/`),
+    }),
+    queryClient.invalidateQueries({ queryKey: getListMyTasksQueryKey() }),
+  ]);
+
 // QueryKeyは生成された getXxxQueryKey を使う。URLにworkspaceIdとroadmapIdが入るため、
 // 引数を省いたキーは同じロードマップの全フィルタ・全ページに前方一致する。
 

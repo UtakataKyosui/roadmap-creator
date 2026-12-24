@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
   CircleAlert,
@@ -23,13 +23,9 @@ import { flushSync } from "react-dom";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
-import {
-  useCreateTask,
-  useDeleteTask,
-  useGetTask,
-  useUpdateTask,
-} from "@/api/generated/endpoints/tasks/tasks";
-import type { Task, TaskCreate, TaskStatus } from "@roadmapper/api-contract/models";
+import { useDeleteTask, useGetTask } from "@/api/generated/endpoints/tasks/tasks";
+import { createTaskOperation, updateTaskOperation } from "@/api/task-operations";
+import type { Task, TaskCreate, TaskStatus, TaskUpdate } from "@roadmapper/api-contract/models";
 import { ApiError } from "@/api/http";
 import {
   initialTaskInput,
@@ -47,8 +43,10 @@ import {
   TASK_STATUSES,
   progressPercent,
 } from "@roadmapper/domain/task";
+import { useReadOnly } from "@/hooks/use-my-role";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { keepFocus } from "@/lib/keep-focus";
+import { selectTask } from "@/webmcp/screen-state";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { LabelManager } from "./LabelManager";
 import { TaskComments } from "./TaskComments";
@@ -287,13 +285,20 @@ export function TaskEditor({
   const [asked, setAsked] = useState(false);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const focusAfterClose = useRef<(() => HTMLElement | null) | null>(null);
-  const dirty = formDirty || draft.trim() !== "";
+  const readOnly = useReadOnly(scope.workspaceId);
+  // 閲覧者は保存できないため、閉じる前の確認はしない。
+  const dirty = !readOnly && (formDirty || draft.trim() !== "");
   // 確認の間に投稿が終わるなど、失う入力がなくなれば確認も消す。
   const confirming = asked && dirty;
   const asking = confirming || deleting !== null;
   const focused = useRef<Element | null>(null);
   // 開いている、または追加したタスク。起動した部品がなくなったら、このタスクのタイトルへ戻す。
   const taskId = useRef("taskId" in selection ? selection.taskId : null);
+  // WebMCPの get_current_context が返す、選択中のタスク。
+  const selectedTaskId = "taskId" in selection ? selection.taskId : null;
+  useEffect(() => {
+    if (selectedTaskId) return selectTask(selectedTaskId);
+  }, [selectedTaskId]);
   const returnFocus = (trigger: HTMLElement | null) => {
     // 削除したときは、起動した部品ではなく隣のタスクへ移す。
     if (focusAfterClose.current) return focusAfterClose.current();
@@ -329,7 +334,13 @@ export function TaskEditor({
   };
   return (
     <Modal
-      title={"taskId" in selection ? "学習ステップを編集" : "学習ステップを追加"}
+      title={
+        readOnly
+          ? "学習ステップの内容"
+          : "taskId" in selection
+            ? "学習ステップを編集"
+            : "学習ステップを追加"
+      }
       busy={busy}
       returnFocus={returnFocus}
       onClose={requestClose}
@@ -486,9 +497,15 @@ function TaskForm({
   const formId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
   const client = useQueryClient();
-  const create = useCreateTask();
-  const update = useUpdateTask();
+  const create = useMutation({
+    mutationFn: (data: TaskCreate) => createTaskOperation(client, scope, data),
+  });
+  const update = useMutation({
+    mutationFn: ({ current, data }: { current: Task; data: TaskUpdate }) =>
+      updateTaskOperation(client, scope, current, data),
+  });
   const options = useWorkspaceOptions(scope.workspaceId);
+  const readOnly = useReadOnly(scope.workspaceId);
   const known =
     options.isPending || options.error
       ? undefined
@@ -523,7 +540,7 @@ function TaskForm({
     setInput((current) => ({ ...current, [key]: value }));
   const submit = async () => {
     // 追加したラベルにチェックが入る前に保存しない。
-    if (submitting.current || labelRequest) return;
+    if (submitting.current || labelRequest || readOnly) return;
     // 閉じると失われるため、追加・保存していないラベルの入力があれば保存しない。
     if (labelDraft) {
       // 閉じている欄を開いてからフォーカスを移すため、先に描画する。
@@ -563,10 +580,8 @@ function TaskForm({
         data = withKnownLabels(data, saved);
         base = original && withKnownLabels(original, saved);
       }
-      if (base)
-        await update.mutateAsync({ ...scope, taskId: base.id, data: taskPatch(base, data) });
-      else onCreated?.((await create.mutateAsync({ ...scope, data })).data.id);
-      await invalidateTasks(client, scope.workspaceId, scope.roadmapId, original?.id);
+      if (base) await update.mutateAsync({ current: base, data: taskPatch(base, data) });
+      else onCreated?.((await create.mutateAsync(data)).id);
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.isValidationFailed) {
@@ -604,9 +619,11 @@ function TaskForm({
     >
       <div className="space-y-4 px-6 pt-1 pb-4">
         <p className="text-[13px] text-muted-foreground">
-          {original
-            ? `学習内容や予定を見直しましょう。進捗 ${progressPercent(input.status ?? "todo")}%`
-            : "目標に向けて、無理なく取り組める一歩を決めましょう。"}
+          {readOnly
+            ? `閲覧者のため、内容は変更できません。進捗 ${progressPercent(input.status ?? "todo")}%`
+            : original
+              ? `学習内容や予定を見直しましょう。進捗 ${progressPercent(input.status ?? "todo")}%`
+              : "目標に向けて、無理なく取り組める一歩を決めましょう。"}
         </p>
         {failure && (
           <div
@@ -665,7 +682,7 @@ function TaskForm({
             </Button>
           </Notice>
         )}
-        <fieldset disabled={pending} className="space-y-4">
+        <fieldset disabled={pending || readOnly} className="space-y-4">
           <div>
             <label className={labelClass} htmlFor={`${formId}-title`}>
               学ぶこと・取り組むこと（必須）
@@ -824,53 +841,57 @@ function TaskForm({
               )}
             </div>
             {message("labelIds")}
-            <LabelManager
-              workspaceId={scope.workspaceId}
-              labels={options.labels}
-              holdDraft={holdLabelDraft}
-              holdRequest={holdLabelRequest}
-              requesting={labelRequest}
-              blocked={draftBlocked}
-              open={labelPanelOpen}
-              onOpenChange={setLabelPanelOpen}
-              onCreated={(id) =>
-                setInput((current) => ({
-                  ...current,
-                  labelIds: [...(current.labelIds ?? []), id],
-                }))
-              }
-            />
+            {!readOnly && (
+              <LabelManager
+                workspaceId={scope.workspaceId}
+                labels={options.labels}
+                holdDraft={holdLabelDraft}
+                holdRequest={holdLabelRequest}
+                requesting={labelRequest}
+                blocked={draftBlocked}
+                open={labelPanelOpen}
+                onOpenChange={setLabelPanelOpen}
+                onCreated={(id) =>
+                  setInput((current) => ({
+                    ...current,
+                    labelIds: [...(current.labelIds ?? []), id],
+                  }))
+                }
+              />
+            )}
           </fieldset>
         </fieldset>
       </div>
-      <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-        {original && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            className="mr-auto text-danger"
-            disabled={pending}
-            onClick={() => onDelete(original)}
-          >
-            <Trash2 aria-hidden />
-            削除
+      {!readOnly && (
+        <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+          {original && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              className="mr-auto text-danger"
+              disabled={pending}
+              onClick={() => onDelete(original)}
+            >
+              <Trash2 aria-hidden />
+              削除
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
+            キャンセル
           </Button>
-        )}
-        <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
-          キャンセル
-        </Button>
-        <Button
-          type="submit"
-          size="lg"
-          className="px-4 aria-disabled:opacity-50"
-          disabled={pending || options.isPending || !!options.error}
-          // disabledにするとフォーカスが外れるため、押せないことだけを伝えてsubmitで止める。
-          aria-disabled={labelRequest || undefined}
-        >
-          {pending ? "保存中…" : original ? "保存" : "作成"}
-        </Button>
-      </div>
+          <Button
+            type="submit"
+            size="lg"
+            className="px-4 aria-disabled:opacity-50"
+            disabled={pending || options.isPending || !!options.error}
+            // disabledにするとフォーカスが外れるため、押せないことだけを伝えてsubmitで止める。
+            aria-disabled={labelRequest || undefined}
+          >
+            {pending ? "保存中…" : original ? "保存" : "作成"}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

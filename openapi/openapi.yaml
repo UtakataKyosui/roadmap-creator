@@ -15,7 +15,7 @@ tags:
   - name: Tasks
     description: ロードマップに属するタスク。ボードとタイムラインが共有する。
   - name: Comments
-    description: タスクに残す学習メモ。メンバー全員が読め、削除は投稿者だけができる。
+    description: タスクに残す学習メモ。メンバー全員が読め、投稿はviewer以外、削除は投稿者だけができる。
   - name: Labels
     description: Workspaceに属するラベル。
   - name: Invitations
@@ -471,7 +471,7 @@ paths:
       summary: 招待を受諾してWorkspaceに参加する
       description: |
         招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
-        受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。
+        受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。削除・退会の後に受諾済みの招待を使うと422。
         取り消された・期限切れの招待は422で、detailsに理由を返す。
       tags: [Invitations]
       parameters:
@@ -517,6 +517,65 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /workspaces/{workspaceId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/MemberUserId"
+    patch:
+      operationId: updateWorkspaceMember
+      summary: メンバーの役割を変更する
+      description: |
+        ownerは全員の役割を変更できる。adminはmember・viewerの間だけ変更でき、owner・adminには触れられない。
+        自分の役割を変更できるのはownerの降格だけで、他にownerがいる場合に限る。
+        currentRoleが現在の役割と一致しなければ409。最後のownerを降格する変更は422。
+        owner・adminでなくなる場合は、そのメンバーが出した招待中の招待も取り消す。
+      tags: [Workspaces]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: removeWorkspaceMember
+      summary: メンバーを削除する（自分を指定すると退会）
+      description: |
+        ownerは全員、adminはmember・viewerだけを削除できる。自分の退会は役割によらずできる。最後のownerは削除・退会できず422。
+        担当していたタスクは未担当に戻し（versionを1進める）、学習メモと作成者の記録は残す。
+        そのメンバーが出した、またはそのメンバー宛ての招待中の招待は取り消す。
+      tags: [Workspaces]
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /workspaces/{workspaceId}/labels:
     get:
       operationId: listLabels
@@ -544,7 +603,7 @@ paths:
     post:
       operationId: createLabel
       summary: ラベルを作成する
-      description: メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
+      description: viewer以外のメンバーが実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
       tags: [Labels]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -608,7 +667,7 @@ paths:
     delete:
       operationId: deleteLabel
       summary: ラベルを削除する
-      description: メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
+      description: viewer以外のメンバーが実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
       tags: [Labels]
       responses:
         "204":
@@ -1134,6 +1193,12 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    MemberUserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
     InvitationId:
       name: invitationId
       in: path
@@ -1395,8 +1460,10 @@ components:
           $ref: "#/components/schemas/Version"
     MembershipRole:
       type: string
-      enum: [owner, admin, member]
-      description: オーナー / 管理者 / メンバー。Workspaceには最低1人のownerを保つ。
+      enum: [owner, admin, member, viewer]
+      description: |
+        オーナー / 管理者 / メンバー / 閲覧者。Workspaceには最低1人のownerを保つ。
+        viewerは閲覧だけで、Workspace内の作成・変更・削除はすべて403（自分の退会を除く）。操作と権限の対応はdocs/backend.mdを参照。
     Membership:
       type: object
       description: "(workspaceId, userId) は一意。User削除時とWorkspace削除時は削除される。"
@@ -1848,8 +1915,8 @@ components:
           $ref: "#/components/schemas/MyTaskSummary"
     InvitationRole:
       type: string
-      enum: [admin, member]
-      description: 招待できるのはadminとmember。ownerは招待で付与しない。
+      enum: [admin, member, viewer]
+      description: 招待できるのはadmin・member・viewer。ownerは招待で付与しない。
     InvitationStatus:
       type: string
       enum: [pending, accepted, revoked, expired]
@@ -1880,6 +1947,15 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Timestamp"
             - type: "null"
+    MemberUpdate:
+      type: object
+      required: [role, currentRole]
+      properties:
+        role:
+          $ref: "#/components/schemas/MembershipRole"
+        currentRole:
+          description: 変更前の役割。現在の役割と一致しない場合は409。
+          $ref: "#/components/schemas/MembershipRole"
     InvitationCreate:
       type: object
       required: [email]
@@ -1904,7 +1980,7 @@ components:
           description: 招待メールの送信に成功したか。falseでもinviteUrlを共有すれば受諾できる。
     InvitationPreview:
       type: object
-      required: [workspaceName, status, expiresAt, emailMatches]
+      required: [workspaceName, status, expiresAt, emailMatches, isMember]
       properties:
         workspaceName:
           type: string
@@ -1915,6 +1991,9 @@ components:
         emailMatches:
           type: boolean
           description: ログイン中のユーザーのメールアドレスが、招待先と一致するか。
+        isMember:
+          type: boolean
+          description: ログイン中のユーザーが、このWorkspaceのメンバーか。
     InvitationAccepted:
       type: object
       required: [workspaceId, alreadyMember]

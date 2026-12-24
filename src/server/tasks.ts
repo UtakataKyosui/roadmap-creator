@@ -17,7 +17,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { comments, labels, memberships, taskLabels, tasks } from "../../db/schema";
 import { ListTasksQueryParams } from "@roadmapper/api-contract/zod/tasks/tasks.zod";
 import { CreateTaskInput, updateTaskInputFor } from "@roadmapper/domain/validation";
-import { assertIds, findRoadmap, requireMember } from "./access";
+import { assertIds, findRoadmap, requireMember, requirePermission } from "./access";
 import type { Db } from "./db";
 import { notFound, parseInput, toPointer, validationFailed, versionConflict } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
@@ -204,6 +204,21 @@ const checkReferences = async (
   if (details.length > 0) throw validationFailed(details);
 };
 
+// 確認の後にメンバーやラベルが削除されると外部キー違反になる。確かめ直して、理由を検証エラーで返す。
+const rejectLostReferences = async <T>(
+  db: Db,
+  workspaceId: string,
+  refs: Parameters<typeof checkReferences>[2],
+  write: () => Promise<T>,
+) => {
+  try {
+    return await write();
+  } catch (error) {
+    await checkReferences(db, workspaceId, refs);
+    throw error;
+  }
+};
+
 type Column = { roadmapId: string; status: string; excludeId?: string };
 
 // 列（同一Roadmap・同一status）の中で、境界より小さい最大／大きい最小のsortOrderを返す。
@@ -356,7 +371,7 @@ export const createTask = async (
   body: unknown,
 ) => {
   assertIds(workspaceId, roadmapId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   await requireRoadmap(db, workspaceId, roadmapId);
   const input = parseInput(CreateTaskInput, body);
   const labelIds = [...new Set(input.labelIds ?? [])];
@@ -364,45 +379,47 @@ export const createTask = async (
 
   const id = uuidv7();
   const now = nowIso();
-  await retrySortOrder(async () => {
-    const sortOrder = keyBetween(
-      await edgeKey(db, { roadmapId, status: input.status }, "below"),
-      null,
-      "/status",
-    );
-    await db.batch([
-      db.insert(tasks).values({
-        id,
-        roadmapId,
-        workspaceId,
-        title: input.title,
-        description: input.description ?? null,
-        status: input.status,
-        priority: input.priority,
-        assigneeId: input.assigneeId ?? null,
-        startDate: input.startDate ?? null,
-        dueDate: input.dueDate ?? null,
-        sortOrder,
-        createdBy: actorId,
-        createdAt: now,
-        updatedAt: now,
-      }),
-      ...labelIds.map((labelId) =>
-        db.insert(taskLabels).values({ taskId: id, labelId, workspaceId }),
-      ),
-      ...(input.assigneeId
-        ? [
-            notifyTask(db, {
-              type: "task_assigned",
-              actorId,
-              taskId: id,
-              recipientId: input.assigneeId,
-              eventKey: `assigned:${id}:1`,
-            }),
-          ]
-        : []),
-    ]);
-  });
+  const write = () =>
+    retrySortOrder(async () => {
+      const sortOrder = keyBetween(
+        await edgeKey(db, { roadmapId, status: input.status }, "below"),
+        null,
+        "/status",
+      );
+      await db.batch([
+        db.insert(tasks).values({
+          id,
+          roadmapId,
+          workspaceId,
+          title: input.title,
+          description: input.description ?? null,
+          status: input.status,
+          priority: input.priority,
+          assigneeId: input.assigneeId ?? null,
+          startDate: input.startDate ?? null,
+          dueDate: input.dueDate ?? null,
+          sortOrder,
+          createdBy: actorId,
+          createdAt: now,
+          updatedAt: now,
+        }),
+        ...labelIds.map((labelId) =>
+          db.insert(taskLabels).values({ taskId: id, labelId, workspaceId }),
+        ),
+        ...(input.assigneeId
+          ? [
+              notifyTask(db, {
+                type: "task_assigned",
+                actorId,
+                taskId: id,
+                recipientId: input.assigneeId,
+                eventKey: `assigned:${id}:1`,
+              }),
+            ]
+          : []),
+      ]);
+    });
+  await rejectLostReferences(db, workspaceId, { assigneeId: input.assigneeId, labelIds }, write);
   return (await findTask(db, workspaceId, roadmapId, id))!;
 };
 
@@ -415,7 +432,7 @@ export const updateTask = async (
   body: unknown,
 ) => {
   assertIds(workspaceId, roadmapId, taskId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   const current = await findTask(db, workspaceId, roadmapId, taskId);
   if (!current) throw notFound();
 
@@ -428,65 +445,72 @@ export const updateTask = async (
     status !== current.status ||
     input.beforeTaskId !== undefined ||
     input.afterTaskId !== undefined;
-  const updated = await retrySortOrder(async (): Promise<{ id: string }[]> => {
-    const sortOrder = moves
-      ? await sortOrderForMove(db, current, status, input.beforeTaskId, input.afterTaskId)
-      : undefined;
+  const write = () =>
+    retrySortOrder(async (): Promise<{ id: string }[]> => {
+      const sortOrder = moves
+        ? await sortOrderForMove(db, current, status, input.beforeTaskId, input.afterTaskId)
+        : undefined;
 
-    const update = db
-      .update(tasks)
-      .set({
-        ...(input.title !== undefined && { title: input.title }),
-        ...(input.description !== undefined && { description: input.description }),
-        ...(input.status !== undefined && { status: input.status }),
-        ...(input.priority !== undefined && { priority: input.priority }),
-        ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
-        ...(input.startDate !== undefined && { startDate: input.startDate }),
-        ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
-        ...(sortOrder !== undefined && { sortOrder }),
-        updatedAt: nowIso(),
-        version: sql`${tasks.version} + 1`,
-      })
-      .where(and(eq(tasks.id, taskId), eq(tasks.version, input.version)))
-      .returning({ id: tasks.id });
+      const update = db
+        .update(tasks)
+        .set({
+          ...(input.title !== undefined && { title: input.title }),
+          ...(input.description !== undefined && { description: input.description }),
+          ...(input.status !== undefined && { status: input.status }),
+          ...(input.priority !== undefined && { priority: input.priority }),
+          ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
+          ...(input.startDate !== undefined && { startDate: input.startDate }),
+          ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
+          ...(sortOrder !== undefined && { sortOrder }),
+          updatedAt: nowIso(),
+          version: sql`${tasks.version} + 1`,
+        })
+        .where(and(eq(tasks.id, taskId), eq(tasks.version, input.version)))
+        .returning({ id: tasks.id });
 
-    // ラベルの付け替えは、versionが一致しているときだけ適用する。
-    // バッチは1つのトランザクションなので、更新（versionを進める）より前に同じ条件で守る。
-    const sameVersion = sql`exists (select 1 from ${tasks} where ${tasks.id} = ${taskId} and ${tasks.version} = ${input.version})`;
-    const relabel: BatchItem<"sqlite">[] =
-      labelIds === undefined
-        ? []
-        : [
-            db.delete(taskLabels).where(and(eq(taskLabels.taskId, taskId), sameVersion)),
-            ...labelIds.map((labelId) =>
-              db
-                .insert(taskLabels)
-                .select(sql`select ${taskId}, ${labelId}, ${workspaceId} where ${sameVersion}`),
-            ),
-          ];
+      // ラベルの付け替えは、versionが一致しているときだけ適用する。
+      // バッチは1つのトランザクションなので、更新（versionを進める）より前に同じ条件で守る。
+      const sameVersion = sql`exists (select 1 from ${tasks} where ${tasks.id} = ${taskId} and ${tasks.version} = ${input.version})`;
+      const relabel: BatchItem<"sqlite">[] =
+        labelIds === undefined
+          ? []
+          : [
+              db.delete(taskLabels).where(and(eq(taskLabels.taskId, taskId), sameVersion)),
+              ...labelIds.map((labelId) =>
+                db
+                  .insert(taskLabels)
+                  .select(sql`select ${taskId}, ${labelId}, ${workspaceId} where ${sameVersion}`),
+              ),
+            ];
 
-    // 担当者が替わるときだけ通知する。更新の前に、同じversionと今の担当者で判定する。
-    const notify: BatchItem<"sqlite">[] = input.assigneeId
-      ? [
-          notifyTask(db, {
-            type: "task_assigned",
-            actorId,
-            taskId,
-            recipientId: input.assigneeId,
-            eventKey: `assigned:${taskId}:${input.version + 1}`,
-            when: sql`${tasks.version} = ${input.version} and ${tasks.assigneeId} is not ${input.assigneeId}`,
-          }),
-        ]
-      : [];
+      // 担当者が替わるときだけ通知する。更新の前に、同じversionと今の担当者で判定する。
+      const notify: BatchItem<"sqlite">[] = input.assigneeId
+        ? [
+            notifyTask(db, {
+              type: "task_assigned",
+              actorId,
+              taskId,
+              recipientId: input.assigneeId,
+              eventKey: `assigned:${taskId}:${input.version + 1}`,
+              when: sql`${tasks.version} = ${input.version} and ${tasks.assigneeId} is not ${input.assigneeId}`,
+            }),
+          ]
+        : [];
 
-    if (relabel.length === 0 && notify.length === 0) return update;
-    const statements = [...relabel, ...notify, update] as unknown as [
-      BatchItem<"sqlite">,
-      ...BatchItem<"sqlite">[],
-    ];
-    const results = await db.batch(statements);
-    return results.at(-1) as { id: string }[];
-  });
+      if (relabel.length === 0 && notify.length === 0) return update;
+      const statements = [...relabel, ...notify, update] as unknown as [
+        BatchItem<"sqlite">,
+        ...BatchItem<"sqlite">[],
+      ];
+      const results = await db.batch(statements);
+      return results.at(-1) as { id: string }[];
+    });
+  const updated = await rejectLostReferences(
+    db,
+    workspaceId,
+    { assigneeId: input.assigneeId, labelIds },
+    write,
+  );
   if (updated.length === 0) {
     if (!(await findTask(db, workspaceId, roadmapId, taskId))) throw notFound();
     throw versionConflict();
@@ -502,7 +526,7 @@ export const deleteTask = async (
   taskId: string,
 ) => {
   assertIds(workspaceId, roadmapId, taskId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   // コメントとラベルの紐づけは外部キーの連鎖削除で消える。
   const deleted = await db
     .delete(tasks)

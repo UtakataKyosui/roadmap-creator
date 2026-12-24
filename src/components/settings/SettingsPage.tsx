@@ -18,6 +18,7 @@ import {
 } from "@/api/generated/endpoints/workspaces/workspaces";
 import type { NotificationSettings, Workspace } from "@roadmapper/api-contract/models";
 import { notificationSummary } from "@roadmapper/domain/notification";
+import { can } from "@roadmapper/domain/permissions";
 import { AppHeader, PageHeader } from "@/components/layout/AppShell";
 import { ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
 import { NameEditor } from "@/components/workspaces/NameEditor";
@@ -64,7 +65,7 @@ export function SettingsPage({
             <ProfileSection />
             <WorkspaceSection
               workspace={workspace}
-              canEdit={role === "owner" || role === "admin"}
+              canEdit={can(role, "manage")}
               roleKnown={!!role}
             />
             <NotificationSection />
@@ -88,7 +89,7 @@ export function SettingsPage({
                 <div className="min-w-0 flex-1 basis-60">
                   <p className="text-sm font-semibold">チームのみ</p>
                   <p className="text-[13px] text-muted-foreground">
-                    このワークスペースのメンバーだけが閲覧・更新できます。公開して共有する機能はありません。
+                    このワークスペースのメンバーだけが閲覧できます。更新できる範囲は役割で決まります。公開して共有する機能はありません。
                   </p>
                 </div>
                 <Link {...membersLink}>権限を管理</Link>

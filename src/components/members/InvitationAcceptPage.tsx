@@ -115,7 +115,7 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
           <div className="flex flex-col gap-2">
             <h1 className="text-[22px] font-bold break-words">「{data.workspaceName}」への招待</h1>
             <p className="text-sm text-muted-foreground">
-              参加すると、このワークスペースのロードマップとタスクを共有して閲覧・更新できます。
+              参加すると、このワークスペースのロードマップとタスクを共有できます。できる操作は役割によって変わります。
             </p>
           </div>
           {reason && (
@@ -123,7 +123,7 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
               {reason}
             </Notice>
           )}
-          {data.status === "accepted" && data.emailMatches ? (
+          {data.status === "accepted" && data.emailMatches && data.isMember ? (
             <>
               <Notice tone="info">すでにこのワークスペースに参加しています。</Notice>
               <Button size="lg" disabled={joining} onClick={() => void join()}>

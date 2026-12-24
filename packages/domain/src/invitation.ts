@@ -7,14 +7,29 @@ import type {
   InvitationStatus,
   MembershipRole,
 } from "@roadmapper/api-contract/models";
+import { can } from "./permissions";
 
 export const ROLE_LABEL: Record<MembershipRole, string> = {
   owner: "オーナー",
   admin: "管理者",
   member: "メンバー",
+  viewer: "閲覧者",
 };
 
-export const INVITATION_ROLES = ["member", "admin"] as const satisfies readonly InvitationRole[];
+// 役割ごとにできることの短い説明。詳しい対応はdocs/backend.md。
+export const ROLE_DESCRIPTION: Record<MembershipRole, string> = {
+  owner: "すべての操作。メンバー全員の役割変更と削除、ワークスペースの削除ができます。",
+  admin:
+    "編集に加えて、名称・プロジェクトの管理、招待、メンバーと閲覧者の役割変更・削除ができます。",
+  member: "ロードマップ・タスク・ラベル・学習メモを作成・編集できます。",
+  viewer: "閲覧だけができます。",
+};
+
+export const INVITATION_ROLES = [
+  "member",
+  "admin",
+  "viewer",
+] as const satisfies readonly InvitationRole[];
 
 export const INVITATION_STATUS_LABEL: Record<InvitationStatus, string> = {
   pending: "招待中",
@@ -31,8 +46,7 @@ export const INVITATION_STATUS_TONE: Record<InvitationStatus, string> = {
 };
 
 // 招待の管理（招待・再送・取消）ができるのはowner/adminだけ。
-export const canManageInvitations = (role: MembershipRole | undefined) =>
-  role === "owner" || role === "admin";
+export const canManageInvitations = (role: MembershipRole | undefined) => can(role, "manage");
 
 // 招待URL（相対パス）を、共有できる絶対URLにする。
 export const absoluteInviteUrl = (path: string, origin: string) => new URL(path, origin).toString();

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { InvitationAcceptPage } from "@/components/members/InvitationAcceptPage";
+import { MembersPage } from "@/components/members/MembersPage";
 import { TaskEditor, type EditorSelection } from "@/components/task/TaskEditor";
 import { WorkspacesPage } from "@/components/workspaces/WorkspacesPage";
 import { createInvitation } from "@/server/invitations";
@@ -303,4 +304,68 @@ test("名前を入力して確認すると、ワークスペースを削除す�
 
   await waitFor(() => expect(screen.queryByRole("heading", { name: "開発用" })).toBeNull());
   expect((await db.select().from(workspaces)).map((w) => w.id)).toEqual([otherWorkspaceId]);
+});
+
+describe("メンバー管理", () => {
+  const openMembers = async () => {
+    await db.insert(memberships).values({
+      id: "0190a000-0000-7000-8000-0000000000b1",
+      workspaceId,
+      userId: otherUserId,
+      role: "member",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    return render(() => (
+      <MembersPage workspace={{ id: workspaceId, name: "開発用" }} currentUserId={userId} />
+    ));
+  };
+  const otherRole = async () =>
+    (await db.select().from(memberships).where(eq(memberships.userId, otherUserId))).find(
+      (row) => row.workspaceId === workspaceId,
+    )?.role;
+
+  test("役割を選んで確認すると変更し、削除は確認してから外す", async () => {
+    await openMembers();
+    const select = await screen.findByRole("combobox", {
+      name: "他のユーザーの役割",
+    });
+    // 最後のownerである自分には、役割の変更も退会も出さない。
+    expect(screen.queryByRole("combobox", { name: "開発ユーザーの役割" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "このワークスペースから退会" })).toBeNull();
+
+    await userEvent.selectOptions(select, "viewer");
+    expect(await otherRole()).toBe("member");
+    await click("変更する");
+    await waitFor(async () => expect(await otherRole()).toBe("viewer"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(document.activeElement).toBe(select);
+
+    await click("他のユーザーを削除");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "やめる" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "他のユーザーを削除" }));
+    await click("他のユーザーを削除");
+    await click("削除する");
+    await waitFor(async () => expect(await otherRole()).toBeUndefined());
+    await waitFor(() => expect(screen.queryByText("other@example.com")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: /参加中のメンバー/ }));
+  });
+
+  test("閲覧者には、タスクを変更する操作を出さない", async () => {
+    const task = await createTask(db, userId, workspaceId, roadmapId, {
+      title: "読むだけ",
+      status: "todo",
+      priority: "medium",
+    });
+    await db.update(memberships).set({ role: "viewer" }).where(eq(memberships.userId, userId));
+    await openEditor({ taskId: task.id });
+    const title = await screen.findByRole<HTMLInputElement>("textbox", { name: TITLE });
+    await waitFor(() => expect(title.matches(":disabled")).toBe(true));
+    await screen.findByRole("heading", { name: /学習メモ/ });
+    for (const name of ["保存", "削除", "メモを投稿"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
 });
