@@ -45,7 +45,7 @@ Accessを通過してもseedユーザーは有効にならない。#13のGoogle�
 ## CI
 
 `Quality` は全PRとmainで、固定バージョン・frozen lockfileの依存導入、Void型生成、
-`vp check`、パッケージの依存方向（`ael:check`）、OpenAPI lint、Orvalの生成差分、実DBを使うテスト、型検査を含むビルドを実行する。
+`vp check`、パッケージの依存方向（`ael:check`）、OpenAPI lint、Orvalの生成差分、DBマイグレーションの作り忘れ（`db:check`）、実DBを使うテスト、型検査を含むビルドを実行する。
 テストが0件なら失敗する。CIにCloudflare等の秘密情報は渡さない。
 PRでは同じ参照の古い実行を取り消す（mainと配備からの呼び出しは取り消さない）。
 `Workflow lint` が `.github/workflows/` の変更をactionlintで検査する。
@@ -71,6 +71,7 @@ Environment変数は初期設定後に管理者が有効化する。自動で設
 `void.config.ts` の `cloudflare` にはlockの `resolved` と同じ明示的なWorker名、アカウント、
 `DB` binding（専用D1の名前とID）、`migrations_dir: "./db/migrations"` を記録する。
 `cloudflare.vars.API_ORIGIN` は `APP_URL` と同じHTTPS originにし、`worker.vars` で上書きしない。
+`cloudflare.observability` は `{ enabled: true, logs: { enabled: true, invocation_logs: false } }` にする（[ログの参照先](#ログの参照先)）。
 `preview_urls: false` とし、未保護のバージョンURLを公開しない。バージョン確認にはmetadata bindingを使う。
 配備前にルートの既存lock・prod・全PRのlock（旧案のstaging/production lockがあればそれも）と照合し、WorkerやD1の共有を拒否する。
 
@@ -90,7 +91,7 @@ forkのPRを `pull_request_target` で配備しない。
 
 ## 確認、障害、切り戻し
 
-`vp run void project status` でactive version、`vp run void project logs` でログを確認する。
+`vp run void project status` でactive version、ログは[ログの参照先](#ログの参照先)で確認する。
 配備後はAccessのサービス認証付きで `/__void/ready` の200と匿名 `/api/workspaces` の401を確認する。
 ログイン画面をヘルス成功と誤認しない。認証導入後は認証済み画面/APIのsmokeテストを追加する。
 CDはサービス認証なしのreadinessがAccessで遮断されることも確認する。
@@ -99,7 +100,57 @@ CDはサービス認証なしのreadinessがAccessで遮断されることも確
 失敗時は既存のactive versionを確認する。マイグレーションは配備前に適用されうるため、
 アプリ失敗後もDBが更新済みの可能性がある。DBをリセット・seedせず、追加修正か前進マイグレーションを選ぶ。
 旧コードと現行DBの互換性を確認した後、承認を受けて
-`vp run void project rollback <previous-version>`。アプリの切り戻しはDBを復元しない。
+`vp run void project rollback <previous-version>`。アプリの切り戻しはDBを復元しない（[DBの復元](#dbの復元)）。
+
+### ログの参照先
+
+| 見たいもの                   | 参照先                                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| 過去のエラーと `console.*`   | Cloudflareダッシュボードの Workers & Pages → 対象Worker → Observability（Workers Logs）        |
+| これから起きるログ           | `vp run void project logs --level error`（直接Cloudflare配備ではliveのtailで、過去分は出ない） |
+| 配備・マイグレーションの出力 | GitHub Actionsの `Deploy approved main commit` / `Approved PR preview` のジョブログ            |
+
+- `void.config.ts` の `cloudflare.observability` でWorkers Logsを有効にする。配備した後のログだけが残る。
+- Workers Logsの保持は最長7日。調査に必要な行は期限内に控える（秘密値・個人情報は転記しない）。
+- 招待URLのトークンがパスに入るため、リクエストURLを記録するinvocation logsは無効にする。
+  成功したリクエストの一覧は残らない。エラーは `console.error` の出力で追う。
+
+### DBの復元
+
+D1のTime Travelで、配備先のDBを過去の時点へ戻す。保持はWorkers Freeで7日、Paidで30日。
+期限を過ぎると復元できないので、データの欠損に気付いたら先に復元点を控える。
+期限後は、打ち消すマイグレーションを新しく追加する。
+
+- 復元点（bookmark）: `void deploy` は未適用のマイグレーションがあると、適用前に復元用の `void db restore --bookmark ...` を出力する。配備ジョブのログから控える。
+- bookmarkがない場合は、戻したい時刻を `--timestamp 2026-10-16T09:30:00Z`（ISO 8601、`Z` かオフセット必須）で指定する。
+- **復元はDB全体を置き換え、復元点より後の書き込みはすべて失われる。** 実行前に承認を受け、利用者の操作を止められるか確認する。
+
+手順:
+
+1. 対象環境の `void.config.ts` と `void.lock.json`（`deploy/<environment>/`）をルートに置いたチェックアウトを用意する。
+   対象を取り違えないよう、Voidが表示するDB名を確認する。
+2. 新しい版が配信中で旧スキーマに対応できないときは、先に `vp run void project rollback <previous-version> --platform cloudflare` でコードを戻す。
+3. `vp run void db restore --bookmark <bookmark> --platform cloudflare`（または `--timestamp <iso-time>`）。
+   確認に答える。`--yes` は確認を省くため、手作業では付けない。
+4. 復元を取り消すコマンドが出力されるので控える。
+5. 適用済みの記録も巻き戻り、次の配備で同じマイグレーションが再適用される。
+   Voidが列挙するファイルのうち原因のものを、直すか取り除いてから配備する。
+6. readiness、匿名APIの401、認証後の主要画面を確認し、実施内容を下の記録に残す。
+
+出典: 同梱の `node_modules/void/docs/reference/cli/database.md`（`void db restore`）と `guide/deployment.md`。
+
+#### 復元の試行記録（非本番）
+
+状態: **未実施**。非本番の配備先が未設定のため、実環境では一度も試していない。上の手順は文書の確認だけに基づく。
+試したら次を埋める（秘密値は書かない）。
+
+| 項目                                   | 記録   |
+| -------------------------------------- | ------ |
+| 実施日時・実施者・承認者               | 未実施 |
+| 対象環境・DB名                         | 未実施 |
+| 指定した復元点（bookmarkかtimestamp）  | 未実施 |
+| 復元前後のデータの確認結果             | 未実施 |
+| 復元の取り消しと再配備の結果・所要時間 | 未実施 |
 
 ## PRプレビュー（#40）
 

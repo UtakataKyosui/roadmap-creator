@@ -1,4 +1,7 @@
-import { createRoadmapBodyNameMax } from "@roadmapper/api-contract/zod/roadmaps/roadmaps.zod";
+import {
+  createRoadmapBodyDescriptionMax,
+  createRoadmapBodyNameMax,
+} from "@roadmapper/api-contract/zod/roadmaps/roadmaps.zod";
 import { hasValidDateRange, inclusiveDays, parseCalendarDate } from "./calendar-date";
 
 export type RoadmapPeriod = { startDate: string | null; dueDate: string | null };
@@ -31,6 +34,22 @@ export const validateRoadmapName = (input: string): NameResult => {
     return { ok: false, message: `名称は${createRoadmapBodyNameMax}文字以内で入力してください` };
   }
   return { ok: true, name };
+};
+
+export type DescriptionResult =
+  | { ok: true; description: string | null }
+  | { ok: false; message: string };
+
+// 説明は改行を保って保存する。空白だけなら未設定にする。
+export const validateRoadmapDescription = (input: string): DescriptionResult => {
+  if (input.trim() === "") return { ok: true, description: null };
+  if (input.length > createRoadmapBodyDescriptionMax) {
+    return {
+      ok: false,
+      message: `説明は${createRoadmapBodyDescriptionMax}文字以内で入力してください（現在${input.length}文字）`,
+    };
+  }
+  return { ok: true, description: input };
 };
 
 // 複製先の名称の初期値。上限を超える分は元の名称を短くする（絵文字などの途中では切らない）。

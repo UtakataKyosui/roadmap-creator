@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { is } from "drizzle-orm";
 import { SQLiteRaw } from "drizzle-orm/sqlite-core/query-builders/raw";
@@ -7,14 +8,15 @@ import * as schema from "../../../db/schema";
 import { devFixtures } from "../../../db/dev-fixtures";
 import type { Db } from "../db";
 
-const migrationsDir = new URL("../../../db/migrations/", import.meta.url);
+// jsdomの環境ではnew URL(…, import.meta.url)がファイルを指さないため、パスで指定する。
+const migrationsDir = join(import.meta.dirname, "../../../db/migrations");
 
 const migrationStatements = (select: (name: string) => boolean) =>
   readdirSync(migrationsDir)
     .filter((name) => name.endsWith(".sql") && select(name))
     .sort()
     .flatMap((name) =>
-      readFileSync(new URL(name, migrationsDir), "utf8")
+      readFileSync(join(migrationsDir, name), "utf8")
         .split("--> statement-breakpoint")
         .map((statement) => statement.trim())
         .filter(Boolean),
@@ -33,7 +35,10 @@ const forbidLike = (sqlite: DatabaseSync) =>
 
 // 本番のD1と同じスキーマを、メモリ上のSQLiteに生成済みのマイグレーションで作る。
 // D1と同様に、外部キーを有効にし、batchを1つのトランザクションとして実行する。
-export const createTestDb = (options: { failOn?: RegExp } = {}) => {
+// beforeQueryは、読み取りと書き込みの間に別の操作を割り込ませるテストに使う（batch内の文には呼ばない）。
+export const createTestDb = (
+  options: { failOn?: RegExp; beforeQuery?: (sql: string) => Promise<void> } = {},
+) => {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
   applyMigrations(sqlite, () => true);
@@ -54,7 +59,10 @@ export const createTestDb = (options: { failOn?: RegExp } = {}) => {
   };
 
   const db = drizzle(
-    async (sql, params, method) => run(sql, params, method),
+    async (sql, params, method) => {
+      await options.beforeQuery?.(sql);
+      return run(sql, params, method);
+    },
     async (queries) => {
       sqlite.exec("BEGIN");
       try {

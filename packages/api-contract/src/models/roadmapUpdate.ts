@@ -27,4 +27,6 @@ export interface RoadmapUpdate {
   startDate?: CalendarDate | null;
   /** 省略は据え置き、nullは未設定化。 */
   dueDate?: CalendarDate | null;
+  /** trueでアーカイブ、falseで復元する。省略は据え置き。 */
+  archived?: boolean;
 }

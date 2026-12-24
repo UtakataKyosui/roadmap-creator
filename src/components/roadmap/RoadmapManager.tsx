@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import {
+  Archive,
   ChevronRight,
   CircleAlert,
   Copy,
@@ -9,7 +10,7 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Roadmap } from "@roadmapper/api-contract/models";
 import { invalidateRoadmaps } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
@@ -21,16 +22,21 @@ import {
   useListRoadmaps,
   useUpdateRoadmap,
 } from "@/api/generated/endpoints/roadmaps/roadmaps";
+import { useListProjects } from "@/api/generated/endpoints/projects/projects";
 import { ApiError } from "@/api/http";
+import { ArchivedList, ArchiveResult } from "@/components/state/Archive";
+import { useArchiveRoadmap } from "@/hooks/use-archive";
 import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import {
   duplicateRoadmapName,
   roadmapPeriodLabel,
+  validateRoadmapDescription,
   validateRoadmapName,
   validateRoadmapPeriod,
   type RoadmapPeriod,
 } from "@roadmapper/domain/roadmap";
+import { ArchivedProjectNotice } from "./ArchivedNotices";
 import { PeriodFields } from "./RoadmapPeriod";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
@@ -47,6 +53,7 @@ const failureMessage = (error: unknown) => {
 
 function NameField({
   initial = "",
+  initialDescription,
   initialPeriod,
   label,
   hint,
@@ -56,29 +63,35 @@ function NameField({
   onSubmit,
   onCancel,
   onReload,
-  withPeriod = true,
+  withDetails = true,
 }: {
   initial?: string;
+  initialDescription?: string | null;
   initialPeriod?: Partial<RoadmapPeriod>;
   label?: string;
   hint?: string;
   submitLabel: string;
   pending: boolean;
   error: string | null;
-  onSubmit: (name: string, period: RoadmapPeriod) => void;
+  onSubmit: (name: string, details: RoadmapPeriod & { description: string | null }) => void;
   onCancel?: () => void;
   // 競合したときだけ渡す。入力を最新の内容に置き換える。
   onReload?: () => void;
-  withPeriod?: boolean;
+  // 説明と期間の欄。複製では名称だけを入力する。
+  withDetails?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const [period, setPeriod] = useState<RoadmapPeriod>({
     startDate: initialPeriod?.startDate ?? null,
     dueDate: initialPeriod?.dueDate ?? null,
   });
+  const [description, setDescription] = useState(initialDescription ?? "");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [descriptionError, setDescriptionError] = useState<string | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const inputId = useId();
   const errorId = useId();
+  const descriptionId = useId();
   const shown = localError ?? error;
 
   return (
@@ -91,8 +104,13 @@ function NameField({
         if (pending) return;
         const result = validateRoadmapName(value);
         const dateError = validateRoadmapPeriod(period);
+        const described = validateRoadmapDescription(description);
         setLocalError(result.ok ? dateError : result.message);
-        if (result.ok && !dateError) onSubmit(result.name, period);
+        setDescriptionError(described.ok ? null : described.message);
+        if (!described.ok) descriptionRef.current?.focus();
+        else if (result.ok && !dateError) {
+          onSubmit(result.name, { ...period, description: described.description });
+        }
       }}
     >
       <div
@@ -134,13 +152,47 @@ function NameField({
             )}
           </div>
         )}
-        {withPeriod && (
-          <PeriodFields
-            value={period}
-            onChange={setPeriod}
-            disabled={pending}
-            errorId={shown ? errorId : undefined}
-          />
+        {withDetails && (
+          <>
+            <label htmlFor={descriptionId} className="mt-1.5 text-[13px] font-semibold">
+              説明（任意）
+            </label>
+            <textarea
+              id={descriptionId}
+              ref={descriptionRef}
+              rows={4}
+              value={description}
+              disabled={pending}
+              onChange={(event) => {
+                setDescriptionError(null);
+                setDescription(event.target.value);
+              }}
+              aria-invalid={descriptionError ? true : undefined}
+              aria-describedby={`${descriptionId}-${descriptionError ? "error" : "hint"}`}
+              placeholder="例：目標の狙いや、使う教材"
+              className={cn(fieldClass, "h-auto w-full py-2.5 leading-normal")}
+            />
+            {descriptionError ? (
+              <p
+                id={`${descriptionId}-error`}
+                role="alert"
+                className="flex items-center gap-1 text-[13px] text-danger"
+              >
+                <CircleAlert aria-hidden className="size-3.5 shrink-0" />
+                {descriptionError}
+              </p>
+            ) : (
+              <p id={`${descriptionId}-hint`} className="text-xs text-muted-foreground">
+                2000文字まで。改行もそのまま表示します。
+              </p>
+            )}
+            <PeriodFields
+              value={period}
+              onChange={setPeriod}
+              disabled={pending}
+              errorId={shown ? errorId : undefined}
+            />
+          </>
         )}
         {shown ? (
           <p id={errorId} role="alert" className="flex items-center gap-1 text-[13px] text-danger">
@@ -179,7 +231,19 @@ function NameField({
   );
 }
 
-function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
+function RoadmapRow({
+  roadmap,
+  scope,
+  canDuplicate,
+  archiving,
+  onArchive,
+}: {
+  roadmap: Roadmap;
+  scope: Scope;
+  canDuplicate: boolean;
+  archiving: boolean;
+  onArchive: () => void;
+}) {
   const queryClient = useQueryClient();
   // 編集開始時のversionと値を保持する。裏の再取得でversionだけが進み、他の人の変更を上書きするのを防ぐ。
   const [original, setOriginal] = useState<Roadmap | null>(null);
@@ -217,8 +281,9 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
         <NameField
           key={original.version}
           initial={original.name}
+          initialDescription={original.description}
           initialPeriod={original}
-          hint="Enterで保存、Escでキャンセル"
+          hint="名称の欄はEnterで保存、Escでキャンセル"
           submitLabel="保存"
           pending={update.isPending || reloading}
           error={failure ? failureMessage(failure) : null}
@@ -228,13 +293,13 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
             setReloadError(null);
             setOriginal(null);
           }}
-          onSubmit={(name, period) => {
+          onSubmit={(name, details) => {
             setReloadError(null);
             update.mutate(
               {
                 workspaceId: scope.workspaceId,
                 roadmapId: roadmap.id,
-                data: { version: original.version, name, ...period },
+                data: { version: original.version, name, ...details },
               },
               {
                 onSuccess: (response) => {
@@ -257,7 +322,8 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
     );
   }
 
-  if (duplicating) {
+  // 複製中にプロジェクトがアーカイブされたら、フォームも閉じる。
+  if (duplicating && canDuplicate) {
     return (
       <li className="bg-surface-sunken p-5">
         <NameField
@@ -265,7 +331,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
           label={`「${roadmap.name}」を複製`}
           hint="学習ステップの内容と順序を写し、すべて未着手から始めます。担当者・日付・学習メモは写しません。"
           submitLabel="複製する"
-          withPeriod={false}
+          withDetails={false}
           pending={duplicate.isPending}
           error={duplicate.error ? failureMessage(duplicate.error) : null}
           onCancel={() => {
@@ -299,25 +365,38 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
           {roadmapPeriodLabel(roadmap)}
         </p>
       </div>
+      {canDuplicate && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative text-muted-foreground"
+          aria-label={`「${roadmap.name}」を複製`}
+          onClick={() => setDuplicating(true)}
+        >
+          <Copy />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon"
         className="relative text-muted-foreground"
-        aria-label={`「${roadmap.name}」を複製`}
-        onClick={() => setDuplicating(true)}
-      >
-        <Copy />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="relative text-muted-foreground"
-        aria-label={`「${roadmap.name}」の名称と期間を編集`}
+        aria-label={`「${roadmap.name}」の名称・説明・期間を編集`}
         onClick={() => setOriginal(roadmap)}
       >
         <Pencil />
       </Button>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
+      <Button
+        variant="ghost"
+        size="icon"
+        // 無効の間もクリックを受け止め、下の行のリンクへ抜けないようにする。
+        className="relative text-muted-foreground disabled:pointer-events-auto"
+        aria-label={`「${roadmap.name}」をアーカイブ`}
+        disabled={archiving}
+        onClick={onArchive}
+      >
+        <Archive />
+      </Button>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-subtle-foreground max-sm:hidden" />
     </li>
   );
 }
@@ -347,19 +426,34 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const create = useCreateRoadmap({ mutation: useOpenNewRoadmap(scope) });
   const listId = useId();
   const createId = useId();
+  const projects = useListProjects(workspaceId);
+  const project = projects.data?.data.find((item) => item.id === projectId);
+  // アーカイブ済みのプロジェクトで作ると見えなくなるため、作成と複製は出さない。
+  const active = !project?.archivedAt;
+  const archive = useArchiveRoadmap(workspaceId, projectId);
+  const setArchived = (roadmap: Roadmap, archived: boolean) =>
+    archive.mutate({
+      workspaceId,
+      roadmapId: roadmap.id,
+      data: { version: roadmap.version, archived },
+    });
 
-  const submitCreate = (name: string, period: RoadmapPeriod) =>
-    create.mutate({ workspaceId, projectId, data: { name, ...period } });
+  const submitCreate = (name: string, details: RoadmapPeriod & { description: string | null }) =>
+    create.mutate({ workspaceId, projectId, data: { name, ...details } });
 
   if (roadmaps.isPending) return <LoadingState />;
   if (!roadmaps.data)
     return <ErrorState error={roadmaps.error} onRetry={() => roadmaps.refetch()} />;
 
-  const items = roadmaps.data.status === 200 ? roadmaps.data.data.filter((r) => !r.archivedAt) : [];
+  const all = roadmaps.data.status === 200 ? roadmaps.data.data : [];
+  const items = all.filter((r) => !r.archivedAt);
+  const archived = all.filter((r) => r.archivedAt);
 
   return (
-    <div className="page-split">
+    <div className={cn(active && "page-split")}>
       <div className="space-y-4">
+        {project && <ArchivedProjectNotice key={project.id} project={project} />}
+        <ArchiveResult done={archive.data?.data} error={archive.error} />
         {roadmaps.error && (
           <RefetchNotice error={roadmaps.error} onRetry={() => void roadmaps.refetch()} />
         )}
@@ -367,8 +461,16 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
           <div className="rounded-lg border bg-surface">
             <EmptyState
               icon={<MapIcon />}
-              title="ロードマップがまだありません"
-              description="たどり着きたい目標を一つ決めて、名前をつけるところから始めましょう。資格の合格も、新しいスキルも、小さなステップに分けて進められます。"
+              title={
+                archived.length
+                  ? "取り組んでいるロードマップはありません"
+                  : "ロードマップがまだありません"
+              }
+              description={
+                archived.length
+                  ? "アーカイブ済みのロードマップは、下の一覧から復元できます。"
+                  : "たどり着きたい目標を一つ決めて、名前をつけるところから始めましょう。資格の合格も、新しいスキルも、小さなステップに分けて進められます。"
+              }
             />
           </div>
         ) : (
@@ -381,32 +483,56 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
             </h2>
             <ul className="divide-y overflow-hidden rounded-lg border bg-surface">
               {items.map((roadmap) => (
-                <RoadmapRow key={roadmap.id} roadmap={roadmap} scope={scope} />
+                <RoadmapRow
+                  key={roadmap.id}
+                  roadmap={roadmap}
+                  scope={scope}
+                  canDuplicate={active}
+                  archiving={archive.isPending}
+                  onArchive={() => setArchived(roadmap, true)}
+                />
               ))}
             </ul>
           </section>
         )}
-      </div>
-      <section
-        aria-labelledby={createId}
-        className="flex flex-col gap-4 rounded-lg border bg-surface p-5"
-      >
-        <div>
-          <h2 id={createId} className="text-base font-bold">
-            新しいロードマップ
-          </h2>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            達成したい目標に名前をつけます。学習ステップは作成後に追加できます。
-          </p>
-        </div>
-        <NameField
-          label="達成したい目標"
-          submitLabel="ロードマップを作成"
-          pending={create.isPending}
-          error={create.error ? failureMessage(create.error) : null}
-          onSubmit={submitCreate}
+        <ArchivedList
+          title="アーカイブ済みのロードマップ"
+          items={archived}
+          pending={archive.isPending}
+          restore={(roadmap) => setArchived(roadmap, false)}
+          renderItem={(roadmap) => (
+            <Link
+              to="/w/$workspaceId/p/$projectId/r/$roadmapId/map"
+              params={{ ...scope, roadmapId: roadmap.id }}
+              className="block py-1 font-semibold hover:text-indigo hover:underline"
+            >
+              {roadmap.name}
+            </Link>
+          )}
         />
-      </section>
+      </div>
+      {active && (
+        <section
+          aria-labelledby={createId}
+          className="flex flex-col gap-4 rounded-lg border bg-surface p-5"
+        >
+          <div>
+            <h2 id={createId} className="text-base font-bold">
+              新しいロードマップ
+            </h2>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              達成したい目標に名前をつけます。学習ステップは作成後に追加できます。
+            </p>
+          </div>
+          <NameField
+            label="達成したい目標"
+            submitLabel="ロードマップを作成"
+            pending={create.isPending}
+            error={create.error ? failureMessage(create.error) : null}
+            onSubmit={submitCreate}
+          />
+        </section>
+      )}
     </div>
   );
 }

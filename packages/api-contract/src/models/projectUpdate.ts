@@ -7,11 +7,16 @@
  */
 import type { Version } from "./version";
 
+/**
+ * 部分更新。未指定の項目は据え置く。versionが現在値と異なれば409を返す。
+ */
 export interface ProjectUpdate {
   /**
    * @minLength 1
    * @maxLength 100
    */
-  name: string;
+  name?: string;
+  /** trueでアーカイブ、falseで復元する。省略は据え置き。 */
+  archived?: boolean;
   version: Version;
 }
