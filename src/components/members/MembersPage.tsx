@@ -49,7 +49,7 @@ export function MembersPage({
   const [issued, setIssued] = useState<InvitationIssued>();
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="app-shell flex h-dvh flex-col">
       <AppHeader trail={[workspace.name, "メンバー"]} workspace={workspace} project={project} />
       <main className="safe-inline flex min-h-0 flex-1 flex-col overflow-auto">
         <div className="page-column">

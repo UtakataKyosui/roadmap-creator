@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
-import { Building2, ChevronRight, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Archive, Building2, ChevronRight, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/error-message";
 import {
@@ -21,7 +21,9 @@ import {
 } from "@/api/generated/endpoints/workspaces/workspaces";
 import type { Workspace, Project } from "@roadmapper/api-contract/models";
 import { AppHeader, PageHeader } from "@/components/layout/AppShell";
+import { ArchivedList, ArchiveResult } from "@/components/state/Archive";
 import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
+import { useArchiveProject } from "@/hooks/use-archive";
 import { Button, buttonVariants } from "@roadmapper/ui/components/ui/button";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
@@ -193,6 +195,14 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
     setEditing(false);
   };
   const activeProjects = projects.data?.data.filter((project) => !project.archivedAt) ?? [];
+  const archivedProjects = projects.data?.data.filter((project) => project.archivedAt) ?? [];
+  const archive = useArchiveProject(workspace.id);
+  const setArchived = (project: Project, archived: boolean) =>
+    archive.mutate({
+      workspaceId: workspace.id,
+      projectId: project.id,
+      data: { version: project.version, archived },
+    });
   return (
     <article className="rounded-lg border bg-surface px-5 pt-4 pb-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -269,7 +279,13 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
       ) : activeProjects.length ? (
         <ul className="mt-3 divide-y border-t">
           {activeProjects.map((project) => (
-            <ProjectName key={project.id} project={project} canEdit={!!manager && !confirming} />
+            <ProjectName
+              key={project.id}
+              project={project}
+              canEdit={!!manager && !confirming}
+              archiving={archive.isPending}
+              onArchive={() => setArchived(project, true)}
+            />
           ))}
         </ul>
       ) : (
@@ -277,6 +293,26 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
           アクティブなプロジェクトがありません。
         </p>
       )}
+      <div className="mt-2 empty:hidden">
+        <ArchiveResult done={archive.data?.data} error={archive.error} />
+      </div>
+      <div className="mb-2 empty:hidden">
+        <ArchivedList
+          title="アーカイブ済みのプロジェクト"
+          items={archivedProjects}
+          pending={archive.isPending}
+          restore={manager && !confirming ? (project) => setArchived(project, false) : undefined}
+          renderItem={(project) => (
+            <Link
+              to="/w/$workspaceId/p/$projectId"
+              params={{ workspaceId: workspace.id, projectId: project.id }}
+              className="block py-1 font-semibold hover:text-indigo hover:underline"
+            >
+              {project.name}
+            </Link>
+          )}
+        />
+      </div>
       {manager && !confirming && <ProjectCreator workspaceId={workspace.id} />}
       {confirming && (
         <section
@@ -451,7 +487,17 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
   );
 }
 
-function ProjectName({ project, canEdit }: { project: Project; canEdit: boolean }) {
+function ProjectName({
+  project,
+  canEdit,
+  archiving,
+  onArchive,
+}: {
+  project: Project;
+  canEdit: boolean;
+  archiving: boolean;
+  onArchive: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const update = useUpdateProject();
   const queryClient = useQueryClient();
@@ -501,6 +547,17 @@ function ProjectName({ project, canEdit }: { project: Project; canEdit: boolean 
               onClick={() => setEditing(true)}
             >
               <Pencil aria-hidden />
+            </Button>
+          )}
+          {canEdit && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`プロジェクト「${project.name}」をアーカイブ`}
+              disabled={archiving}
+              onClick={onArchive}
+            >
+              <Archive aria-hidden />
             </Button>
           )}
         </>

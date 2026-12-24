@@ -1,13 +1,19 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { Workspace, Project } from "@roadmapper/api-contract/models";
+import type { Label, Workspace, Project, Roadmap } from "@roadmapper/api-contract/models";
 import {
   getListProjectsQueryKey,
   type listProjectsResponseSuccess,
 } from "./generated/endpoints/projects/projects";
+import {
+  getListLabelsQueryKey,
+  type listLabelsResponseSuccess,
+} from "./generated/endpoints/labels/labels";
 import { getListCommentsQueryKey } from "./generated/endpoints/comments/comments";
 import {
   getGetRoadmapQueryKey,
   getListRoadmapsQueryKey,
+  type getRoadmapResponseSuccess,
+  type listRoadmapsResponseSuccess,
 } from "./generated/endpoints/roadmaps/roadmaps";
 import { getListMyTasksQueryKey } from "./generated/endpoints/my-tasks/my-tasks";
 import { getGetTaskQueryKey, getListTasksQueryKey } from "./generated/endpoints/tasks/tasks";
@@ -100,6 +106,26 @@ export const invalidateRoadmaps = (
       : undefined,
   ]);
 
+// アーカイブ・復元の後に呼ぶ。再取得に失敗しても、次の操作で新しいversionを使う。
+export const cacheRoadmap = async (queryClient: QueryClient, roadmap: Roadmap) => {
+  const { workspaceId, projectId, id } = roadmap;
+  const listKey = getListRoadmapsQueryKey(workspaceId, projectId);
+  const detailKey = getGetRoadmapQueryKey(workspaceId, id);
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: listKey }),
+    queryClient.cancelQueries({ queryKey: detailKey }),
+  ]);
+  queryClient.setQueryData<listRoadmapsResponseSuccess>(listKey, (current) =>
+    current
+      ? { ...current, data: current.data.map((item) => (item.id === id ? roadmap : item)) }
+      : current,
+  );
+  queryClient.setQueryData<getRoadmapResponseSuccess>(detailKey, (current) =>
+    current ? { ...current, data: roadmap } : current,
+  );
+  await invalidateRoadmaps(queryClient, workspaceId, projectId, id);
+};
+
 // タスクの作成・更新・移動・削除の後に呼ぶ。一覧（ボード・タイムライン）と詳細に加え、
 // 担当者・ステータスの変更がマイタスクにも反映されるよう、マイタスクを更新する。
 export const invalidateTasks = (
@@ -131,6 +157,40 @@ export const invalidateComments = (
     }),
     invalidateTasks(queryClient, workspaceId, roadmapId, taskId),
   ]);
+
+// ラベルの作成・変更・削除の後に呼ぶ。カードの名前と色は、ラベルの一覧から引く。
+// 削除はタスクとの紐づけも消すため、Workspaceのタスクも取り直す。
+export const invalidateLabels = (
+  queryClient: QueryClient,
+  workspaceId: string,
+  { deleted = false } = {},
+) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: getListLabelsQueryKey(workspaceId) }),
+    deleted
+      ? queryClient.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            String(queryKey[0]).startsWith(`/api/workspaces/${workspaceId}/roadmaps/`),
+        })
+      : undefined,
+  ]);
+
+// ラベルの作成・変更の応答を先に一覧へ反映する。再取得に失敗しても、選択肢と変更の判定に含める。
+export const cacheLabel = async (queryClient: QueryClient, workspaceId: string, label: Label) => {
+  const key = getListLabelsQueryKey(workspaceId);
+  await queryClient.cancelQueries({ queryKey: key });
+  queryClient.setQueryData<listLabelsResponseSuccess>(key, (current) =>
+    current
+      ? {
+          ...current,
+          data: current.data.some((item) => item.id === label.id)
+            ? current.data.map((item) => (item.id === label.id ? label : item))
+            : [...current.data, label],
+        }
+      : current,
+  );
+  await invalidateLabels(queryClient, workspaceId);
+};
 
 // ログアウト時に呼ぶ。別ユーザーのキャッシュを残さない。
 export const clearUserCache = (queryClient: QueryClient) => queryClient.clear();

@@ -29,6 +29,7 @@ API 契約の正本は [`openapi/openapi.yaml`](openapi/openapi.yaml)（OpenAPI 
 | ------------------- | --------------------------------------------------------------------------- |
 | `pnpm api:lint`     | 仕様を検証する（Redocly、設定は `redocly.yaml`）                            |
 | `pnpm api:generate` | `src/api/generated/` と `packages/api-contract/src/` を再生成する           |
+| `pnpm db:check`     | スキーマとマイグレーションのずれがないことを確認する（CI でも実行）         |
 | `pnpm api:check`    | 再生成して、コミット済みの生成物との差分がないことを確認する（CI でも実行） |
 
 ### 仕様を変更するとき

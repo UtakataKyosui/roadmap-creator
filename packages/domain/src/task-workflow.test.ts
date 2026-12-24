@@ -5,6 +5,7 @@ import {
   isTaskInputChanged,
   taskInput,
   taskPatch,
+  withKnownLabels,
   validateTaskInput,
 } from "./task-editor";
 import { columnTasks, moveDestination } from "./task-position";
@@ -134,4 +135,17 @@ test("ラベルは順序の違いを変更とみなさず、追加・削除・�
     expect(isTaskInputChanged(original, input)).toBe(true);
     expect(taskPatch(current, input)).toEqual({ version: 3, labelIds });
   }
+});
+
+test("削除されたラベルは、変更とみなさず、送信もしない", () => {
+  const original = { ...task("a", "a0"), labelIds: ["x", "gone"] };
+  const input = taskInput(original);
+  const known = new Set(["x", "y"]);
+  const pruned = (value: typeof input) => withKnownLabels(value, known);
+  expect(isTaskInputChanged(pruned(input), pruned({ ...input, labelIds: ["x"] }))).toBe(false);
+  expect(
+    taskPatch(withKnownLabels(original, known), pruned({ ...input, labelIds: ["gone", "x", "y"] })),
+  ).toEqual({ version: original.version, labelIds: ["x", "y"] });
+  // 一覧を取得できていないときは、何も外さない。
+  expect(withKnownLabels(input, undefined)).toBe(input);
 });

@@ -204,6 +204,10 @@ export const UpdateRoadmapBody = zod
       .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
       .optional()
       .describe("省略は据え置き、nullは未設定化。"),
+    archived: zod
+      .boolean()
+      .optional()
+      .describe("trueでアーカイブ、falseで復元する。省略は据え置き。"),
   })
   .describe(
     "部分更新。未指定の項目は据え置き、descriptionのnullは未設定化。versionが現在値と異なれば409を返す。",
