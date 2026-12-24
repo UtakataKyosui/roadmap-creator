@@ -538,14 +538,15 @@ function TaskForm({
     }
     const result = validateTaskInput(input);
     if (!result.success) {
-      setErrors(
-        Object.fromEntries(
-          result.error.issues.map((issue) => [
-            String(issue.path[0]),
-            taskFieldError(String(issue.path[0]), input),
-          ]),
-        ),
+      const invalid = Object.fromEntries(
+        result.error.issues.map((issue) => [
+          String(issue.path[0]),
+          taskFieldError(String(issue.path[0]), input),
+        ]),
       );
+      // 不正な欄の印を付けてから、最初の不正な欄へフォーカスする。
+      flushSync(() => setErrors(invalid));
+      titleRef.current?.form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
     submitting.current = true;
