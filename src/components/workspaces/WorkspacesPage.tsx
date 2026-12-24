@@ -26,7 +26,7 @@ import { Button, buttonVariants } from "@roadmapper/ui/components/ui/button";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { cacheProjectName, cacheWorkspaceName, removeWorkspaceCache } from "@/api/cache";
-import { keepFocus } from "@/lib/keep-focus";
+import { keepFocus, keepFocusAfterSave } from "@/lib/keep-focus";
 import { NameEditor } from "./NameEditor";
 
 export function WorkspacesPage() {
@@ -207,7 +207,8 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
             onSave={async (data) => {
               const result = await update.mutateAsync({ workspaceId: workspace.id, data });
               await cacheWorkspaceName(queryClient, result.data);
-              closeEditor();
+              keepFocusAfterSave(() => editRef.current);
+              setEditing(false);
               void router.invalidate();
             }}
           />
@@ -384,7 +385,8 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
               void queryClient.invalidateQueries({ queryKey: key });
               setName("");
               setCreatedName(result.data.name);
-              close();
+              keepFocusAfterSave(() => openRef.current);
+              setOpen(false);
             } catch (cause) {
               setError(apiErrorMessage(cause));
             }
@@ -475,7 +477,8 @@ function ProjectName({ project, canEdit }: { project: Project; canEdit: boolean 
               data,
             });
             await cacheProjectName(queryClient, result.data);
-            closeEditor();
+            keepFocusAfterSave(() => editRef.current);
+            setEditing(false);
             void router.invalidate();
           }}
         />

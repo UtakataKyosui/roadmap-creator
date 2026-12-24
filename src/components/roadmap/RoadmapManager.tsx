@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { Roadmap } from "@roadmapper/api-contract/models";
-import { keepFocus } from "@/lib/keep-focus";
+import { keepFocus, keepFocusAfterSave } from "@/lib/keep-focus";
 import { invalidateRoadmaps } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
@@ -251,7 +251,8 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
                       response,
                     );
                   }
-                  closeEditor();
+                  keepFocusAfterSave(() => editRef.current);
+                  setOriginal(null);
                 },
                 // 競合時は最新の状態を取得し直す。入力は保持される。
                 onSettled: () =>

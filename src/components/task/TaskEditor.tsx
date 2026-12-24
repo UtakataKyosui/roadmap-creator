@@ -169,7 +169,10 @@ export function TaskEditor({
   // 開いている、または追加したタスク。起動した部品がなくなったら、このタスクのタイトルへ戻す。
   const taskId = useRef("taskId" in selection ? selection.taskId : null);
   const returnFocus = (trigger: HTMLElement | null) =>
-    trigger?.isConnected ? trigger : taskTitle(taskId.current);
+    trigger?.isConnected
+      ? trigger
+      : // 一覧の再取得に失敗するとタイトルもなくなるため、最後は追加ボタンへ戻す。
+        (taskTitle(taskId.current) ?? document.querySelector<HTMLElement>("[data-add-task]"));
   // Escape・閉じる・キャンセルの共通処理。確認中のEscapeは編集に戻る。
   const requestClose = () => {
     if (confirming) setAsked(false);

@@ -25,3 +25,10 @@ export const keepFocus = (find: () => HTMLElement | null) => {
   document.addEventListener("pointerdown", onPointer, true);
   restore();
 };
+
+// 保存の完了時に使う。待つ間に別の場所へ移っていたら、フォーカスを奪わない。
+export const keepFocusAfterSave = (find: () => HTMLElement | null) => {
+  const active = document.activeElement;
+  // 保存中は元の入力欄が無効になり、フォーカスはbodyか無効な部品にある。
+  if (!active || active === document.body || active.matches(":disabled")) keepFocus(find);
+};

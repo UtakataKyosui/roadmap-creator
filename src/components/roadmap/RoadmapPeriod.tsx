@@ -17,7 +17,7 @@ import {
   type RoadmapPeriod,
 } from "@roadmapper/domain/roadmap";
 import { fieldClass } from "@roadmapper/ui/lib/field";
-import { keepFocus } from "@/lib/keep-focus";
+import { keepFocus, keepFocusAfterSave } from "@/lib/keep-focus";
 
 export function PeriodFields({
   value,
@@ -121,7 +121,8 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
                 getGetRoadmapQueryKey(roadmap.workspaceId, roadmap.id),
                 response,
               );
-              close();
+              keepFocusAfterSave(() => openRef.current);
+              setEditing(false);
             },
             onError: (cause) => setError(apiErrorMessage(cause)),
             onSettled: () =>
