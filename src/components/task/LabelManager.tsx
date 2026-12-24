@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Tags, Trash2 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { invalidateLabels } from "@/api/cache";
+import { cacheLabel, invalidateLabels } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
   useCreateLabel,
@@ -41,7 +41,7 @@ export function LabelManager({
   onCreated: (labelId: string) => void;
   // 追加していない名前や、保存していない変更がある間だけ呼ぶ。閉じる前の確認に使う。
   holdDraft: Hold;
-  // 追加・変更の通信中に呼ぶ。その間はタスクを保存しない。
+  // 追加・変更・削除の通信中に呼ぶ。その間はタスクを保存しない。
   holdRequest: Hold;
   requesting: boolean;
   // 追加・保存していない入力があり、タスクの保存を止めた。
@@ -114,7 +114,10 @@ export function LabelManager({
 function useCreateLabelAndRefresh(workspaceId: string) {
   const client = useQueryClient();
   const create = useCreateLabel({
-    mutation: { onSettled: () => invalidateLabels(client, workspaceId) },
+    mutation: {
+      onSuccess: (response) => cacheLabel(client, workspaceId, response.data),
+      onError: () => invalidateLabels(client, workspaceId),
+    },
   });
   return async (data: LabelInput) => (await create.mutateAsync({ workspaceId, data })).data;
 }
@@ -137,7 +140,10 @@ function LabelRow({
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
   const client = useQueryClient();
   const update = useUpdateLabel({
-    mutation: { onSettled: () => invalidateLabels(client, workspaceId) },
+    mutation: {
+      onSuccess: (response) => cacheLabel(client, workspaceId, response.data),
+      onError: () => invalidateLabels(client, workspaceId),
+    },
   });
   const remove = useDeleteLabel({
     mutation: { onSettled: () => invalidateLabels(client, workspaceId, { deleted: true }) },
@@ -196,9 +202,13 @@ function LabelRow({
           type="button"
           variant="ghost"
           size="icon-sm"
-          className="pointer-coarse:min-w-11"
+          className="aria-disabled:opacity-50 pointer-coarse:min-w-11"
           aria-label={`ラベル「${label.name}」を編集`}
-          onClick={() => setMode("edit")}
+          // 削除中に編集へ切り替えると、入力や削除に失敗した理由が失われる。
+          aria-disabled={remove.isPending || undefined}
+          onClick={() => {
+            if (!remove.isPending) setMode("edit");
+          }}
         >
           <Pencil aria-hidden />
         </Button>
@@ -251,12 +261,15 @@ function LabelRow({
             aria-disabled={remove.isPending}
             onClick={async () => {
               if (remove.isPending) return;
+              const release = holdRequest();
               try {
                 // 行は再取得で消える。mutateのコールバックは呼ばれないことがあるため、待って移す。
                 await remove.mutateAsync({ workspaceId, labelId: label.id });
                 onDeleted();
               } catch {
                 // 理由は remove.error で表示する。
+              } finally {
+                release();
               }
             }}
           >

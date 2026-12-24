@@ -1,10 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { Workspace, Project } from "@roadmapper/api-contract/models";
+import type { Label, Workspace, Project } from "@roadmapper/api-contract/models";
 import {
   getListProjectsQueryKey,
   type listProjectsResponseSuccess,
 } from "./generated/endpoints/projects/projects";
-import { getListLabelsQueryKey } from "./generated/endpoints/labels/labels";
+import {
+  getListLabelsQueryKey,
+  type listLabelsResponseSuccess,
+} from "./generated/endpoints/labels/labels";
 import { getListCommentsQueryKey } from "./generated/endpoints/comments/comments";
 import {
   getGetRoadmapQueryKey,
@@ -149,6 +152,23 @@ export const invalidateLabels = (
         })
       : undefined,
   ]);
+
+// ラベルの作成・変更の応答を先に一覧へ反映する。再取得に失敗しても、選択肢と変更の判定に含める。
+export const cacheLabel = async (queryClient: QueryClient, workspaceId: string, label: Label) => {
+  const key = getListLabelsQueryKey(workspaceId);
+  await queryClient.cancelQueries({ queryKey: key });
+  queryClient.setQueryData<listLabelsResponseSuccess>(key, (current) =>
+    current
+      ? {
+          ...current,
+          data: current.data.some((item) => item.id === label.id)
+            ? current.data.map((item) => (item.id === label.id ? label : item))
+            : [...current.data, label],
+        }
+      : current,
+  );
+  await invalidateLabels(queryClient, workspaceId);
+};
 
 // ログアウト時に呼ぶ。別ユーザーのキャッシュを残さない。
 export const clearUserCache = (queryClient: QueryClient) => queryClient.clear();
