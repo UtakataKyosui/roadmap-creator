@@ -79,7 +79,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
       <ViewToolbar
         title="学習ステップ"
         actions={
-          <Button onClick={() => setSelection({ status: "todo" })} disabled={moving}>
+          <Button data-add-task onClick={() => setSelection({ status: "todo" })} disabled={moving}>
             <Plus aria-hidden />
             ステップを追加
           </Button>
