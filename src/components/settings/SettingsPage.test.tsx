@@ -164,6 +164,30 @@ describe("設定画面", () => {
     await screen.findByText("担当者になったときだけ受け取る");
   });
 
+  test("通知設定の保存中は選択を変えられず、送った内容と表示が一致する", async () => {
+    await open();
+    await click("通知設定を管理");
+    const send = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      if (init.method === "PUT") await gate;
+      return send(input, init);
+    });
+    await click("保存");
+    await screen.findByRole("button", { name: "保存中…" });
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "タスクの担当者に設定されたとき",
+    });
+    await userEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
+    expect(checkbox.getAttribute("aria-disabled")).toBe("true");
+
+    release();
+    await screen.findByText("2種類とも受け取る");
+    vi.stubGlobal("fetch", send);
+  });
+
   test("memberにはワークスペース名の編集を出さない", async () => {
     await db.update(memberships).set({ role: "member" }).where(eq(memberships.userId, userId));
     await open();

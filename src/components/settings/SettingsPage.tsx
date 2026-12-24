@@ -287,8 +287,12 @@ function NotificationForm({
               type="checkbox"
               autoFocus={index === 0}
               checked={value[key]}
-              onChange={(event) => setValue({ ...value, [key]: event.target.checked })}
-              className="size-4 shrink-0 accent-indigo"
+              // 送信中の変更は保存されないため、受け付けない。
+              aria-disabled={update.isPending}
+              onChange={(event) => {
+                if (!update.isPending) setValue({ ...value, [key]: event.target.checked });
+              }}
+              className="size-4 shrink-0 accent-indigo aria-disabled:opacity-50"
             />
             {label}
           </label>
