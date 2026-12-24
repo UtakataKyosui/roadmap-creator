@@ -13,6 +13,8 @@ describe("CDの配備前確認", () => {
     prodWorker = "prod",
     prodDb = "prod-db",
     otherEnvironment = false,
+    reviewedExtra: { email?: { from: string }; vars?: object } = {},
+    lockExtra: { vars?: object; send_email?: object[] } = {},
   ) => {
     const cwd = mkdtempSync(join(tmpdir(), "roadmap-deploy-"));
     try {
@@ -44,9 +46,17 @@ describe("CDの配備前確認", () => {
       };
       writeFileSync(
         join(cwd, "deploy/prod/void.config.ts"),
-        `export default ${JSON.stringify({ cloudflare: config })}`,
+        `export default ${JSON.stringify({
+          cloudflare: { ...config, vars: { ...config.vars, ...reviewedExtra.vars } },
+          email: reviewedExtra.email,
+        })}`,
       );
-      writeFileSync(join(cwd, "deploy/prod/void.lock.json"), JSON.stringify({ resolved: config }));
+      writeFileSync(
+        join(cwd, "deploy/prod/void.lock.json"),
+        JSON.stringify({
+          resolved: { ...config, ...lockExtra, vars: { ...config.vars, ...lockExtra.vars } },
+        }),
+      );
       if (otherEnvironment) {
         mkdirSync(join(cwd, "deploy/previews/pr-1"), { recursive: true });
         writeFileSync(
@@ -90,5 +100,25 @@ describe("CDの配備前確認", () => {
     expect(() => run({}, "prod", "prod-db", true)).toThrow();
     expect(() => run({ CLOUDFLARE_ACCOUNT_ID: "other" })).toThrow();
     expect(() => run({ APP_URL: "https://wrong.example.com" })).toThrow();
+  });
+
+  test("email.fromとlockの差出人・send_emailが一致するときだけ配備する", () => {
+    const from = "Roadmap <no-reply@mail.example.com>";
+    const email = { from };
+    const setup = { vars: { __VOID_EMAIL_FROM: from }, send_email: [{ name: "SEND_EMAIL" }] };
+    const check = (reviewed: object, lock: object) => () =>
+      run({}, "prod", "prod-db", false, reviewed, lock);
+
+    expect(check({ email }, setup)).not.toThrow();
+    // setup後のlockを記録していない、差出人が違う、email.fromを消した。
+    expect(check({ email }, {})).toThrow();
+    expect(check({ email: { from: "other@mail.example.com" } }, setup)).toThrow();
+    expect(check({}, setup)).toThrow();
+    expect(check({ email }, { ...setup, send_email: [{ name: "OTHER" }] })).toThrow();
+    expect(check({ email }, { vars: setup.vars })).toThrow();
+    // cloudflare.varsは配備時にlockより優先されるため、email.fromと違う値は拒否する。
+    expect(
+      check({ email, vars: { __VOID_EMAIL_FROM: "other@mail.example.com" } }, setup),
+    ).toThrow();
   });
 });

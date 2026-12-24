@@ -544,7 +544,7 @@ function IssuedNotice({ issued }: { issued: InvitationIssued }) {
       <Notice tone={issued.emailSent ? "info" : "error"} role="status">
         {issued.emailSent
           ? `${issued.invitation.email} 宛に招待メールを送りました。`
-          : `${issued.invitation.email} 宛のメールを送信できませんでした。下のURLを直接共有してください。`}
+          : `${issued.invitation.email} 宛のメール送信を確認できませんでした。下のURLを直接共有してください。`}
       </Notice>
       <div className="flex flex-wrap items-center gap-2">
         <input

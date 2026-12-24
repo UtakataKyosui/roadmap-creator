@@ -37,5 +37,8 @@ export function validatePreview(lock, owner, env = process.env) {
     owner.origin !== `https://${name}.${env.CLOUDFLARE_WORKERS_SUBDOMAIN}.workers.dev`
   )
     throw new Error("Unexpected preview route");
+  // プレビューからは本物のメールを送らない。
+  if (config.send_email || config.vars?.__VOID_EMAIL_FROM)
+    throw new Error("Previews must not send email");
   return config;
 }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
+import { validatePreview } from "../../scripts/preview-config.mjs";
 
 const scripts = fileURLToPath(new URL("../../scripts/", import.meta.url));
 const name = "rm-123-pr-40";
@@ -170,6 +171,24 @@ describe("PR preview lifecycle", () => {
       run("prepare-preview.mjs", [], { APP_URL: "https://production.example.com" }).error,
     ).toBeDefined();
     expect(run("prepare-preview.mjs", [], { ACCESS_READY: "false" }).error).toBeDefined();
+  });
+
+  test("previews refuse an email binding or sender", () => {
+    const env = {
+      GITHUB_REPOSITORY: "owner/repo",
+      GITHUB_REPOSITORY_ID: "123",
+      PR_NUMBER: "40",
+      CLOUDFLARE_ACCOUNT_ID: "account",
+      CLOUDFLARE_WORKERS_SUBDOMAIN: "team",
+      APP_URL: owner.origin,
+    };
+    const check = (extra: object) => () =>
+      validatePreview({ resolved: { ...config, ...extra } }, owner, env);
+    expect(check({})).not.toThrow();
+    expect(check({ send_email: [{ name: "SEND_EMAIL" }] })).toThrow("must not send email");
+    expect(check({ vars: { ...config.vars, __VOID_EMAIL_FROM: "a@example.com" } })).toThrow(
+      "must not send email",
+    );
   });
 
   test("health requires Access denial, service readiness and an unauthorized anonymous API", () => {

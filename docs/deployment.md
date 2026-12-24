@@ -45,6 +45,28 @@ PRプレビューの作成・配備・削除は後述の承認手順で行う。
 Accessを通過してもseedユーザーは有効にならない。#13のGoogle認証設定を各環境に用意する。
 認証回避のために `import.meta.env.DEV` を配備で有効化しない。
 
+## 招待メールの設定
+
+招待メールは Cloudflare Email で送る（[backend.md](./backend.md#招待メール)）。差出人ドメインは未定で、
+設定するまで本番ではメールを送らず、画面の招待 URL を共有する。リポジトリには架空のドメインを書かない。
+手順の根拠は同梱の `node_modules/void/docs/guide/email/domains.md`（Your own Cloudflare account）。
+
+1. 配備先アカウントの Cloudflare ゾーンに、自分が所有する送信ドメインを用意する。
+   既存のメールに影響しないよう、`mail.example.com` のようなメール用サブドメインを推奨する。
+2. このアプリは受信ハンドラー（`email/`）を持たないため、送信には Cloudflare Email Sending を使う。任意の宛先へ送るには
+   Workers Paid プランと Email Sending の導入（onboarding）が必要。
+3. `void cloudflare login` を使うか、`CLOUDFLARE_API_TOKEN` に配備の権限に加えて
+   **Zone Read** と **Email Sending Edit** を付ける（Global API Key は使えない）。CIのSecretsのトークンにも付ける。
+4. `deploy/prod/void.config.ts` に `email: { from: "<表示名> <<差出人アドレス>>" }` を `cloudflare` と並べて書く。
+5. その設定と `deploy/prod/void.lock.json` をルートに置いた本番専用のチェックアウトで、
+   `vp run void email setup --platform cloudflare` を実行し、`vp run void email status --platform cloudflare` で状態を確認する。
+6. 更新された `void.lock.json`（`send_email` の `SEND_EMAIL` と `vars.__VOID_EMAIL_FROM` が入る）を
+   `deploy/prod/` にコミットする。CDの配備前確認は、この2つが `email.from` と一致しなければ停止する。
+   差出人を変えるときは、`email.from` を直して 5・6 をやり直す。
+7. 送信ドメインの SPF・DKIM・DMARC を確認し、配備後に実際の招待を1通送って、届くことと認証結果を確認する。
+
+PRプレビューはメールを送らない。`email.from` を設定せず、`send_email` を持つプレビュー設定は配備前に拒否する。
+
 ## CI
 
 `Quality` は全PRとmainで、固定バージョン・frozen lockfileの依存導入、Void型生成、
