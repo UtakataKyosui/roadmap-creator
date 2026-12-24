@@ -1,18 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowUpRight,
-  BookOpen,
-  ChartGantt,
-  Check,
-  Flag,
-  GitBranch,
-  SquareKanban,
-  Target,
-} from "lucide-react";
+import { ChartGantt, Check, ChevronRight, GitBranch, SquareKanban } from "lucide-react";
 import { useState } from "react";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
-import { Button } from "@roadmapper/ui/components/ui/button";
 import { TaskEditor, type EditorSelection, type TaskScope } from "@/components/task/TaskEditor";
 import type { View } from "@roadmapper/domain/breadcrumb";
 import { cn } from "@roadmapper/ui/lib/utils";
@@ -44,88 +34,64 @@ export function GoalOverview({
   return (
     <section className="goal-overview" aria-label="目標と進み具合">
       <div className="goal-heading">
-        <div className="min-w-0">
-          <p className="mb-3 flex items-center gap-2 text-[11px] font-semibold tracking-[0.16em] text-indigo">
-            <Target className="size-3.5" aria-hidden /> MY ROADMAP
-          </p>
-          <h1 className="break-words text-2xl font-bold tracking-tight md:text-[28px]">{name}</h1>
-          <p className="mt-2 text-xs leading-6 text-muted-foreground">
-            学びたいことを、小さな一歩に。一つずつ、目指す自分へ。
-          </p>
+        <div className="min-w-0 flex-1 basis-72">
+          <h1 className="text-xl font-bold break-words md:text-[22px]">{name}</h1>
           <RoadmapPeriodEditor key={roadmap.id} roadmap={roadmap} />
         </div>
-        <span className="goal-emblem" aria-hidden>
-          <Flag className="size-8" strokeWidth={1.4} />
-        </span>
-      </div>
-      <div className="goal-stats">
-        <div className="goal-progress">
-          <div className="mb-3 flex items-center justify-between gap-4 text-xs">
-            <span className="font-semibold">目標への進み具合</span>
-            <span className="text-muted-foreground">
+        <div className="goal-status">
+          <div>
+            <p className="flex items-baseline justify-between gap-3 text-[13px] text-muted-foreground">
               {ready ? (
                 <>
-                  <strong className="text-lg font-semibold text-indigo">
-                    {percent}
-                    <span className="text-xs">%</span>
-                  </strong>
-                  <span className="ml-3">
-                    {completed} / {tasks.length} ステップ
+                  <span>
+                    {completed} / {tasks.length} ステップ達成
                   </span>
+                  <strong className="text-base font-bold text-indigo tabular-nums">
+                    {percent}%
+                  </strong>
                 </>
               ) : query.isError ? (
-                "取得できませんでした"
+                "進み具合を取得できませんでした"
               ) : (
-                "読み込み中…"
+                "進み具合を読み込み中…"
               )}
-            </span>
-          </div>
-          <div
-            role={ready ? "progressbar" : undefined}
-            aria-label="ステップの完了率"
-            aria-valuenow={ready ? percent : undefined}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-2 overflow-hidden rounded-full bg-indigo/10"
-          >
+            </p>
             <div
-              className="h-full rounded-full bg-indigo transition-all"
-              style={{ width: `${percent}%` }}
-            />
+              role={ready ? "progressbar" : undefined}
+              aria-label="ステップの完了率"
+              aria-valuenow={ready ? percent : undefined}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="mt-1.5 h-2 overflow-hidden rounded-full bg-indigo/12"
+            >
+              <div
+                className="h-full rounded-full bg-indigo transition-[width]"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
           </div>
-        </div>
-        <div className="goal-next">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-indigo-tint text-indigo">
-            {ready && tasks.length > 0 && !next ? (
-              <Check className="size-4" aria-hidden />
-            ) : (
-              <BookOpen className="size-4" aria-hidden />
-            )}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="mb-1 text-[10px] font-semibold tracking-wider text-muted-foreground">
-              {ready && tasks.length > 0 && !next ? "すべてのステップを達成" : "次の一歩"}
-            </p>
-            <p className="truncate text-xs font-semibold">
-              {!ready
-                ? query.isError
-                  ? "ステップを取得できませんでした"
-                  : "ステップを確認しています"
-                : (next?.title ??
-                  (tasks.length
-                    ? "積み重ねた学びを振り返りましょう"
-                    : "最初の学習ステップを決めましょう"))}
-            </p>
-          </div>
-          {ready && (next || !tasks.length) && (
-            <Button
-              variant="ghost"
-              size="icon"
+          {ready && (next || !tasks.length) ? (
+            <button
+              type="button"
+              className="flex min-w-0 items-center gap-3 rounded-sm bg-indigo-tint px-3.5 py-2 text-left text-indigo-strong transition-colors hover:bg-[color-mix(in_oklab,var(--indigo-tint),var(--indigo)_10%)]"
               aria-label={next ? `次の一歩「${next.title}」を開く` : "最初のステップを追加"}
               onClick={() => setSelection(next ? { taskId: next.id } : { status: "todo" })}
             >
-              <ArrowUpRight aria-hidden />
-            </Button>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs">次の一歩</span>
+                <span className="block truncate text-sm font-semibold">
+                  {next?.title ?? "最初のステップを追加"}
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0" />
+            </button>
+          ) : (
+            ready && (
+              <p className="flex items-center gap-2 text-sm font-semibold text-indigo">
+                <Check aria-hidden className="size-4 shrink-0" />
+                すべてのステップを達成しました
+              </p>
+            )
           )}
         </div>
       </div>
@@ -144,7 +110,7 @@ export function GoalOverview({
             aria-current={view === key ? "page" : undefined}
             className={cn("goal-tab", view === key && "is-active")}
           >
-            <Icon className="size-4" aria-hidden />
+            <Icon className="size-4 max-sm:hidden" aria-hidden />
             {label}
           </Link>
         ))}

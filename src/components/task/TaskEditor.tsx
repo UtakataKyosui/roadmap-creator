@@ -9,7 +9,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { useCreateTask, useGetTask, useUpdateTask } from "@/api/generated/endpoints/tasks/tasks";
@@ -33,6 +33,7 @@ import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { TaskComments } from "./TaskComments";
 import { Button } from "@roadmapper/ui/components/ui/button";
+import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
 
 export type TaskScope = { workspaceId: string; roadmapId: string };
@@ -76,7 +77,7 @@ function Modal({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className="relative m-auto max-h-[90dvh] w-[min(40rem,calc(100%-2rem))] overflow-auto overscroll-contain rounded-lg max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none bg-surface p-0 text-foreground shadow-[0_16px_40px_#15181e33] backdrop:bg-[#15181e]/45"
+      className="relative m-auto max-h-[90dvh] w-[min(40rem,calc(100%-2rem))] overflow-auto overscroll-contain rounded-xl max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none bg-surface p-0 text-foreground shadow-[0_16px_40px_#26362e33] backdrop:bg-[#26362e]/50"
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onClose();
@@ -120,9 +121,9 @@ function DiscardConfirm({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: 
       role="alertdialog"
       aria-label="変更の破棄の確認"
       aria-describedby={messageId}
-      className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-[#f3d3a4] bg-amber-tint px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-amber/30 bg-amber-tint px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
     >
-      <p id={messageId} className="min-w-0 flex-1 basis-56 text-xs text-amber">
+      <p id={messageId} className="min-w-0 flex-1 basis-56 text-[13px] text-amber">
         入力した内容はまだ保存されていません。破棄して閉じますか？
       </p>
       <Button type="button" variant="outline" size="lg" ref={keepRef} onClick={onKeep}>
@@ -279,7 +280,8 @@ function TaskForm({
   const [initial] = useState<TaskCreate>(() => (task ? taskInput(task) : initialTaskInput(status)));
   const [input, setInput] = useState(initial);
   const dirty = isTaskInputChanged(initial, input);
-  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
+  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const submitting = useRef(false);
@@ -304,7 +306,7 @@ function TaskForm({
       <p
         id={`${formId}-${key}-error`}
         role="alert"
-        className="mt-1.5 flex items-start gap-1 text-xs text-danger"
+        className="mt-1.5 flex items-start gap-1 text-[13px] text-danger"
       >
         <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
         {errors[key]}
@@ -362,9 +364,8 @@ function TaskForm({
       onBusy(false);
     }
   };
-  const inputClass =
-    "h-9 w-full rounded-sm border border-border-strong bg-surface-sunken px-3 text-[13px] focus:border-indigo focus:bg-surface focus:outline-none aria-invalid:border-destructive disabled:opacity-60";
-  const labelClass = "mb-1.5 block text-xs font-semibold";
+  const inputClass = cn(fieldClass, "w-full");
+  const labelClass = "mb-1.5 block text-[13px] font-semibold";
   const select = (icon: ReactNode, control: ReactNode) => (
     <span className="relative block [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:top-1/2 [&>svg]:size-3.5 [&>svg]:-translate-y-1/2 [&>svg]:text-subtle-foreground">
       {icon}
@@ -380,8 +381,8 @@ function TaskForm({
         void submit();
       }}
     >
-      <div className="space-y-3.5 px-6 pt-1 pb-4">
-        <p className="text-xs text-subtle-foreground">
+      <div className="space-y-4 px-6 pt-1 pb-4">
+        <p className="text-[13px] text-muted-foreground">
           {original
             ? `学習内容や予定を見直しましょう。進捗 ${progressPercent(input.status ?? "todo")}%`
             : "目標に向けて、無理なく取り組める一歩を決めましょう。"}
@@ -390,10 +391,10 @@ function TaskForm({
           <div
             role="alert"
             className={cn(
-              "flex flex-wrap items-center gap-2.5 rounded-sm border px-3 py-2.5 text-xs",
+              "flex flex-wrap items-center gap-2.5 rounded-sm border px-3 py-2.5 text-[13px]",
               failure instanceof ApiError && failure.isVersionConflict
-                ? "border-[#f3d3a4] bg-amber-tint text-amber"
-                : "border-[#f6c9c5] bg-danger-tint text-danger",
+                ? "border-amber/30 bg-amber-tint text-amber"
+                : "border-danger/25 bg-danger-tint text-danger",
             )}
           >
             <TriangleAlert aria-hidden className="size-4 shrink-0" />
@@ -403,7 +404,7 @@ function TaskForm({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="border-[#f3d3a4] text-amber"
+                className="border-amber/30 text-amber"
                 disabled={pending}
                 onClick={async () => {
                   setReloading(true);
@@ -443,7 +444,7 @@ function TaskForm({
             </Button>
           </Notice>
         )}
-        <fieldset disabled={pending} className="space-y-3.5">
+        <fieldset disabled={pending} className="space-y-4">
           <div>
             <label className={labelClass} htmlFor={`${formId}-title`}>
               学ぶこと・取り組むこと（必須）
@@ -472,8 +473,8 @@ function TaskForm({
             />
             {message("description")}
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+            <div className="max-sm:col-span-2">
               <label className={labelClass} htmlFor={`${formId}-assigneeId`}>
                 担当者
               </label>
@@ -512,7 +513,7 @@ function TaskForm({
               </div>
             ))}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass} htmlFor={`${formId}-status`}>
                 ステータス
@@ -569,7 +570,7 @@ function TaskForm({
                   <label
                     key={label.id}
                     className={cn(
-                      "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] pointer-coarse:min-h-11 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
                       checked
                         ? "border-indigo bg-indigo-tint font-semibold text-indigo"
                         : "border-border-strong text-muted-foreground",
@@ -605,7 +606,7 @@ function TaskForm({
           </fieldset>
         </fieldset>
       </div>
-      <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface-sunken px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
         <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
           キャンセル
         </Button>

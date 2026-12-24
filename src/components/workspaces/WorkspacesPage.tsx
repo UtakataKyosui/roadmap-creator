@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Building2, ChevronRight, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useId, useState } from "react";
 import { apiErrorMessage } from "@/api/error-message";
 import {
@@ -22,7 +22,9 @@ import {
 import type { Workspace, Project } from "@roadmapper/api-contract/models";
 import { AppHeader, PageHeader } from "@/components/layout/AppShell";
 import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
-import { Button } from "@roadmapper/ui/components/ui/button";
+import { Button, buttonVariants } from "@roadmapper/ui/components/ui/button";
+import { fieldClass } from "@roadmapper/ui/lib/field";
+import { cn } from "@roadmapper/ui/lib/utils";
 import { cacheProjectName, cacheWorkspaceName, removeWorkspaceCache } from "@/api/cache";
 import { NameEditor } from "./NameEditor";
 
@@ -74,64 +76,14 @@ export function WorkspacesPage() {
   return (
     <div className="flex min-h-dvh flex-col">
       <AppHeader trail={["ワークスペース"]} />
-      <main className="mx-auto w-full max-w-4xl flex-1">
+      <main className="page-column flex-1">
         <PageHeader
           title="ワークスペース"
           description="作業するワークスペースを選ぶか、新しく作成します。"
         />
-        <div className="space-y-6 px-7 pb-8">
-          <section
-            className="rounded-sm border bg-surface p-5"
-            aria-labelledby="workspace-create-title"
-          >
-            <h2 id="workspace-create-title" className="mb-4 text-sm font-bold">
-              ワークスペースを作成
-            </h2>
-            <form
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                void submit();
-              }}
-            >
-              <label htmlFor={inputId} className="mb-2 block text-xs font-semibold">
-                ワークスペース名
-              </label>
-              <div className="flex flex-wrap items-start gap-3">
-                <input
-                  id={inputId}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  disabled={create.isPending}
-                  maxLength={100}
-                  required
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-                  placeholder="例：学習チーム"
-                  className="h-9 min-w-0 flex-1 basis-60 rounded-sm border border-border-strong bg-surface px-3 text-[13px] focus:border-indigo focus:outline-none aria-invalid:border-destructive"
-                />
-                <Button type="submit" disabled={create.isPending}>
-                  <Plus aria-hidden />
-                  {create.isPending ? "作成中…" : "作成する"}
-                </Button>
-              </div>
-              <p id={hintId} className="mt-2 text-xs text-subtle-foreground">
-                100文字以内。初期プロジェクト「マイプロジェクト」も作成されます。
-              </p>
-              {error && (
-                <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
-                  {error}
-                </p>
-              )}
-              {createdName && (
-                <p role="status" className="mt-3 text-sm text-indigo">
-                  「{createdName}」を作成しました。下のプロジェクトからロードマップを作成できます。
-                </p>
-              )}
-            </form>
-          </section>
+        <div className="page-split">
           <section aria-labelledby="workspace-list-title">
-            <h2 id="workspace-list-title" className="mb-3 text-sm font-bold">
+            <h2 id="workspace-list-title" className="mb-3 text-base font-bold">
               参加しているワークスペース
             </h2>
             {workspaces.isPending ? (
@@ -149,11 +101,65 @@ export function WorkspacesPage() {
                 ))}
               </div>
             ) : (
-              <EmptyState
-                title="ワークスペースがありません"
-                description="上のフォームから、最初のワークスペースを作成してください。"
-              />
+              <div className="rounded-lg border bg-surface">
+                <EmptyState
+                  icon={<Building2 />}
+                  title="ワークスペースがありません"
+                  description="「新しいワークスペース」で名前を決めると、ロードマップを作り始められます。"
+                />
+              </div>
             )}
+          </section>
+          <section
+            className="rounded-lg border bg-surface p-5"
+            aria-labelledby="workspace-create-title"
+          >
+            <h2 id="workspace-create-title" className="mb-3 text-base font-bold">
+              新しいワークスペース
+            </h2>
+            <form
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit();
+              }}
+            >
+              <label htmlFor={inputId} className="mb-1.5 block text-[13px] font-semibold">
+                ワークスペース名
+              </label>
+              <div className="flex flex-wrap items-start gap-3">
+                <input
+                  id={inputId}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={create.isPending}
+                  maxLength={100}
+                  required
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? `${hintId} ${errorId}` : hintId}
+                  placeholder="例：学習チーム"
+                  className={cn(fieldClass, "flex-1 basis-60")}
+                />
+                <Button type="submit" size="lg" className="flex-1" disabled={create.isPending}>
+                  <Plus aria-hidden />
+                  {create.isPending ? "作成中…" : "作成する"}
+                </Button>
+              </div>
+              <p id={hintId} className="mt-2 text-[13px] text-muted-foreground">
+                100文字以内。初期プロジェクト「マイプロジェクト」も作成されます。
+              </p>
+              {error && (
+                <p id={errorId} role="alert" className="mt-2 text-[13px] text-danger">
+                  {error}
+                </p>
+              )}
+              {createdName && (
+                <p role="status" className="mt-3 text-[13px] text-indigo">
+                  「{createdName}
+                  」を作成しました。一覧のプロジェクトからロードマップを作成できます。
+                </p>
+              )}
+            </form>
           </section>
         </div>
       </main>
@@ -181,7 +187,7 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
   const confirmationId = useId();
   const activeProjects = projects.data?.data.filter((project) => !project.archivedAt) ?? [];
   return (
-    <article className="rounded-sm border bg-surface p-5">
+    <article className="rounded-lg border bg-surface px-5 pt-4 pb-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {editing ? (
           <NameEditor
@@ -200,7 +206,7 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
           />
         ) : (
           <div className="flex min-w-0 items-center gap-2">
-            <h3 className="min-w-0 break-words text-sm font-bold">{workspace.name}</h3>
+            <h3 className="min-w-0 text-base font-bold break-words">{workspace.name}</h3>
             {manager && (
               <Button
                 variant="ghost"
@@ -214,12 +220,13 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
             )}
           </div>
         )}
-        <div className="flex items-center gap-3">
+        <div className="-mx-2.5 flex items-center gap-1">
           <Link
             to="/w/$workspaceId/members"
             params={{ workspaceId: workspace.id }}
-            className="inline-flex items-center text-xs text-indigo hover:underline pointer-coarse:min-h-11"
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
+            <Users aria-hidden />
             メンバー
           </Link>
           {owner && (
@@ -250,13 +257,13 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
       ) : !projects.data ? (
         <ErrorState error={projects.error} onRetry={() => void projects.refetch()} />
       ) : activeProjects.length ? (
-        <ul className="mt-3 flex flex-wrap gap-3">
+        <ul className="mt-3 divide-y border-t">
           {activeProjects.map((project) => (
             <ProjectName key={project.id} project={project} canEdit={!!manager && !confirming} />
           ))}
         </ul>
       ) : (
-        <p className="mt-3 text-xs text-subtle-foreground">
+        <p className="mt-3 text-[13px] text-muted-foreground">
           アクティブなプロジェクトがありません。
         </p>
       )}
@@ -264,13 +271,13 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
       {confirming && (
         <section
           aria-label="ワークスペースの削除確認"
-          className="mt-4 space-y-3 rounded-sm border border-danger bg-danger-tint p-4"
+          className="mt-3 mb-2 space-y-3 rounded-sm border border-danger/40 bg-danger-tint p-4"
         >
-          <h4 className="text-sm font-bold">「{workspace.name}」を削除しますか？</h4>
-          <p className="text-xs leading-6">
+          <h4 className="text-sm font-bold break-words">「{workspace.name}」を削除しますか？</h4>
+          <p className="text-[13px]">
             配下のプロジェクト、ロードマップ、タスク、コメント、招待もすべて削除されます。この操作は取り消せません。
           </p>
-          <label htmlFor={confirmationId} className="block text-xs">
+          <label htmlFor={confirmationId} className="block text-[13px]">
             確認のため、ワークスペース名を入力してください。
           </label>
           <input
@@ -279,16 +286,17 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
             disabled={remove.isPending}
             onChange={(event) => setConfirmation(event.target.value)}
             autoComplete="off"
-            className="h-9 w-full rounded-sm border bg-surface px-3 text-sm"
+            className={cn(fieldClass, "w-full")}
           />
           {remove.error && (
-            <p role="alert" className="text-xs text-danger">
+            <p role="alert" className="text-[13px] text-danger">
               {apiErrorMessage(remove.error)}
             </p>
           )}
           <div className="flex gap-2">
             <Button
               variant="destructive"
+              className="bg-danger text-white hover:bg-danger/90"
               disabled={confirmation !== workspace.name || remove.isPending}
               onClick={() =>
                 remove.mutate(
@@ -330,7 +338,7 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
   const create = useCreateProject();
   const queryClient = useQueryClient();
   return (
-    <div className="mt-4">
+    <div className="border-t pt-3">
       {open ? (
         <form
           noValidate
@@ -367,7 +375,7 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
             }
           }}
         >
-          <label htmlFor={id} className="block text-xs font-semibold">
+          <label htmlFor={id} className="block text-[13px] font-semibold">
             プロジェクト名
           </label>
           <div className="flex flex-wrap gap-2">
@@ -380,14 +388,15 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
               onChange={(event) => setName(event.target.value)}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `${id}-error` : undefined}
-              className="h-9 min-w-0 flex-1 basis-48 rounded-sm border border-border-strong bg-surface px-3 text-sm"
+              className={cn(fieldClass, "flex-1 basis-48")}
             />
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" size="lg" disabled={create.isPending}>
               {create.isPending ? "作成中…" : "作成する"}
             </Button>
             <Button
               type="button"
               variant="ghost"
+              size="lg"
               disabled={create.isPending}
               onClick={() => setOpen(false)}
             >
@@ -395,15 +404,16 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
             </Button>
           </div>
           {error && (
-            <p id={`${id}-error`} role="alert" className="text-xs text-danger">
+            <p id={`${id}-error`} role="alert" className="text-[13px] text-danger">
               {error}
             </p>
           )}
         </form>
       ) : (
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="-ml-2.5 text-muted-foreground"
           onClick={() => {
             setOpen(true);
             setError(null);
@@ -415,7 +425,7 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
         </Button>
       )}
       {createdName && (
-        <p role="status" className="mt-2 text-xs text-indigo">
+        <p role="status" className="mt-2 text-[13px] text-indigo">
           「{createdName}」を作成しました。上のリンクからロードマップを作成できます。
         </p>
       )}
@@ -430,7 +440,7 @@ function ProjectName({ project, canEdit }: { project: Project; canEdit: boolean 
   const router = useRouter();
   const projects = useListProjects(project.workspaceId);
   return (
-    <li className={editing ? "w-full" : "flex items-center gap-2"}>
+    <li className={editing ? "py-3" : "relative flex items-center gap-1 py-1"}>
       {editing && canEdit ? (
         <NameEditor
           initial={project}
@@ -453,9 +463,10 @@ function ProjectName({ project, canEdit }: { project: Project; canEdit: boolean 
           <Link
             to="/w/$workspaceId/p/$projectId"
             params={{ workspaceId: project.workspaceId, projectId: project.id }}
-            className="inline-flex items-center text-sm text-indigo hover:underline pointer-coarse:min-h-11"
+            className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-sm text-sm font-semibold text-indigo hover:underline pointer-coarse:min-h-11"
           >
-            {project.name}
+            <span className="min-w-0 break-words">{project.name}</span>
+            <ChevronRight aria-hidden className="size-4 shrink-0" />
           </Link>
           {canEdit && (
             <Button

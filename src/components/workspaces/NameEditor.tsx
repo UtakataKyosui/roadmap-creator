@@ -2,6 +2,8 @@ import { useId, useState } from "react";
 import { apiErrorMessage } from "@/api/error-message";
 import { ApiError } from "@/api/http";
 import { Button } from "@roadmapper/ui/components/ui/button";
+import { fieldClass } from "@roadmapper/ui/lib/field";
+import { cn } from "@roadmapper/ui/lib/utils";
 
 export function NameEditor({
   initial,
@@ -48,7 +50,7 @@ export function NameEditor({
         }
       }}
     >
-      <label htmlFor={id} className="block text-xs font-semibold">
+      <label htmlFor={id} className="block text-[13px] font-semibold">
         {label}
       </label>
       <div className="flex flex-wrap gap-2">
@@ -64,18 +66,19 @@ export function NameEditor({
           }}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="h-9 min-w-0 flex-1 basis-48 rounded-sm border border-border-strong bg-surface px-3 text-sm focus:border-indigo focus:outline-none"
+          className={cn(fieldClass, "flex-1 basis-48")}
         />
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? "保存中…" : "保存"}
         </Button>
-        <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
+        <Button type="button" variant="ghost" size="lg" disabled={pending} onClick={onCancel}>
           キャンセル
         </Button>
         {conflict && (
           <Button
             type="button"
             variant="outline"
+            size="lg"
             disabled={pending}
             onClick={() => {
               setName(initial.name);
@@ -89,7 +92,7 @@ export function NameEditor({
         )}
       </div>
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs text-danger">
+        <p id={`${id}-error`} role="alert" className="text-[13px] text-danger">
           {error}
         </p>
       )}

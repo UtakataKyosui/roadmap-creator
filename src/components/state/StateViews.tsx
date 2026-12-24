@@ -20,7 +20,7 @@ export function LoadingState({ label = "読み込み中…" }: { label?: string 
         aria-hidden
         className="h-3 w-56 rounded-full bg-surface-subtle motion-safe:animate-pulse"
       />
-      <span className="text-center text-xs text-subtle-foreground">{label}</span>
+      <span className="text-center text-[13px] text-subtle-foreground">{label}</span>
     </div>
   );
 }
@@ -51,12 +51,10 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2.5 p-8 text-center">
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
       <StateIcon className="bg-indigo-tint text-indigo">{icon}</StateIcon>
-      <p className="text-sm font-bold">{title}</p>
-      {description && (
-        <p className="max-w-xs text-xs leading-normal text-subtle-foreground">{description}</p>
-      )}
+      <p className="text-base font-bold">{title}</p>
+      {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action}
     </div>
   );
@@ -64,14 +62,12 @@ export function EmptyState({
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-col items-center gap-2.5 p-8 text-center">
+    <div role="alert" className="flex flex-col items-center gap-3 px-6 py-10 text-center">
       <StateIcon className="bg-danger-tint text-danger">
         <CloudOff />
       </StateIcon>
-      <p className="text-sm font-bold">読み込めませんでした</p>
-      <p className="max-w-xs text-xs leading-normal text-subtle-foreground">
-        {apiErrorMessage(error)}
-      </p>
+      <p className="text-base font-bold">読み込めませんでした</p>
+      <p className="max-w-sm text-sm text-muted-foreground">{apiErrorMessage(error)}</p>
       {onRetry && isRetryable(error) && (
         <Button variant="outline" onClick={onRetry}>
           <RefreshCw aria-hidden />
@@ -101,7 +97,7 @@ export function RefetchNotice({ error, onRetry }: { error: unknown; onRetry: () 
 }
 
 const NOTICE_TONE = {
-  error: ["border-[#f6c9c5] bg-danger-tint text-danger", CircleAlert],
+  error: ["border-danger/25 bg-danger-tint text-danger", CircleAlert],
   progress: ["border-transparent bg-indigo-tint font-semibold text-indigo", LoaderCircle],
   info: ["border-transparent bg-surface-subtle text-muted-foreground", Info],
 } as const;
@@ -116,7 +112,7 @@ export function Notice({
   return (
     <div
       {...props}
-      className={cn("flex items-center gap-2.5 rounded-sm border px-3 py-2 text-xs", className)}
+      className={cn("flex items-center gap-2.5 rounded-sm border px-3 py-2 text-[13px]", className)}
     >
       <Icon
         aria-hidden

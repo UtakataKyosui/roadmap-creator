@@ -48,7 +48,7 @@ export function useRoadmapImageExport(input: RoadmapImageInput | null) {
       <div role="status">
         {exporting.isPending && <span className="sr-only">画像を作成しています</span>}
         {exporting.data && (
-          <div className="px-6 pb-3">
+          <div className="px-(--gutter) pb-3">
             <Notice tone="info">
               <span className="min-w-0 flex-1 break-words">
                 「{exporting.data.fileName}
@@ -66,7 +66,7 @@ export function useRoadmapImageExport(input: RoadmapImageInput | null) {
         )}
       </div>
       {exporting.isError && (
-        <div className="px-6 pb-3">
+        <div className="px-(--gutter) pb-3">
           <Notice tone="error" role="alert">
             <span className="min-w-0 flex-1">
               画像を作成できませんでした。続けて失敗するときは、ページを再読み込みしてください。

@@ -17,7 +17,7 @@ import { useLocalToday } from "@/hooks/use-local-today";
 import { timelinePlacement } from "@roadmapper/domain/timeline";
 import { STATUS_ACCENT, STATUS_LABEL, STATUS_TONE } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
-import { PageHeader } from "@/components/layout/AppShell";
+import { ViewToolbar } from "@/components/layout/AppShell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
@@ -64,15 +64,14 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
 
   return (
     <>
-      <PageHeader
+      <ViewToolbar
         title="学習スケジュール"
-        description="28日間の学習予定。各ステップから期間を設定できます"
         actions={
           <>
             <div
               role="group"
               aria-label="表示期間"
-              className="flex overflow-hidden rounded-sm border border-border-strong bg-surface text-xs font-semibold [&>button]:flex [&>button]:h-[34px] [&>button]:items-center [&>button]:gap-1 [&>button]:px-3 [&>button:hover]:bg-surface-subtle [&>button+button]:border-l [&>button+button]:border-border-strong"
+              className="flex overflow-hidden rounded-sm border border-border-strong bg-surface text-[13px] font-semibold [&>button]:flex [&>button]:min-h-[34px] [&>button]:items-center [&>button]:gap-1 [&>button]:px-3 max-sm:[&>button]:px-2.5 [&>button]:whitespace-nowrap [&>button:hover]:bg-surface-subtle [&>button+button]:border-l [&>button+button]:border-border-strong"
             >
               <button type="button" onClick={() => setOffset(offset - DAYS)}>
                 <ChevronLeft aria-hidden className="size-3.5" />
@@ -86,23 +85,25 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                 <ChevronRight aria-hidden className="size-3.5" />
               </button>
             </div>
-            <Button size="lg" onClick={() => setSelection({ status: "todo" })}>
+            <Button onClick={() => setSelection({ status: "todo" })}>
               <Plus aria-hidden />
               ステップを追加
             </Button>
           </>
         }
-      />
-      <main className="flex flex-1 flex-col gap-3 px-6 py-4">
-        <p className="flex items-center gap-2 text-[13px] font-semibold">
+      >
+        <p className="flex items-center gap-2 text-sm font-semibold tabular-nums">
           <CalendarRange aria-hidden className="size-4 text-subtle-foreground" />
           {formatRange(start)} 〜 {formatRange(end)}
           {query.data && (
-            <span className="text-xs font-normal text-subtle-foreground">
-              · {query.data.length}件のステップ
+            <span className="text-[13px] font-normal text-subtle-foreground">
+              {query.data.length}件のステップ
             </span>
           )}
         </p>
+      </ViewToolbar>
+      {/* 表だけをスクロールさせ、日付の行と名前の列を見えたままにする。 */}
+      <main className="flex min-h-[420px] flex-1 basis-0 flex-col px-(--gutter) pb-6">
         {query.isPending ? (
           <LoadingState />
         ) : query.error ? (
@@ -114,13 +115,13 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
           />
         ) : (
           <div
-            className="max-h-[calc(100dvh-14rem)] overflow-auto rounded-md border bg-surface"
+            className="min-h-0 overflow-auto rounded-lg border bg-surface"
             tabIndex={0}
             role="region"
             aria-label="学習ステップのタイムライン"
           >
             <table
-              className="timeline-table w-full table-fixed border-separate border-spacing-0 text-[13px]"
+              className="timeline-table w-full table-fixed border-separate border-spacing-0 text-sm"
               style={{ "--cells-width": `${DAYS * CELL}px` } as CSSProperties}
             >
               <colgroup>
@@ -146,7 +147,7 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                     >
                       <span
                         className={cn(
-                          "block text-[9.5px]",
+                          "block text-[11px] leading-4",
                           day.today ? "text-indigo" : "text-subtle-foreground",
                         )}
                       >
@@ -154,7 +155,7 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                       </span>
                       <span
                         className={cn(
-                          "block text-[11px]",
+                          "block text-xs",
                           day.today ? "font-bold" : "text-muted-foreground",
                         )}
                       >
@@ -173,18 +174,20 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                     <tr key={task.id}>
                       <th
                         scope="row"
-                        className="sticky left-0 z-10 h-14 border-r border-b bg-surface px-4 text-left font-normal"
+                        className="sticky left-0 z-10 h-15 border-r border-b bg-surface px-4 max-md:px-3 text-left font-normal"
                       >
                         <button
                           type="button"
-                          className="line-clamp-1 font-semibold break-all hover:text-indigo"
+                          className="block w-full text-left font-semibold hover:text-indigo"
                           onClick={() => setSelection({ taskId: task.id })}
                         >
-                          {task.title}
+                          <span className="line-clamp-2 break-all md:line-clamp-1">
+                            {task.title}
+                          </span>
                         </button>
-                        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-subtle-foreground">
+                        <div className="mt-1 flex items-center gap-1.5 text-xs text-subtle-foreground">
                           <Avatar
-                            className="size-[18px] text-[9px]"
+                            className="size-5 text-[10px]"
                             user={
                               task.assigneeId ? options.memberById.get(task.assigneeId) : undefined
                             }
@@ -193,7 +196,7 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                           {STATUS_LABEL[task.status]}
                         </div>
                       </th>
-                      <td colSpan={DAYS} className="relative h-14 border-b p-0">
+                      <td colSpan={DAYS} className="relative h-15 border-b p-0">
                         <div aria-hidden className="absolute inset-0 flex">
                           {days.map((day) => (
                             <span
@@ -213,7 +216,7 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                             onOpen={() => setSelection({ taskId: task.id })}
                           />
                         ) : (
-                          <span className="relative flex items-center gap-1.5 px-3 text-[11px] text-subtle-foreground">
+                          <span className="relative flex items-center gap-1.5 px-3 text-xs text-subtle-foreground">
                             {placement.kind === "unset" ? (
                               <>
                                 <CalendarOff aria-hidden className="size-3.5" />
@@ -272,7 +275,7 @@ function TimelineBar({
           className={cn("h-7 rounded-sm border-[1.5px] border-current", STATUS_TONE[task.status])}
           style={{ width: `calc(${CELL}px - 6px)`, marginLeft: 3 }}
         />
-        <span className="ml-1.5 text-[11px] font-semibold whitespace-nowrap text-muted-foreground">
+        <span className="ml-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground">
           {partial}
         </span>
       </span>
@@ -284,7 +287,7 @@ function TimelineBar({
       onClick={onOpen}
       aria-label={label}
       className={cn(
-        "absolute top-1/2 flex h-7 -translate-y-1/2 items-center gap-1 overflow-hidden px-2 text-left text-[11px] font-semibold whitespace-nowrap",
+        "absolute top-1/2 flex h-7 -translate-y-1/2 items-center gap-1 overflow-hidden px-2 text-left text-xs font-semibold whitespace-nowrap",
         STATUS_TONE[task.status],
         startsBefore ? "rounded-r-sm" : cn("rounded-sm border-l-3", STATUS_ACCENT[task.status]),
         endsAfter && "rounded-r-none",

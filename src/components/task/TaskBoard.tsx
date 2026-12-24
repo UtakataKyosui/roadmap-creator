@@ -8,13 +8,14 @@ import { useUpdateTask } from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskStatus } from "@roadmapper/api-contract/models";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
 import { columnTasks, moveDestination } from "@roadmapper/domain/task-position";
-import { STATUS_FILL, STATUS_LABEL, TASK_STATUSES } from "@roadmapper/domain/task";
+import { STATUS_LABEL, TASK_STATUSES } from "@roadmapper/domain/task";
 import { useLocalToday } from "@/hooks/use-local-today";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
-import { PageHeader } from "@/components/layout/AppShell";
+import { ViewToolbar } from "@/components/layout/AppShell";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
+import { StatusDot } from "@roadmapper/ui/task/badges";
 import { TaskCard } from "@roadmapper/ui/task/TaskCard";
 import { TaskEditor, type EditorSelection, type TaskScope } from "./TaskEditor";
 
@@ -75,17 +76,20 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
   const tasks = query.data;
   return (
     <>
-      <PageHeader
+      <ViewToolbar
         title="学習ステップ"
-        description="取り組みを整理して、できたことを増やしましょう"
         actions={
-          <Button size="lg" onClick={() => setSelection({ status: "todo" })} disabled={moving}>
+          <Button onClick={() => setSelection({ status: "todo" })} disabled={moving}>
             <Plus aria-hidden />
             ステップを追加
           </Button>
         }
-      />
-      <main className="flex flex-1 flex-col gap-3 px-5 pb-7 md:px-7">
+      >
+        <p className="text-[13px] text-muted-foreground max-md:hidden">
+          つまみをドラッグするか、カード下の選択欄でステータスを変えられます。
+        </p>
+      </ViewToolbar>
+      <main className="flex flex-1 flex-col gap-3 px-(--gutter) pb-7">
         {query.error && <RefetchNotice error={query.error} onRetry={() => void query.refetch()} />}
         {moving && (
           <Notice tone="progress" role="status">
@@ -112,7 +116,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
             担当者・ラベルの表示を取得できませんでした。
           </Notice>
         )}
-        <div className="-mx-5 flex flex-1 snap-x snap-mandatory scroll-px-5 items-start gap-3 overflow-x-auto px-5 pb-2 md:mx-0 md:grid md:snap-none md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 xl:items-stretch">
+        <div className="relative -mx-5 flex flex-1 snap-x snap-mandatory scroll-px-5 items-start gap-3 overflow-x-auto px-5 pb-2 md:mx-0 md:grid md:snap-none md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 xl:items-stretch">
           {TASK_STATUSES.map((status) => {
             const column = columnTasks(tasks, status);
             const drop = (taskId: string, index: number) => {
@@ -123,7 +127,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
               <section
                 key={status}
                 aria-label={STATUS_LABEL[status]}
-                className="flex w-[84%] max-w-80 shrink-0 snap-start flex-col gap-3 rounded-lg border bg-surface-subtle/50 p-3.5 md:w-auto md:max-w-none md:min-w-0 md:shrink"
+                className="flex w-[84%] max-w-80 shrink-0 snap-start flex-col gap-3 rounded-xl bg-surface-subtle p-3 md:w-auto md:max-w-none md:min-w-0 md:shrink"
                 onDragOver={(e) => {
                   if (dragging && !moving) e.preventDefault();
                 }}
@@ -133,12 +137,12 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                     drop(dragging, column.filter((t) => t.id !== dragging).length);
                 }}
               >
-                <h2 className="flex items-center gap-2 px-0.5 pb-1 text-[13px] font-bold">
-                  <span aria-hidden className={cn("size-2 rounded-full", STATUS_FILL[status])} />
+                <h2 className="flex items-center gap-2 px-1 pt-1 text-sm font-bold">
+                  <StatusDot status={status} />
                   <span>{STATUS_LABEL[status]}</span>
                   <span
                     aria-label="タスク数"
-                    className="rounded-full bg-surface-subtle px-[7px] text-[11px] font-semibold text-muted-foreground"
+                    className="text-[13px] font-normal text-muted-foreground tabular-nums"
                   >
                     {column.length}
                   </span>
@@ -193,7 +197,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                                 id={`status-${task.id}`}
                                 value={task.status}
                                 disabled={moving}
-                                className="h-6 appearance-none rounded-sm border bg-surface pr-6 pl-2 text-[11px] text-muted-foreground hover:border-border-strong"
+                                className="h-7 appearance-none rounded-sm border bg-surface pr-6 pl-2 text-xs text-muted-foreground hover:border-border-strong"
                                 onChange={(e) => {
                                   const next = TASK_STATUSES.find((s) => s === e.target.value);
                                   if (next)
@@ -245,7 +249,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                   ))}
                 </ol>
                 {column.length === 0 && (
-                  <p className="py-3 text-center text-xs text-subtle-foreground">
+                  <p className="px-1 py-3 text-[13px] text-muted-foreground">
                     {status === "todo"
                       ? "これから学びたいことを追加"
                       : status === "in_progress"
@@ -256,12 +260,13 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                   </p>
                 )}
                 <Button
-                  variant="outline"
-                  className="h-[34px] w-full text-xs font-semibold text-muted-foreground"
+                  variant="ghost"
+                  className="w-full text-muted-foreground hover:bg-surface"
                   disabled={moving}
                   onClick={() => setSelection({ status })}
                 >
-                  ＋ ステップを追加
+                  <Plus aria-hidden />
+                  ステップを追加
                 </Button>
               </section>
             );

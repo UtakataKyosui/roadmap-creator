@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useListMyTasks } from "@/api/generated/endpoints/my-tasks/my-tasks";
 import type { MyTaskItem, MyTaskSummary } from "@roadmapper/api-contract/models";
-import { AppHeader } from "@/components/layout/AppShell";
+import { AppHeader, PageHeader } from "@/components/layout/AppShell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/state/StateViews";
 import { Avatar } from "@roadmapper/ui/task/Avatar";
 import { PriorityBadge, StatusBadge } from "@roadmapper/ui/task/badges";
@@ -21,10 +21,8 @@ import {
 } from "@roadmapper/domain/my-tasks";
 import { STATUS_FILL, STATUS_LABEL, TASK_STATUSES, progressPercent } from "@roadmapper/domain/task";
 import { useLocalToday } from "@/hooks/use-local-today";
+import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
-
-const fieldClass =
-  "h-9 rounded-sm border border-border-strong bg-surface-sunken px-3 text-[13px] focus:border-indigo focus:bg-surface focus:outline-none";
 
 export function MyTasksPage({
   search,
@@ -74,57 +72,57 @@ export function MyTasksPage({
     <div className="flex h-dvh flex-col">
       <AppHeader trail={["マイタスク"]} workspace={workspace} project={project} />
       <main className="safe-inline flex min-h-0 flex-1 flex-col overflow-auto">
-        <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-surface px-6 py-3">
-          <h1 className="text-xl font-bold">マイタスク</h1>
-          <p className="text-xs text-subtle-foreground">
-            自分が担当するタスクを、所属するワークスペースをまたいで表示します。
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 p-6">
-          <Summary summary={page?.summary} />
-          <Filters
-            search={search}
-            text={text}
-            onTextChange={setText}
-            filtered={filtered}
-            onChange={update}
-            onClear={clear}
+        <div className="page-column">
+          <PageHeader
+            title="マイタスク"
+            description="自分が担当するタスクを、所属するワークスペースをまたいで表示します。"
           />
-          <section aria-label="担当タスク一覧" aria-busy={query.isPlaceholderData}>
-            {query.isPending ? (
-              <LoadingState label="担当タスクを読み込み中…" />
-            ) : query.error || !page ? (
-              <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-            ) : page.items.length === 0 ? (
-              filtered ? (
-                <EmptyState
-                  title="条件に一致するタスクがありません"
-                  description="検索キーワードやフィルターを変更するか、条件を解除してください。"
-                  action={
-                    <Button variant="outline" onClick={clear}>
-                      <X aria-hidden />
-                      条件を解除
-                    </Button>
-                  }
-                />
+          <div className="flex flex-col gap-5">
+            <Summary summary={page?.summary} />
+            <Filters
+              search={search}
+              text={text}
+              onTextChange={setText}
+              filtered={filtered}
+              onChange={update}
+              onClear={clear}
+            />
+            <section aria-label="担当タスク一覧" aria-busy={query.isPlaceholderData}>
+              {query.isPending ? (
+                <LoadingState label="担当タスクを読み込み中…" />
+              ) : query.error || !page ? (
+                <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+              ) : page.items.length === 0 ? (
+                filtered ? (
+                  <EmptyState
+                    title="条件に一致するタスクがありません"
+                    description="検索キーワードやフィルターを変更するか、条件を解除してください。"
+                    action={
+                      <Button variant="outline" onClick={clear}>
+                        <X aria-hidden />
+                        条件を解除
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    title="担当しているタスクはありません"
+                    description="ロードマップのタスクの担当者に自分が設定されると、ここに表示されます。"
+                  />
+                )
               ) : (
-                <EmptyState
-                  title="担当しているタスクはありません"
-                  description="ロードマップのタスクの担当者に自分が設定されると、ここに表示されます。"
-                />
-              )
-            ) : (
-              <>
-                <TaskTable items={page.items} today={today} />
-                <Pagination
-                  page={page.page}
-                  pageSize={page.pageSize}
-                  totalCount={page.totalCount}
-                  onChange={goToPage}
-                />
-              </>
-            )}
-          </section>
+                <>
+                  <TaskTable items={page.items} today={today} />
+                  <Pagination
+                    page={page.page}
+                    pageSize={page.pageSize}
+                    totalCount={page.totalCount}
+                    onChange={goToPage}
+                  />
+                </>
+              )}
+            </section>
+          </div>
         </div>
       </main>
     </div>
@@ -132,24 +130,30 @@ export function MyTasksPage({
 }
 
 function Summary({ summary }: { summary: MyTaskSummary | undefined }) {
-  const cards: { label: string; value: number | undefined; tone?: string; hint: string }[] = [
-    { label: "担当タスク", value: summary?.total, hint: "すべての担当タスク" },
-    { label: "進行中", value: summary?.inProgress, hint: "ステータスが進行中" },
-    { label: "今週の期限", value: summary?.dueThisWeek, hint: "今日から7日以内・未完了" },
+  const cards: { label: string; value: number | undefined; tone?: string; hint?: string }[] = [
+    { label: "担当タスク", value: summary?.total },
+    { label: "進行中", value: summary?.inProgress },
+    { label: "今週の期限", value: summary?.dueThisWeek, hint: "今日から7日以内の未完了" },
     {
       label: "期限切れ",
       value: summary?.overdue,
       tone: summary?.overdue ? "text-danger" : undefined,
-      hint: "期限を過ぎた未完了",
     },
   ];
   return (
-    <section aria-label="サマリー" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section
+      aria-label="サマリー"
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4"
+    >
       {cards.map((card) => (
-        <div key={card.label} className="rounded-lg border bg-surface p-4">
-          <p className="text-xs text-subtle-foreground">{card.label}</p>
-          <p className={cn("mt-1 text-2xl font-bold", card.tone)}>{card.value ?? "–"}</p>
-          <p className="mt-0.5 text-[11px] text-subtle-foreground">{card.hint}</p>
+        <div key={card.label} className="bg-surface px-4 py-3">
+          <p className="text-[13px] text-muted-foreground">
+            {card.label}
+            {card.hint && <span className="sr-only">（{card.hint}）</span>}
+          </p>
+          <p className={cn("text-2xl font-bold tabular-nums", card.tone)} title={card.hint}>
+            {card.value ?? "–"}
+          </p>
         </div>
       ))}
     </section>
@@ -172,10 +176,10 @@ function Filters({
   onClear: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
       <form
         role="search"
-        className="flex min-w-56 flex-1 items-center gap-2"
+        className="flex min-w-56 flex-1 items-center gap-2 max-sm:basis-full"
         onSubmit={(event) => {
           event.preventDefault();
           onChange({ ...search, q: text });
@@ -235,9 +239,6 @@ function Filters({
           ))}
         </select>
       </Field>
-      <p className="flex h-9 items-center rounded-sm bg-surface-subtle px-3 text-xs text-muted-foreground">
-        担当者: 自分
-      </p>
       {filtered && (
         <Button variant="ghost" size="lg" onClick={onClear}>
           <X aria-hidden />
@@ -250,8 +251,8 @@ function Filters({
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs font-semibold">{label}</span>
+    <label className="flex items-center gap-2 max-sm:flex-1 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
+      <span className="text-[13px] font-semibold">{label}</span>
       {children}
     </label>
   );
@@ -260,25 +261,25 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function TaskTable({ items, today }: { items: MyTaskItem[]; today: string }) {
   return (
     <div className="overflow-x-auto rounded-lg border bg-surface">
-      <table className="w-full min-w-[56rem] text-left text-[13px]">
-        <thead className="border-b bg-surface-subtle text-xs text-subtle-foreground">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b bg-surface-sunken text-[13px] text-muted-foreground max-md:sr-only">
           <tr>
-            <th scope="col" className="px-4 py-2.5 font-semibold">
+            <th scope="col" className="px-4 py-2.5 font-semibold whitespace-nowrap">
               タスク
             </th>
-            <th scope="col" className="px-3 py-2.5 font-semibold">
+            <th scope="col" className="px-3 py-2.5 font-semibold whitespace-nowrap">
               ステータス
             </th>
-            <th scope="col" className="px-3 py-2.5 font-semibold">
+            <th scope="col" className="px-3 py-2.5 font-semibold whitespace-nowrap">
               担当者
             </th>
-            <th scope="col" className="px-3 py-2.5 font-semibold">
+            <th scope="col" className="px-3 py-2.5 font-semibold whitespace-nowrap">
               優先度
             </th>
-            <th scope="col" className="px-3 py-2.5 font-semibold">
+            <th scope="col" className="px-3 py-2.5 font-semibold whitespace-nowrap">
               期限
             </th>
-            <th scope="col" className="px-4 py-2.5 font-semibold">
+            <th scope="col" className="px-4 py-2.5 font-semibold whitespace-nowrap">
               進捗
             </th>
           </tr>
@@ -299,7 +300,7 @@ function TaskRow({ item, today }: { item: MyTaskItem; today: string }) {
   const progress = progressPercent(task.status);
   return (
     <tr>
-      <td className="max-w-80 px-4 py-3">
+      <td className="relative w-full max-w-0 px-4 py-3">
         <Link
           to="/w/$workspaceId/p/$projectId/r/$roadmapId/board"
           params={{
@@ -307,31 +308,44 @@ function TaskRow({ item, today }: { item: MyTaskItem; today: string }) {
             projectId: item.projectId,
             roadmapId: task.roadmapId,
           }}
-          className="block truncate font-semibold hover:text-indigo hover:underline"
+          className="block truncate font-semibold after:absolute after:inset-0 max-md:whitespace-normal hover:text-indigo hover:underline"
         >
           {task.title}
         </Link>
-        <p className="truncate text-[11px] text-subtle-foreground">
+        <p className="truncate text-xs text-subtle-foreground">
           {item.workspaceName} / {item.projectName} / {item.roadmapName}
         </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] md:hidden">
+          <StatusBadge status={task.status} />
+          <PriorityBadge priority={task.priority} />
+          <span className={cn("text-muted-foreground", overdue && "font-semibold text-danger")}>
+            期限 {formatShortDate(task.dueDate ?? null)}
+            {overdue && "（期限切れ）"}
+          </span>
+        </div>
       </td>
-      <td className="px-3 py-3">
+      <td className="px-3 py-3 max-md:hidden">
         <StatusBadge status={task.status} />
       </td>
-      <td className="px-3 py-3">
+      <td className="px-3 py-3 max-md:hidden">
         <span className="flex items-center gap-2">
           <Avatar user={assignee} />
-          <span className="truncate">{assignee.name}</span>
+          <span className="max-w-32 truncate">{assignee.name}</span>
         </span>
       </td>
-      <td className="px-3 py-3">
+      <td className="px-3 py-3 max-md:hidden">
         <PriorityBadge priority={task.priority} />
       </td>
-      <td className={cn("px-3 py-3 whitespace-nowrap", overdue && "font-semibold text-danger")}>
+      <td
+        className={cn(
+          "px-3 py-3 whitespace-nowrap max-md:hidden",
+          overdue && "font-semibold text-danger",
+        )}
+      >
         {formatShortDate(task.dueDate ?? null)}
-        {overdue && <span className="ml-1 text-[11px]">期限切れ</span>}
+        {overdue && <span className="ml-1 text-xs">期限切れ</span>}
       </td>
-      <td className="px-4 py-3">
+      <td className="px-4 py-3 max-md:hidden">
         <div className="flex items-center gap-2">
           <span
             role="progressbar"
@@ -369,7 +383,7 @@ function Pagination({
   const to = Math.min(page * pageSize, totalCount);
   return (
     <nav aria-label="ページ送り" className="mt-3 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-subtle-foreground">
+      <p className="text-[13px] text-muted-foreground">
         全{totalCount}件中 {from}–{to}件
       </p>
       <div className="flex items-center gap-2">
@@ -377,7 +391,7 @@ function Pagination({
           <ChevronLeft aria-hidden />
           前へ
         </Button>
-        <span className="text-xs tabular-nums">
+        <span className="text-[13px] tabular-nums">
           {page} / {last}
         </span>
         <Button variant="outline" disabled={page >= last} onClick={() => onChange(page + 1)}>

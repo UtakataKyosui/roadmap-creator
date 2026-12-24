@@ -12,7 +12,7 @@ import {
 import { useListWorkspaceMembers } from "@/api/generated/endpoints/workspaces/workspaces";
 import type { Invitation, InvitationIssued, InvitationRole } from "@roadmapper/api-contract/models";
 import { ApiError } from "@/api/http";
-import { AppHeader } from "@/components/layout/AppShell";
+import { AppHeader, PageHeader } from "@/components/layout/AppShell";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/components/state/StateViews";
 import { Avatar } from "@roadmapper/ui/task/Avatar";
 import { Button } from "@roadmapper/ui/components/ui/button";
@@ -24,10 +24,8 @@ import {
   absoluteInviteUrl,
   canManageInvitations,
 } from "@roadmapper/domain/invitation";
+import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
-
-const fieldClass =
-  "h-9 rounded-sm border border-border-strong bg-surface-sunken px-3 text-[13px] focus:border-indigo focus:bg-surface focus:outline-none";
 
 // 招待に失敗した理由は、検証エラーならサーバーが返した文言を出し、それ以外はcodeで決めた文言を出す。
 const failureMessage = (error: unknown) =>
@@ -54,48 +52,53 @@ export function MembersPage({
     <div className="flex h-dvh flex-col">
       <AppHeader trail={[workspace.name, "メンバー"]} workspace={workspace} project={project} />
       <main className="safe-inline flex min-h-0 flex-1 flex-col overflow-auto">
-        <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-surface px-6 py-3">
-          <h1 className="text-xl font-bold">メンバー</h1>
-          <p className="text-xs text-subtle-foreground">
-            メンバーは、このワークスペースのロードマップとタスクを共有して閲覧・更新できます。
-          </p>
-        </div>
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
-          {manager && (
-            <section aria-labelledby="invite-heading" className="flex flex-col gap-3">
-              <h2 id="invite-heading" className="text-sm font-bold">
-                メンバーを招待
-              </h2>
-              <InviteForm workspaceId={workspace.id} onIssued={setIssued} />
-              {issued && <IssuedNotice issued={issued} />}
-            </section>
-          )}
-          <section aria-labelledby="members-heading" className="flex flex-col gap-3">
-            <h2 id="members-heading" className="text-sm font-bold">
-              参加中のメンバー
-            </h2>
-            {members.isPending ? (
-              <LoadingState label="メンバーを読み込み中…" />
-            ) : !list ? (
-              <ErrorState error={members.error} onRetry={() => void members.refetch()} />
-            ) : (
-              <ul className="divide-y rounded-lg border bg-surface">
-                {list.map(({ user, role }) => (
-                  <li key={user.id} className="flex items-center gap-3 px-4 py-3">
-                    <Avatar user={user} className="size-8 text-xs" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold">{user.name}</p>
-                      <p className="truncate text-xs text-subtle-foreground">{user.email}</p>
-                    </div>
-                    <span className="rounded-[4px] bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
-                      {ROLE_LABEL[role]}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+        <div className="page-column">
+          <PageHeader
+            title="メンバー"
+            description="メンバーは、このワークスペースのロードマップとタスクを共有して閲覧・更新できます。"
+          />
+          <div className={cn(manager && "page-split")}>
+            <div className="space-y-8">
+              <section aria-labelledby="members-heading" className="flex flex-col gap-3">
+                <h2 id="members-heading" className="text-base font-bold">
+                  参加中のメンバー
+                </h2>
+                {members.isPending ? (
+                  <LoadingState label="メンバーを読み込み中…" />
+                ) : !list ? (
+                  <ErrorState error={members.error} onRetry={() => void members.refetch()} />
+                ) : (
+                  <ul className="divide-y rounded-lg border bg-surface">
+                    {list.map(({ user, role }) => (
+                      <li key={user.id} className="flex items-center gap-3 px-4 py-3">
+                        <Avatar user={user} className="size-8 text-xs" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">{user.name}</p>
+                          <p className="truncate text-[13px] text-muted-foreground">{user.email}</p>
+                        </div>
+                        <span className="shrink-0 text-[13px] text-muted-foreground">
+                          {ROLE_LABEL[role]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              {manager && <InvitationList workspaceId={workspace.id} onIssued={setIssued} />}
+            </div>
+            {manager && (
+              <section
+                aria-labelledby="invite-heading"
+                className="flex flex-col gap-3 rounded-lg border bg-surface p-5"
+              >
+                <h2 id="invite-heading" className="text-base font-bold">
+                  メンバーを招待
+                </h2>
+                <InviteForm workspaceId={workspace.id} onIssued={setIssued} />
+                {issued && <IssuedNotice issued={issued} />}
+              </section>
             )}
-          </section>
-          {manager && <InvitationList workspaceId={workspace.id} onIssued={setIssued} />}
+          </div>
         </div>
       </main>
     </div>
@@ -132,9 +135,9 @@ function InviteForm({
   };
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-wrap items-end gap-2">
-      <label className="flex min-w-60 flex-1 flex-col gap-1">
-        <span className="text-xs font-semibold">メールアドレス</span>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-semibold">メールアドレス</span>
         <input
           type="email"
           required
@@ -146,8 +149,8 @@ function InviteForm({
           onChange={(event) => setEmail(event.target.value)}
         />
       </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-semibold">役割</span>
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-semibold">役割</span>
         <select
           value={role}
           className={fieldClass}
@@ -188,18 +191,18 @@ function IssuedNotice({ issued }: { issued: InvitationIssued }) {
     }
   };
   return (
-    <div className="flex flex-col gap-2 rounded-lg border bg-surface p-3">
+    <div className="flex flex-col gap-2 border-t pt-4">
       <Notice tone={issued.emailSent ? "info" : "error"} role="status">
         {issued.emailSent
           ? `${issued.invitation.email} 宛に招待メールを送りました。`
           : `${issued.invitation.email} 宛のメールを送信できませんでした。下のURLを直接共有してください。`}
       </Notice>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           readOnly
           aria-label="招待URL"
           value={url}
-          className={cn(fieldClass, "min-w-0 flex-1")}
+          className={cn(fieldClass, "flex-1 basis-40")}
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button variant="outline" size="lg" onClick={() => void copy()}>
@@ -207,7 +210,7 @@ function IssuedNotice({ issued }: { issued: InvitationIssued }) {
           {copied ? "コピーしました" : "コピー"}
         </Button>
       </div>
-      <p className="text-[11px] text-subtle-foreground">
+      <p className="text-[13px] text-muted-foreground">
         このURLはいまだけ表示されます。招待先のメールアドレスでログインした人だけが参加できます。
       </p>
     </div>
@@ -246,7 +249,7 @@ function InvitationList({
 
   return (
     <section aria-labelledby="invitations-heading" className="flex flex-col gap-3">
-      <h2 id="invitations-heading" className="text-sm font-bold">
+      <h2 id="invitations-heading" className="text-base font-bold">
         招待の状況
       </h2>
       {failure && (
@@ -267,17 +270,20 @@ function InvitationList({
       ) : (
         <ul className="divide-y rounded-lg border bg-surface">
           {items.map((invitation) => (
-            <li key={invitation.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold">{invitation.email}</p>
-                <p className="text-xs text-subtle-foreground">
+            <li
+              key={invitation.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
+            >
+              <div className="min-w-0 flex-1 max-sm:basis-full">
+                <p className="text-sm font-semibold break-all">{invitation.email}</p>
+                <p className="text-[13px] text-muted-foreground">
                   {ROLE_LABEL[invitation.role]} ・ 有効期限{" "}
                   {new Date(invitation.expiresAt).toLocaleDateString("ja-JP")}
                 </p>
               </div>
               <span
                 className={cn(
-                  "rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold",
+                  "rounded-[5px] px-1.5 py-0.5 text-[11px] leading-4 font-semibold max-sm:mr-auto",
                   INVITATION_STATUS_TONE[invitation.status],
                 )}
               >
