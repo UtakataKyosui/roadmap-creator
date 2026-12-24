@@ -5,6 +5,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
 
+// env.tsで宣言したサーバー値（VITE_以外）。Voidの配備はこれらがWorkerのvarsにあると中止する。
+const serverKeys = [
+  ...readFileSync(new URL("../../env.ts", import.meta.url), "utf8").matchAll(/^ {2}([A-Z_]+):/gm),
+].map((match) => match[1]!);
+
 const script = fileURLToPath(new URL("../../scripts/prepare-deployment.mjs", import.meta.url));
 
 describe("CDの配備前確認", () => {
@@ -13,8 +18,13 @@ describe("CDの配備前確認", () => {
     prodWorker = "prod",
     prodDb = "prod-db",
     otherEnvironment = false,
-    reviewedExtra: { email?: { from: string }; vars?: object } = {},
-    lockExtra: { vars?: object; send_email?: object[] } = {},
+    reviewedExtra: {
+      email?: { from: string };
+      vars?: object;
+      workerVars?: object;
+      config?: object;
+    } = {},
+    lockExtra: object = {},
   ) => {
     const cwd = mkdtempSync(join(tmpdir(), "roadmap-deploy-"));
     try {
@@ -34,7 +44,9 @@ describe("CDの配備前確認", () => {
         name: prodWorker,
         account_id: "account",
         preview_urls: false,
-        vars: { API_ORIGIN: "https://prod.example.com" },
+        workers_dev: true,
+        routes: [],
+        ...reviewedExtra.config,
         d1_databases: [
           {
             binding: "DB",
@@ -47,15 +59,14 @@ describe("CDの配備前確認", () => {
       writeFileSync(
         join(cwd, "deploy/prod/void.config.ts"),
         `export default ${JSON.stringify({
-          cloudflare: { ...config, vars: { ...config.vars, ...reviewedExtra.vars } },
+          cloudflare: { ...config, vars: reviewedExtra.vars },
+          worker: { vars: reviewedExtra.workerVars },
           email: reviewedExtra.email,
         })}`,
       );
       writeFileSync(
         join(cwd, "deploy/prod/void.lock.json"),
-        JSON.stringify({
-          resolved: { ...config, ...lockExtra, vars: { ...config.vars, ...lockExtra.vars } },
-        }),
+        JSON.stringify({ resolved: { ...config, ...lockExtra } }),
       );
       if (otherEnvironment) {
         mkdirSync(join(cwd, "deploy/previews/pr-1"), { recursive: true });
@@ -73,7 +84,8 @@ describe("CDの配備前確認", () => {
           DEPLOYMENT_READY: "true",
           ACCESS_READY: "true",
           AUTH_READY: "true",
-          APP_URL: "https://prod.example.com",
+          APP_URL: `https://${prodWorker}.team.workers.dev`,
+          CLOUDFLARE_WORKERS_SUBDOMAIN: "team",
           CLOUDFLARE_ACCOUNT_ID: "account",
           ...overrides,
         },
@@ -95,11 +107,43 @@ describe("CDの配備前確認", () => {
     expect(() => run({ AUTH_READY: "false" })).toThrow();
     expect(() => run({ APP_URL: "http://example.com" })).toThrow();
     expect(() => run({ APP_URL: "https://example.com/path" })).toThrow();
-    expect(() => run({}, "legacy")).toThrow();
-    expect(() => run({}, "prod", "legacy-db")).toThrow();
-    expect(() => run({}, "prod", "prod-db", true)).toThrow();
-    expect(() => run({ CLOUDFLARE_ACCOUNT_ID: "other" })).toThrow();
-    expect(() => run({ APP_URL: "https://wrong.example.com" })).toThrow();
+    expect(() => run({}, "legacy")).toThrow("separate Workers");
+    expect(() => run({}, "prod", "legacy-db")).toThrow("separate D1");
+    expect(() => run({}, "prod", "prod-db", true)).toThrow("separate D1");
+    expect(() => run({ CLOUDFLARE_ACCOUNT_ID: "other" })).toThrow("Account does not match");
+    expect(() => run({ APP_URL: "https://wrong.example.com" })).toThrow("APP_URL does not match");
+  });
+
+  test("APP_URLはレビュー済みWorkerのworkers.dev URLだけを認める", () => {
+    expect(() => run({ CLOUDFLARE_WORKERS_SUBDOMAIN: "other" })).toThrow("APP_URL does not match");
+    expect(() => run({ APP_URL: "https://other.team.workers.dev" })).toThrow(
+      "APP_URL does not match",
+    );
+    for (const subdomain of ["", "team.evil", "Team"]) {
+      expect(() => run({ CLOUDFLARE_WORKERS_SUBDOMAIN: subdomain })).toThrow(
+        "Configure CLOUDFLARE_WORKERS_SUBDOMAIN",
+      );
+    }
+    for (const config of [
+      { workers_dev: false },
+      { routes: ["app.example.com/*"] },
+      { route: "app.example.com/*" },
+    ]) {
+      expect(() => run({}, "prod", "prod-db", false, { config }, config)).toThrow(
+        "only from workers.dev",
+      );
+    }
+  });
+
+  test("env.tsのサーバー値はWorkerのvarsに置けない", () => {
+    expect(serverKeys).toContain("API_ORIGIN");
+    for (const key of serverKeys) {
+      const vars = { [key]: "https://prod.team.workers.dev" };
+      const message = `Remove ${key} from Worker vars`;
+      expect(() => run({}, "prod", "prod-db", false, { vars }, { vars })).toThrow(message);
+      expect(() => run({}, "prod", "prod-db", false, {}, { vars })).toThrow(message);
+      expect(() => run({}, "prod", "prod-db", false, { workerVars: vars })).toThrow(message);
+    }
   });
 
   test("email.fromとlockの差出人・send_emailが一致するときだけ配備する", () => {

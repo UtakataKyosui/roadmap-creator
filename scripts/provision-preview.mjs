@@ -56,7 +56,6 @@ const config = {
   preview_urls: false,
   routes: [],
   observability: { enabled: true, logs: { enabled: true, invocation_logs: false } },
-  vars: { API_ORIGIN: origin },
   d1_databases: [
     {
       binding: "DB",
@@ -76,5 +75,5 @@ await writeFile(
   `${JSON.stringify({ version: 1, source: config, resolved: config, text: JSON.stringify(config, null, 2) }, null, 2)}\n`,
 );
 console.log(
-  `Created dedicated D1. Review ${root}, configure preview-only OAuth/secrets, and commit the records to main before deploying. Worker has not been deployed.`,
+  `Created dedicated D1. Review ${root}, configure preview-only OAuth/secrets (API_ORIGIN is ${origin}), and commit the records to main before deploying. Worker has not been deployed.`,
 );

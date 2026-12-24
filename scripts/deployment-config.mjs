@@ -48,6 +48,19 @@ export function withEmail({ cloudflare, email }) {
   };
 }
 
+// env.tsで宣言したサーバー値はWorkerのシークレットにする。varsに入っているとVoidが配備を中止する。
+// __VOID_で始まる値はVoidが管理する（env.tsでは宣言できない）ので残す。
+export function rejectPlaintextVars(...varsList) {
+  const keys = [...new Set(varsList.flatMap((vars) => Object.keys(vars ?? {})))].filter(
+    (key) => !key.startsWith("__VOID_"),
+  );
+  if (keys.length) {
+    throw new Error(
+      `Remove ${keys.join(", ")} from Worker vars and set each one with \`void secret put <NAME>\``,
+    );
+  }
+}
+
 export function assertSeparate(target, other) {
   if (target.account_id !== other.account_id) return;
   if (target.name === other.name) throw new Error("Environments must use separate Workers");

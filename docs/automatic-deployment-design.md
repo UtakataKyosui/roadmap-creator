@@ -115,7 +115,7 @@ GitHub Environmentのブランチ制限はmainとし、controllerとcheckout ref
 Secretsは環境ごとに `CLOUDFLARE_API_TOKEN`、`CF_ACCESS_CLIENT_ID/SECRET`、
 `GOOGLE_CLIENT_ID/SECRET` を分離する。Workerの `BETTER_AUTH_SECRET` は生成・世代交換する。
 prodは既存設定を初回に登録し、毎回生成し直さない。ログ・artifact・台帳へ秘密値を書かない。
-API_ORIGINは非秘密で、レビュー済みoriginと一致させる。
+API_ORIGINは値そのものは秘密ではないが、Voidの制約（`env.ts` のサーバー値は平文の `vars` に置けない）によりWorkerのシークレットとして登録し、配備後にレビュー済みoriginとの一致を確認する。
 
 台帳はpreviewアカウントの専用D1に置き、PR Workerへbindingしない。
 台帳とAccessを扱う資格情報は信頼済みcontroller jobだけで使用し、PR配備jobへ渡さない。
@@ -146,7 +146,7 @@ slot満杯は `waiting`。定期照合で古いPRから割当を試みる。
 2. 既存の割当があれば再利用する。なければ空slotを排他的に予約しgenerationを確定する。
 3. D1作成前の意図を台帳へ書く。作成応答のDB IDを直ちに記録する。
    中断でDB IDが欠けた場合、同名DBを推測して採用せず隔離し、管理者が照合する。
-4. 固定slotのAccess保護を確認し、DB binding、API_ORIGIN、version URL無効化を持つ設定/lockを生成する。
+4. 固定slotのAccess保護を確認し、DB binding、version URL無効化を持つ設定/lockを生成する。API_ORIGINは `vars` に書かず、固定slotのoriginをシークレットとして登録する。
    無関係なroutes、service binding、追加DBをPRのconfigから継承しない。
 5. 新しいWorkerへpreview専用OAuthと生成したsession secretを初回配備と整合する手順で登録する。
    Voidの新規Worker bootstrapとsecret設定順序を最初の非本番スパイクで検証し、公開の空白期間を作らない。
