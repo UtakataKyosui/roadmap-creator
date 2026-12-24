@@ -33,7 +33,10 @@ const forbidLike = (sqlite: DatabaseSync) =>
 
 // 本番のD1と同じスキーマを、メモリ上のSQLiteに生成済みのマイグレーションで作る。
 // D1と同様に、外部キーを有効にし、batchを1つのトランザクションとして実行する。
-export const createTestDb = (options: { failOn?: RegExp } = {}) => {
+// beforeQueryは、読み取りと書き込みの間に別の操作を割り込ませるテストに使う（batch内の文には呼ばない）。
+export const createTestDb = (
+  options: { failOn?: RegExp; beforeQuery?: (sql: string) => Promise<void> } = {},
+) => {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON");
   applyMigrations(sqlite, () => true);
@@ -54,7 +57,10 @@ export const createTestDb = (options: { failOn?: RegExp } = {}) => {
   };
 
   const db = drizzle(
-    async (sql, params, method) => run(sql, params, method),
+    async (sql, params, method) => {
+      await options.beforeQuery?.(sql);
+      return run(sql, params, method);
+    },
     async (queries) => {
       sqlite.exec("BEGIN");
       try {

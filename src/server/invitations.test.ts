@@ -246,6 +246,76 @@ describe("招待の再送と取消", () => {
   });
 });
 
+describe("招待の取消・再送と別の操作の競合", () => {
+  // 状態を読み取った後、招待の更新を実行する直前に、別の操作を一度だけ割り込ませる。
+  const interleave = async (
+    action: (issued: Awaited<ReturnType<typeof invite>>) => Promise<unknown>,
+  ) => {
+    const options: Parameters<typeof createTestDb>[0] = {};
+    ({ db, sqlite } = createTestDb(options));
+    seedTestDb(sqlite);
+    const issued = await invite();
+    options.beforeQuery = async (query) => {
+      if (!query.startsWith('update "invitations"')) return;
+      options.beforeQuery = undefined;
+      await action(issued);
+    };
+    return issued;
+  };
+
+  const stored = () =>
+    sqlite.prepare("SELECT token_hash, accepted_at, revoked_at FROM invitations").get() as {
+      token_hash: string;
+      accepted_at: string | null;
+      revoked_at: string | null;
+    };
+
+  const accept = (inviteUrl: string) =>
+    acceptInvitation(db, otherUserId, tokenOf(inviteUrl), { now });
+  const revoke = (invitationId: string) =>
+    revokeInvitation(db, userId, workspaceId, invitationId, { now });
+  const resend = (invitationId: string) =>
+    resendInvitation(db, userId, workspaceId, invitationId, { mailer, now });
+
+  test("受諾が先に入った取消は422になり、revokedAtが入らない", async () => {
+    const issued = await interleave(({ inviteUrl }) => accept(inviteUrl));
+    expect(await reasons(revoke(issued.invitation.id))).toEqual(["受諾済みの招待は取り消せません"]);
+    expect(stored()).toMatchObject({ revoked_at: null, accepted_at: expect.any(String) });
+    expect(memberCount(otherUserId)).toBe(1);
+  });
+
+  test("取消が先に入った再送は422になり、URLを返さず、メールも送らない", async () => {
+    const issued = await interleave(({ invitation }) => revoke(invitation.id));
+    const before = stored().token_hash;
+    await expect(resend(issued.invitation.id)).rejects.toMatchObject({
+      status: 422,
+      details: [{ path: "", message: "取り消された招待は再送できません" }],
+    });
+    expect(stored().token_hash).toBe(before);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("受諾が先に入った再送は422になり、トークンを書き換えない", async () => {
+    const issued = await interleave(({ inviteUrl }) => accept(inviteUrl));
+    const before = stored().token_hash;
+    expect(await reasons(resend(issued.invitation.id))).toEqual([
+      "既に受諾されている招待は再送できません",
+    ]);
+    expect(stored().token_hash).toBe(before);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("別の取消が先に入った取消は成功する（冪等）", async () => {
+    let first = "";
+    const issued = await interleave(async ({ invitation }) => {
+      await revoke(invitation.id);
+      first = stored().revoked_at!;
+    });
+    await revoke(issued.invitation.id);
+    expect(stored().revoked_at).toBe(first);
+  });
+});
+
 describe("招待の受諾", () => {
   test("受諾の記録に失敗したらMembershipもロールバックする", async () => {
     const options: { failOn?: RegExp } = {};

@@ -50,6 +50,9 @@ const expiryFrom = (now: Date) =>
 
 const reason = (path: string, message: string) => validationFailed([{ path, message }]);
 
+// 受諾も取消もされていない招待。読み取りから更新までに状態が変わりうるため、更新の条件にも使う。
+const unsettled = sql`${invitations.acceptedAt} is null and ${invitations.revokedAt} is null`;
+
 // 招待の管理はowner/adminだけが行える。
 const requireManager = async (db: Db, workspaceId: string, actorId: string) => {
   const role = await requireMember(db, workspaceId, actorId);
@@ -136,13 +139,7 @@ export const createInvitation = async (
   const [pending] = await db
     .select()
     .from(invitations)
-    .where(
-      and(
-        eq(invitations.workspaceId, workspaceId),
-        eq(invitations.email, email),
-        sql`${invitations.acceptedAt} is null and ${invitations.revokedAt} is null`,
-      ),
-    );
+    .where(and(eq(invitations.workspaceId, workspaceId), eq(invitations.email, email), unsettled));
   if (pending && statusOf(pending, now) === "pending") {
     throw reason("/email", "既に招待中です。再送する場合は一覧から再送してください");
   }
@@ -173,7 +170,7 @@ export const createInvitation = async (
           and(
             pending ? eq(invitations.id, pending.id) : sql`0`,
             sql`${invitations.expiresAt} <= ${now.toISOString()}`,
-            sql`${invitations.acceptedAt} is null and ${invitations.revokedAt} is null`,
+            unsettled,
           ),
         ),
       db.insert(invitations).values(row),
@@ -210,7 +207,20 @@ export const resendInvitation = async (
     expiresAt: expiryFrom(now),
     updatedAt: nowIso(),
   };
-  await db.update(invitations).set(updated).where(eq(invitations.id, row.id));
+  const applied = await db
+    .update(invitations)
+    .set(updated)
+    .where(and(eq(invitations.id, row.id), unsettled))
+    .returning({ id: invitations.id });
+  if (!applied.length) {
+    const current = await findInvitation(db, workspaceId, invitationId);
+    throw reason(
+      "",
+      current.acceptedAt
+        ? "既に受諾されている招待は再送できません"
+        : "取り消された招待は再送できません",
+    );
+  }
 
   const emailSent = await sendMail(db, mailer, actorId, workspaceId, row.email, token);
   return {
@@ -235,10 +245,15 @@ export const revokeInvitation = async (
   if (status === "accepted") throw reason("", "受諾済みの招待は取り消せません");
   if (status === "expired") throw reason("", "有効期限が切れた招待は取り消せません");
   const timestamp = nowIso();
-  await db
+  const applied = await db
     .update(invitations)
     .set({ revokedAt: timestamp, updatedAt: timestamp })
-    .where(eq(invitations.id, row.id));
+    .where(and(eq(invitations.id, row.id), unsettled))
+    .returning({ id: invitations.id });
+  if (applied.length) return;
+  // 先に取り消されていれば成功（冪等）。受諾されていれば取り消せない。
+  const current = await findInvitation(db, workspaceId, invitationId);
+  if (current.acceptedAt) throw reason("", "受諾済みの招待は取り消せません");
 };
 
 const findByToken = async (db: Db, token: string) => {
@@ -298,7 +313,7 @@ export const acceptInvitation = async (
   const claimable = and(
     eq(invitations.id, row.id),
     eq(invitations.tokenHash, row.tokenHash),
-    sql`${invitations.acceptedAt} is null and ${invitations.revokedAt} is null`,
+    unsettled,
     sql`${invitations.expiresAt} > ${now.toISOString()}`,
   );
   const [, claimed] = await db.batch([
