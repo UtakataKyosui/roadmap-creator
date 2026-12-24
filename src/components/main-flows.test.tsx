@@ -17,7 +17,7 @@ import {
   seedTestDb,
 } from "@/server/testing/test-db";
 import { connectApi, devUser, renderPage } from "@/testing/ui-harness";
-import { memberships, tasks, workspaces } from "../../db/schema";
+import { labels, memberships, taskLabels, tasks, workspaces } from "../../db/schema";
 import { devFixtures } from "../../db/dev-fixtures";
 
 // 主要な画面操作のテスト。画面からAPIルート、サーバー処理、テスト用DBまでを通して確かめる。
@@ -147,6 +147,92 @@ describe("タスクの作成・編集・競合", () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(await storedTasks()).toMatchObject([{ title: "読み直してからの変更", version: 3 }]);
+  });
+});
+
+describe("タスクの編集画面でのラベル操作", () => {
+  // 条件に合う通信だけを横取りする。それ以外はそのままAPIルートへ渡す。
+  const intercept = (
+    method: string,
+    path: RegExp,
+    respond: (send: () => Promise<Response>) => Promise<Response>,
+  ) => {
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+      (init.method ?? "GET") === method && path.test(input)
+        ? respond(() => send(input, init))
+        : send(input, init),
+    );
+  };
+
+  const openLabels = async () => {
+    const task = await newTask();
+    const onClose = await openEditor({ taskId: task.id });
+    await type(TITLE, "書き換えたタイトル");
+    await click("ラベルを作成・管理");
+    return { task, onClose };
+  };
+
+  test("追加したラベルは選択され、タスクの保存で紐づく", async () => {
+    const { task, onClose } = await openLabels();
+    await type("新しいラベル名", "追加のラベル");
+    await click("追加");
+    const checkbox = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "追加のラベル",
+    });
+    await waitFor(() => expect(checkbox.checked).toBe(true));
+    await click("保存");
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    const [added] = await db.select().from(labels).where(eq(labels.name, "追加のラベル"));
+    expect(await db.select().from(taskLabels)).toMatchObject([
+      { taskId: task.id, labelId: added.id },
+    ]);
+  });
+
+  test("ラベルの追加の応答を待つ間は、タスクを保存しない", async () => {
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    intercept("POST", /\/labels$/, async (send) => {
+      await waiting;
+      return send();
+    });
+    const { onClose } = await openLabels();
+    await type("新しいラベル名", "追加のラベル");
+    await click("追加");
+    await click("保存");
+    expect(await storedTasks()).toMatchObject([{ title: "元のタイトル", version: 1 }]);
+
+    release();
+    await screen.findByRole("checkbox", { name: "追加のラベル" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await storedTasks()).toMatchObject([{ title: "元のタイトル", version: 1 }]);
+  });
+
+  test("追加していないラベルの入力があれば、タスクを保存せず入力欄へ移す", async () => {
+    const { onClose } = await openLabels();
+    await type("新しいラベル名", "書きかけ");
+    await click("保存");
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "新しいラベル名" })),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await storedTasks()).toMatchObject([{ title: "元のタイトル", version: 1 }]);
+  });
+
+  test("ラベルの削除後に一覧の再取得が失敗しても、削除したラベルを残さない", async () => {
+    await openLabels();
+    const [label] = await db.select().from(labels);
+    await screen.findByRole("checkbox", { name: label.name });
+    intercept("GET", /\/labels$/, () => Promise.resolve(new Response("{}", { status: 500 })));
+    await click(`ラベル「${label.name}」を削除`);
+    await click("削除する");
+
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: label.name })).toBeNull());
+    expect(screen.queryByRole("button", { name: `ラベル「${label.name}」を削除` })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "新しいラベル名" }));
+    expect(await db.select().from(labels)).toHaveLength(0);
   });
 });
 

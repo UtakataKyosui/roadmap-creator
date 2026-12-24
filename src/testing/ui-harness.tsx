@@ -31,6 +31,7 @@ HTMLDialogElement.prototype.close = function () {
   setTimeout(() => this.dispatchEvent(new Event("close")));
 };
 window.scrollTo = () => {};
+HTMLElement.prototype.scrollIntoView = () => {};
 
 type Handler = (context: { request: Request; params: Record<string, string> }) => Promise<Response>;
 

@@ -192,5 +192,18 @@ export const cacheLabel = async (queryClient: QueryClient, workspaceId: string, 
   await invalidateLabels(queryClient, workspaceId);
 };
 
+// 削除したラベルを先に一覧から除く。再取得に失敗しても、選択肢や管理の行に残さない。
+export const removeCachedLabel = async (
+  queryClient: QueryClient,
+  workspaceId: string,
+  labelId: string,
+) => {
+  const key = getListLabelsQueryKey(workspaceId);
+  await queryClient.cancelQueries({ queryKey: key });
+  queryClient.setQueryData<listLabelsResponseSuccess>(key, (current) =>
+    current ? { ...current, data: current.data.filter((item) => item.id !== labelId) } : current,
+  );
+};
+
 // ログアウト時に呼ぶ。別ユーザーのキャッシュを残さない。
 export const clearUserCache = (queryClient: QueryClient) => queryClient.clear();
