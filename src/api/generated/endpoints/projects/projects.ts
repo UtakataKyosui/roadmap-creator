@@ -450,7 +450,7 @@ export const getUpdateProjectUrl = (workspaceId: string, projectId: string) => {
 
 /**
  * owner/adminのみ実行できる。versionが一致しない場合は409。
- * @summary Projectの名称を変更する
+ * @summary Projectの名称の変更、アーカイブと復元
  */
 export const updateProject = async (
   workspaceId: string,
@@ -547,7 +547,7 @@ export type UpdateProjectMutationVariables = {
 };
 
 /**
- * @summary Projectの名称を変更する
+ * @summary Projectの名称の変更、アーカイブと復元
  */
 export const useUpdateProject = <
   TError = ErrorType<

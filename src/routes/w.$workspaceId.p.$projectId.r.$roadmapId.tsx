@@ -9,6 +9,7 @@ import {
 import { getGetRoadmapQueryOptions } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { ApiError } from "@/api/http";
 import { AppShell } from "@/components/layout/AppShell";
+import { ArchivedProjectNotice, ArchivedRoadmapNotice } from "@/components/roadmap/ArchivedNotices";
 import { GoalOverview } from "@/components/roadmap/GoalOverview";
 import { buildBreadcrumb, type View } from "@roadmapper/domain/breadcrumb";
 import { isUuid } from "@roadmapper/domain/ids";
@@ -74,6 +75,10 @@ function RoadmapLayout() {
         viewName,
       ]}
     >
+      <div className="flex shrink-0 flex-col gap-2 px-(--gutter) pt-3 empty:hidden">
+        <ArchivedProjectNotice project={project} />
+        <ArchivedRoadmapNotice roadmap={roadmap} />
+      </div>
       <GoalOverview scope={params} name={roadmap.name} view={view} roadmap={roadmap} />
       <Outlet />
     </AppShell>

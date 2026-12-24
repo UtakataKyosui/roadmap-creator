@@ -7,6 +7,7 @@ import {
   UpdateRoadmapBody,
 } from "@roadmapper/api-contract/zod/roadmaps/roadmaps.zod";
 import { assertIds, findRoadmap, requireMember, requireProject } from "./access";
+import { archivedAtFor } from "./archive";
 import type { Db } from "./db";
 import { notFound, parseInput, validationFailed, versionConflict } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
@@ -194,6 +195,9 @@ export const updateRoadmap = async (
       ...(input.description !== undefined && { description: input.description }),
       ...(input.startDate !== undefined && { startDate: input.startDate }),
       ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
+      ...(input.archived !== undefined && {
+        archivedAt: archivedAtFor(input.archived, roadmaps.archivedAt),
+      }),
       updatedAt: nowIso(),
       version: sql`${roadmaps.version} + 1`,
     })
