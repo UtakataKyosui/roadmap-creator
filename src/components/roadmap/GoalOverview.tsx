@@ -148,6 +148,8 @@ function RoadmapDescription({ text }: { text: string }) {
       <p
         ref={ref}
         id={id}
+        // 全文が枠より長いとき、キーボードだけでも末尾までスクロールできるようにする。
+        {...(expanded && { role: "region", "aria-label": "ロードマップの説明", tabIndex: 0 })}
         className={cn(
           "text-sm break-words whitespace-pre-wrap text-muted-foreground",
           expanded ? "max-h-[40dvh] overflow-y-auto" : "line-clamp-2",
