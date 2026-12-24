@@ -1,6 +1,7 @@
 import { and, asc, eq, exists, sql } from "drizzle-orm";
 import { labels, memberships, projects, users, workspaces } from "../../db/schema";
 import { assertIds, requireMember, requireProject } from "./access";
+import { archivedAtFor } from "./archive";
 import type { Db } from "./db";
 import {
   CreateWorkspaceBody,
@@ -64,7 +65,10 @@ export const updateProject = async (
   const [updated] = await db
     .update(projects)
     .set({
-      name: trimmedName(input.name),
+      ...(input.name !== undefined && { name: trimmedName(input.name) }),
+      ...(input.archived !== undefined && {
+        archivedAt: archivedAtFor(input.archived, projects.archivedAt),
+      }),
       updatedAt: nowIso(),
       version: sql`${projects.version} + 1`,
     })

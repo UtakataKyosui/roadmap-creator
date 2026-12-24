@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { Label, Workspace, Project } from "@roadmapper/api-contract/models";
+import type { Label, Workspace, Project, Roadmap } from "@roadmapper/api-contract/models";
 import {
   getListProjectsQueryKey,
   type listProjectsResponseSuccess,
@@ -12,6 +12,8 @@ import { getListCommentsQueryKey } from "./generated/endpoints/comments/comments
 import {
   getGetRoadmapQueryKey,
   getListRoadmapsQueryKey,
+  type getRoadmapResponseSuccess,
+  type listRoadmapsResponseSuccess,
 } from "./generated/endpoints/roadmaps/roadmaps";
 import { getListMyTasksQueryKey } from "./generated/endpoints/my-tasks/my-tasks";
 import { getGetTaskQueryKey, getListTasksQueryKey } from "./generated/endpoints/tasks/tasks";
@@ -103,6 +105,26 @@ export const invalidateRoadmaps = (
       ? queryClient.invalidateQueries({ queryKey: getGetRoadmapQueryKey(workspaceId, roadmapId) })
       : undefined,
   ]);
+
+// アーカイブ・復元の後に呼ぶ。再取得に失敗しても、次の操作で新しいversionを使う。
+export const cacheRoadmap = async (queryClient: QueryClient, roadmap: Roadmap) => {
+  const { workspaceId, projectId, id } = roadmap;
+  const listKey = getListRoadmapsQueryKey(workspaceId, projectId);
+  const detailKey = getGetRoadmapQueryKey(workspaceId, id);
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: listKey }),
+    queryClient.cancelQueries({ queryKey: detailKey }),
+  ]);
+  queryClient.setQueryData<listRoadmapsResponseSuccess>(listKey, (current) =>
+    current
+      ? { ...current, data: current.data.map((item) => (item.id === id ? roadmap : item)) }
+      : current,
+  );
+  queryClient.setQueryData<getRoadmapResponseSuccess>(detailKey, (current) =>
+    current ? { ...current, data: roadmap } : current,
+  );
+  await invalidateRoadmaps(queryClient, workspaceId, projectId, id);
+};
 
 // タスクの作成・更新・移動・削除の後に呼ぶ。一覧（ボード・タイムライン）と詳細に加え、
 // 担当者・ステータスの変更がマイタスクにも反映されるよう、マイタスクを更新する。

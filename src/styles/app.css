@@ -204,6 +204,24 @@
   position: relative;
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* 高さの低い画面（横向きのスマートフォンや拡大時）では、ヘッダーを固定せずページごとスクロールする。
+   Tailwind のユーティリティより優先するため、レイヤーの外に置く。 */
+@media (max-height: 600px) {
+  .app-shell {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .app-shell > .app-content,
+  .app-shell > main {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+  /* 親の高さが決まらないと中の React Flow が0pxになるため、高さを指定する。 */
+  .roadmap-flow {
+    flex: none;
+    height: max(440px, 55dvh);
+  }
+}
 /* 一覧や設定の画面で、見出しと内容を同じ幅の列にそろえる。 */
 .page-column {
   width: 100%;

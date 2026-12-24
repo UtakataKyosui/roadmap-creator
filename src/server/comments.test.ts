@@ -102,4 +102,13 @@ describe("学習メモ", () => {
       await expect(run).rejects.toMatchObject({ status: 403 });
     expect(await bodies()).toEqual(["a"]);
   });
+
+  test("同じロードマップの別のタスクのメモは、一覧に出ず、削除も404になる", async () => {
+    const mine = await createComment(db, userId, path, { body: "a" });
+    const task = await createTask(db, userId, workspaceId, roadmapId, { title: "書く" });
+    const other = { ...path, taskId: task.id };
+    expect(await listComments(db, userId, other)).toEqual([]);
+    await expect(deleteComment(db, userId, other, mine!.id)).rejects.toMatchObject({ status: 404 });
+    expect(await bodies()).toEqual(["a"]);
+  });
 });

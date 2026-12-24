@@ -74,7 +74,16 @@ https://github.com/UtakataKyosui/roadmap-creator/compare/main...YOUR_BRANCH?expa
 ## 検証結果を残す
 
 - 基本確認は `vp check` と `vp run test --run`。このプロジェクトの `test` スクリプトは専用の `vitest.config.ts` を使用する。
+- `db/schema.ts` を変えた場合は `vp run db:generate` でマイグレーションを生成してコミットする（`vp run db:check` が作り忘れを検出する）。
 - API契約を変えた場合は `vp run api:lint` と `vp run api:check` も実行する。生成物を直接編集せず、OpenAPIから再生成する。
 - コマンドの成否と手動確認の環境・結果をPRに記載する。失敗や未実施の場合は理由と残作業を記載する。
 - 文書だけの変更でも、相対リンク・サンプル・手順の整合性を確認する。
 - スクリーンショット、ログ、プロンプトからトークン・Cookie・個人情報を除く。
+
+## 画面の操作テスト
+
+`src/components/main-flows.test.tsx` で、タスクの作成・編集・競合、招待の受諾、ワークスペースの削除を確かめる。`vp run test --run`（`vp run verify` とCIを含む）で一緒に動き、単独では `vp run test --run main-flows` で実行する。ブラウザーや開発サーバーは要らない。
+
+- jsdomに画面を描き、`fetch` をAPIルートのhandlerとテスト用DBにつなぐ（`src/testing/ui-harness.tsx`）。
+- 要素は役割とラベルで探し、保存の結果はDBの内容でも確かめる。
+- jsdomはレイアウトを計算しないため、見た目やドラッグ操作はブラウザーで確認する。

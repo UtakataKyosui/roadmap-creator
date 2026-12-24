@@ -48,7 +48,11 @@ export const memberships = sqliteTable(
     role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
     ...timestamps,
   },
-  (t) => [uniqueIndex("memberships_workspace_user_unique").on(t.workspaceId, t.userId)],
+  (t) => [
+    uniqueIndex("memberships_workspace_user_unique").on(t.workspaceId, t.userId),
+    // ワークスペース一覧は user_id だけで絞る。
+    index("memberships_user_idx").on(t.userId),
+  ],
 );
 
 export const invitations = sqliteTable(

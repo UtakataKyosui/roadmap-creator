@@ -104,6 +104,7 @@ function MapNode({ data }: NodeProps<RoadmapNode>) {
       <h3>
         <button
           type="button"
+          data-task-title={task.id}
           className="nodrag nopan block w-full text-left text-[15px] leading-[1.45] font-semibold hover:text-indigo"
           onClick={() => openTask(task.id)}
         >
@@ -219,7 +220,7 @@ export function TaskMap({
               </Button>
             )}
             {imageExport.button}
-            <Button onClick={() => setSelection({ status: "todo" })}>
+            <Button data-add-task onClick={() => setSelection({ status: "todo" })}>
               <Plus aria-hidden />
               ステップを追加
             </Button>

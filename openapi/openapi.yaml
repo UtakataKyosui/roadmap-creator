@@ -544,7 +544,7 @@ paths:
       - $ref: "#/components/parameters/ProjectId"
     patch:
       operationId: updateProject
-      summary: Projectの名称を変更する
+      summary: Projectの名称の変更、アーカイブと復元
       description: owner/adminのみ実行できる。versionが一致しない場合は409。
       tags: [Projects]
       requestBody:
@@ -1145,12 +1145,16 @@ components:
           maxLength: 100
     ProjectUpdate:
       type: object
-      required: [name, version]
+      description: 部分更新。未指定の項目は据え置く。versionが現在値と異なれば409を返す。
+      required: [version]
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 100
+        archived:
+          type: boolean
+          description: trueでアーカイブ、falseで復元する。省略は据え置き。
         version:
           $ref: "#/components/schemas/Version"
     Workspace:
@@ -1541,6 +1545,9 @@ components:
             - $ref: "#/components/schemas/CalendarDate"
             - type: "null"
           description: 省略は据え置き、nullは未設定化。
+        archived:
+          type: boolean
+          description: trueでアーカイブ、falseで復元する。省略は据え置き。
     TaskPage:
       type: object
       required: [items, nextCursor]

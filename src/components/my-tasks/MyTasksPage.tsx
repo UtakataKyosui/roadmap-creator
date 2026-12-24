@@ -69,9 +69,9 @@ export function MyTasksPage({
   }, [page, lastPage, navigate, search]);
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="app-shell flex h-dvh flex-col">
       <AppHeader trail={["マイタスク"]} workspace={workspace} project={project} />
-      <main className="safe-inline flex min-h-0 flex-1 flex-col overflow-auto">
+      <main className="safe-inline relative flex min-h-0 flex-1 flex-col overflow-auto">
         <div className="page-column">
           <PageHeader
             title="マイタスク"
@@ -260,7 +260,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function TaskTable({ items, today }: { items: MyTaskItem[]; today: string }) {
   return (
-    <div className="overflow-x-auto rounded-lg border bg-surface">
+    <div className="relative overflow-x-auto rounded-lg border bg-surface">
       <table className="w-full text-left text-sm">
         <thead className="border-b bg-surface-sunken text-[13px] text-muted-foreground max-md:sr-only">
           <tr>

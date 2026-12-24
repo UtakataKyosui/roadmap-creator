@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChartGantt, Check, ChevronRight, GitBranch, SquareKanban } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useGetRoadmap } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
 import { TaskEditor, type EditorSelection, type TaskScope } from "@/components/task/TaskEditor";
 import type { View } from "@roadmapper/domain/breadcrumb";
+import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
 import type { Roadmap } from "@roadmapper/api-contract/models";
 import { RoadmapPeriodEditor } from "./RoadmapPeriod";
@@ -22,6 +24,9 @@ export function GoalOverview({
 }) {
   const query = useQuery(roadmapTasksOptions(scope.workspaceId, scope.roadmapId));
   const [selection, setSelection] = useState<EditorSelection | null>(null);
+  const description = (
+    useGetRoadmap(roadmap.workspaceId, roadmap.id).data?.data ?? roadmap
+  ).description?.trimEnd();
   const tasks = query.data ?? [];
   const completed = tasks.filter((task) => task.status === "done").length;
   const percent = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
@@ -37,6 +42,7 @@ export function GoalOverview({
         <div className="min-w-0 flex-1 basis-72">
           <h1 className="text-xl font-bold break-words md:text-[22px]">{name}</h1>
           <RoadmapPeriodEditor key={roadmap.id} roadmap={roadmap} />
+          {description && <RoadmapDescription key={roadmap.id} text={description} />}
         </div>
         <div className="goal-status">
           <div>
@@ -119,5 +125,50 @@ export function GoalOverview({
         <TaskEditor scope={scope} selection={selection} onClose={() => setSelection(null)} />
       )}
     </section>
+  );
+}
+
+// 長い説明は2行にたたみ、上部の高さを抑える。
+function RoadmapDescription({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (expanded) return;
+    const element = ref.current!;
+    const observer = new ResizeObserver(() =>
+      setOverflowing(element.scrollHeight > element.clientHeight),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [expanded, text]);
+  return (
+    <div className="max-w-3xl">
+      <p
+        ref={ref}
+        id={id}
+        // 全文が枠より長いとき、キーボードだけでも末尾までスクロールできるようにする。
+        {...(expanded && { role: "region", "aria-label": "ロードマップの説明", tabIndex: 0 })}
+        className={cn(
+          "text-sm break-words whitespace-pre-wrap text-muted-foreground",
+          expanded ? "max-h-[40dvh] overflow-y-auto" : "line-clamp-2",
+        )}
+      >
+        {text}
+      </p>
+      {(overflowing || expanded) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2.5 text-indigo"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "説明を閉じる" : "説明をすべて表示"}
+        </Button>
+      )}
+    </div>
   );
 }
