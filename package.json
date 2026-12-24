@@ -10,7 +10,7 @@
     "prepare": "vp config",
     "void": "void",
     "void:connect": "void connect",
-    "verify": "vp check && vp run api:lint && vp run api:check && vp run db:check && vp run test --run && vp run build",
+    "verify": "vp check && vp run ael:check && vp run api:lint && vp run api:check && vp run db:check && vp run test --run && vp run build",
     "void:deploy": "vp run verify && void deploy --platform cloudflare",
     "stitch": "stitch",
     "test": "vp test --config vitest.config.ts",

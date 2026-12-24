@@ -9,7 +9,7 @@
 | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | `@fission-ai/openspec` | 変更の提案と仕様を `openspec/` で管理する                 |
 | [AEL](https://github.com/0xff-ai/ael)              | `@0xff-ai/ael`         | コンポーネントの境界を `.ael/` に書き、コードと照合する   |
 
-`vp run verify` と CI には含めていない。関係する変更をしたときに手元で実行する。
+`vp run verify` と CI に含めるのは `ael:check` だけ。ほかは関係する変更をしたときに手元で実行する。
 
 ## tla-ts
 
@@ -58,6 +58,7 @@ pnpm ael map
 
 [`.ael/system.k`](../.ael/system.k) にあるのは、パッケージの依存方向（`api-contract` ← `domain` ← `ui` ← アプリ）だけ。振る舞いや設計判断は書いていない。同じ方針は `vite.config.ts` の lint にもあるため、依存の方針を変えるときは両方を直す。
 
+- `vp run verify` と CI が `ael:check` を実行する。`@/` やパッケージ名の import は lint が拒否するが、`../../../src/...` のような相対パスの逆方向 import は `ael check` が検出する
 - `ael check` が見るのはソースの静的 import。対象外のパス（生成クライアント、設定ファイル、`scripts/`、`designs/`、`public/`、`.agents/`）は [`.ael/kcl.mod`](../.ael/kcl.mod) の `ignore` にある
 - `.ael/` に未コミットの変更があると、`ael check` は承認の必要な仕様変更として失敗する。内容を確認したら `pnpm ael check --yes` で検査する
 - `.ael/.gen/` は実行時に生成されるためコミットしない
