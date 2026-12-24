@@ -23,9 +23,19 @@ export const createQueryClient = () => {
     window.location.assign(loginUrl(window.location.pathname + window.location.search));
   };
 
+  // 操作が403なら、開いている間に役割が変わったか削除された。役割を取り直して、画面の操作を合わせる。
+  const onMutationError = (error: unknown) => {
+    onError(error);
+    if (error instanceof ApiError && error.status === 403) {
+      void client.invalidateQueries({
+        predicate: ({ queryKey }) => String(queryKey[0]).endsWith("/members"),
+      });
+    }
+  };
+
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+    mutationCache: new MutationCache({ onError: onMutationError }),
     defaultOptions: {
       queries: {
         // SSRで取得した値をすぐにクライアントで再取得しないための猶予。

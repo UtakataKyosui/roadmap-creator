@@ -11,6 +11,8 @@ import { ApiError } from "@/api/http";
 import { AppShell } from "@/components/layout/AppShell";
 import { ArchivedProjectNotice, ArchivedRoadmapNotice } from "@/components/roadmap/ArchivedNotices";
 import { GoalOverview } from "@/components/roadmap/GoalOverview";
+import { ReadOnlyNotice } from "@/components/state/ReadOnlyNotice";
+import { useReadOnly } from "@/hooks/use-my-role";
 import { buildBreadcrumb, type View } from "@roadmapper/domain/breadcrumb";
 import { isUuid } from "@roadmapper/domain/ids";
 
@@ -39,6 +41,7 @@ function RoadmapLayout() {
   const params = Route.useParams();
   const { roadmap } = Route.useLoaderData();
   const { workspace, project } = projectRoute.useLoaderData();
+  const readOnly = useReadOnly(workspace.id);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const view = useRouterState({
     select: (state): View =>
@@ -80,6 +83,7 @@ function RoadmapLayout() {
       <div key={pathname} className="flex shrink-0 flex-col gap-2 px-(--gutter) pt-3 empty:hidden">
         <ArchivedProjectNotice project={project} />
         <ArchivedRoadmapNotice roadmap={roadmap} />
+        {readOnly && <ReadOnlyNotice />}
       </div>
       <GoalOverview scope={params} name={roadmap.name} view={view} roadmap={roadmap} />
       <Outlet />

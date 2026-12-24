@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { Archive, Building2, ChevronRight, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/error-message";
@@ -14,7 +14,6 @@ import {
   getListWorkspacesQueryKey,
   useCreateWorkspace,
   useListWorkspaces,
-  useListWorkspaceMembers,
   useDeleteWorkspace,
   useUpdateWorkspace,
   type listWorkspacesResponseSuccess,
@@ -24,6 +23,8 @@ import { AppHeader, PageHeader } from "@/components/layout/AppShell";
 import { ArchivedList, ArchiveResult } from "@/components/state/Archive";
 import { EmptyState, ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
 import { useArchiveProject } from "@/hooks/use-archive";
+import { useMyRole } from "@/hooks/use-my-role";
+import { can } from "@roadmapper/domain/permissions";
 import { Button, buttonVariants } from "@roadmapper/ui/components/ui/button";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
@@ -176,14 +177,9 @@ export function WorkspacesPage() {
 
 function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDeleted: () => void }) {
   const projects = useListProjects(workspace.id);
-  const { user } = useRouteContext({ from: "__root__" });
-  const members = useListWorkspaceMembers(workspace.id);
-  const owner = members.data?.data.some(
-    (member) => member.user.id === user?.id && member.role === "owner",
-  );
-  const manager = members.data?.data.some(
-    (member) => member.user.id === user?.id && member.role !== "member",
-  );
+  const role = useMyRole(workspace.id);
+  const owner = can(role, "own");
+  const manager = can(role, "manage");
   const [editing, setEditing] = useState(false);
   const update = useUpdateWorkspace();
   const router = useRouter();

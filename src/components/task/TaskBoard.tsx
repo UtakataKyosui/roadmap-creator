@@ -10,6 +10,7 @@ import { roadmapTasksOptions } from "@/api/roadmap-tasks";
 import { columnTasks, moveDestination } from "@roadmapper/domain/task-position";
 import { STATUS_LABEL, TASK_STATUSES } from "@roadmapper/domain/task";
 import { useLocalToday } from "@/hooks/use-local-today";
+import { useReadOnly } from "@/hooks/use-my-role";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { keepFocus } from "@/lib/keep-focus";
 import { ViewToolbar } from "@/components/layout/AppShell";
@@ -42,6 +43,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
   const [announcement, setAnnouncement] = useState("");
   const locked = useRef(false);
   const today = useLocalToday(initialToday);
+  const readOnly = useReadOnly(scope.workspaceId);
 
   const move = async (command: Move) => {
     if (locked.current) return;
@@ -95,22 +97,26 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
       <ViewToolbar
         title="学習ステップ"
         actions={
-          <Button
-            data-add-task
-            aria-disabled={moving}
-            className="aria-disabled:opacity-50"
-            onClick={() => {
-              if (!locked.current) setSelection({ status: "todo" });
-            }}
-          >
-            <Plus aria-hidden />
-            ステップを追加
-          </Button>
+          !readOnly && (
+            <Button
+              data-add-task
+              aria-disabled={moving}
+              className="aria-disabled:opacity-50"
+              onClick={() => {
+                if (!locked.current) setSelection({ status: "todo" });
+              }}
+            >
+              <Plus aria-hidden />
+              ステップを追加
+            </Button>
+          )
         }
       >
-        <p className="text-[13px] text-muted-foreground max-md:hidden">
-          つまみをドラッグするか、カード下のメニューでステータスを変えられます。
-        </p>
+        {!readOnly && (
+          <p className="text-[13px] text-muted-foreground max-md:hidden">
+            つまみをドラッグするか、カード下のメニューでステータスを変えられます。
+          </p>
+        )}
       </ViewToolbar>
       <main className="flex flex-1 flex-col gap-3 px-(--gutter) pb-7">
         {query.error && <RefetchNotice error={query.error} onRetry={() => void query.refetch()} />}
@@ -204,71 +210,77 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                         }
                         labels={options.labels.filter((label) => task.labelIds.includes(label.id))}
                         onOpen={() => setSelection({ taskId: task.id })}
-                        handleProps={{
-                          draggable: !moving,
-                          disabled: moving,
-                          onDragStart: (e) => {
-                            e.dataTransfer.setData("text/plain", task.id);
-                            e.dataTransfer.effectAllowed = "move";
-                            setDragging(task.id);
-                          },
-                          onDragEnd: () => setDragging(null),
-                        }}
-                        footer={
-                          <div className="flex items-center gap-1">
-                            <StatusMenu
-                              id={`status-${task.id}`}
-                              title={task.title}
-                              status={task.status}
-                              locked={moving}
-                              onSelect={(next) =>
-                                void move({
-                                  taskId: task.id,
-                                  status: next,
-                                  index: columnTasks(tasks, next).length,
-                                  control: "status",
-                                })
+                        handleProps={
+                          readOnly
+                            ? { hidden: true, disabled: true }
+                            : {
+                                draggable: !moving,
+                                disabled: moving,
+                                onDragStart: (e) => {
+                                  e.dataTransfer.setData("text/plain", task.id);
+                                  e.dataTransfer.effectAllowed = "move";
+                                  setDragging(task.id);
+                                },
+                                onDragEnd: () => setDragging(null),
                               }
-                            />
-                            <Button
-                              id={`up-${task.id}`}
-                              variant="ghost"
-                              size="icon-xs"
-                              className="ml-auto aria-disabled:opacity-50"
-                              aria-label={`「${task.title}」を上へ`}
-                              aria-disabled={moving || index === 0}
-                              onClick={() => {
-                                if (index > 0)
+                        }
+                        footer={
+                          !readOnly && (
+                            <div className="flex items-center gap-1">
+                              <StatusMenu
+                                id={`status-${task.id}`}
+                                title={task.title}
+                                status={task.status}
+                                locked={moving}
+                                onSelect={(next) =>
                                   void move({
                                     taskId: task.id,
-                                    status,
-                                    index: index - 1,
-                                    control: "up",
-                                  });
-                              }}
-                            >
-                              <ArrowUp aria-hidden />
-                            </Button>
-                            <Button
-                              id={`down-${task.id}`}
-                              variant="ghost"
-                              size="icon-xs"
-                              className="aria-disabled:opacity-50"
-                              aria-label={`「${task.title}」を下へ`}
-                              aria-disabled={moving || index === column.length - 1}
-                              onClick={() => {
-                                if (index < column.length - 1)
-                                  void move({
-                                    taskId: task.id,
-                                    status,
-                                    index: index + 1,
-                                    control: "down",
-                                  });
-                              }}
-                            >
-                              <ArrowDown aria-hidden />
-                            </Button>
-                          </div>
+                                    status: next,
+                                    index: columnTasks(tasks, next).length,
+                                    control: "status",
+                                  })
+                                }
+                              />
+                              <Button
+                                id={`up-${task.id}`}
+                                variant="ghost"
+                                size="icon-xs"
+                                className="ml-auto aria-disabled:opacity-50"
+                                aria-label={`「${task.title}」を上へ`}
+                                aria-disabled={moving || index === 0}
+                                onClick={() => {
+                                  if (index > 0)
+                                    void move({
+                                      taskId: task.id,
+                                      status,
+                                      index: index - 1,
+                                      control: "up",
+                                    });
+                                }}
+                              >
+                                <ArrowUp aria-hidden />
+                              </Button>
+                              <Button
+                                id={`down-${task.id}`}
+                                variant="ghost"
+                                size="icon-xs"
+                                className="aria-disabled:opacity-50"
+                                aria-label={`「${task.title}」を下へ`}
+                                aria-disabled={moving || index === column.length - 1}
+                                onClick={() => {
+                                  if (index < column.length - 1)
+                                    void move({
+                                      taskId: task.id,
+                                      status,
+                                      index: index + 1,
+                                      control: "down",
+                                    });
+                                }}
+                              >
+                                <ArrowDown aria-hidden />
+                              </Button>
+                            </div>
+                          )
                         }
                       />
                     </li>
@@ -276,26 +288,30 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                 </ol>
                 {column.length === 0 && (
                   <p className="px-1 py-3 text-[13px] text-muted-foreground">
-                    {status === "todo"
-                      ? "これから学びたいことを追加"
-                      : status === "in_progress"
-                        ? "取り組み始めたら、ここへ"
-                        : status === "review"
-                          ? "学んだことを、もう一度確認"
-                          : "できたことを積み重ねよう"}
+                    {readOnly
+                      ? "ステップはありません"
+                      : status === "todo"
+                        ? "これから学びたいことを追加"
+                        : status === "in_progress"
+                          ? "取り組み始めたら、ここへ"
+                          : status === "review"
+                            ? "学んだことを、もう一度確認"
+                            : "できたことを積み重ねよう"}
                   </p>
                 )}
-                <Button
-                  variant="ghost"
-                  className="w-full text-muted-foreground hover:bg-surface aria-disabled:opacity-50"
-                  aria-disabled={moving}
-                  onClick={() => {
-                    if (!locked.current) setSelection({ status });
-                  }}
-                >
-                  <Plus aria-hidden />
-                  ステップを追加
-                </Button>
+                {!readOnly && (
+                  <Button
+                    variant="ghost"
+                    className="w-full text-muted-foreground hover:bg-surface aria-disabled:opacity-50"
+                    aria-disabled={moving}
+                    onClick={() => {
+                      if (!locked.current) setSelection({ status });
+                    }}
+                  >
+                    <Plus aria-hidden />
+                    ステップを追加
+                  </Button>
+                )}
               </section>
             );
           })}

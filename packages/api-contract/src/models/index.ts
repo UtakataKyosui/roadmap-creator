@@ -37,6 +37,7 @@ export * from "./listTasksSort";
 export * from "./member";
 export * from "./membership";
 export * from "./membershipRole";
+export * from "./memberUpdate";
 export * from "./myTaskDueFilter";
 export * from "./myTaskItem";
 export * from "./myTaskPage";

@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { invitations, memberships, users, workspaces } from "../../db/schema";
 import { CreateInvitationBody } from "@roadmapper/api-contract/zod/invitations/invitations.zod";
-import { assertIds, requireMember } from "./access";
+import { assertIds, requirePermission } from "./access";
 import type { Db } from "./db";
 import { forbidden, notFound, parseInput, validationFailed } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
@@ -53,12 +53,6 @@ const reason = (path: string, message: string) => validationFailed([{ path, mess
 // 受諾も取消もされていない招待。読み取りから更新までに状態が変わりうるため、更新の条件にも使う。
 const unsettled = sql`${invitations.acceptedAt} is null and ${invitations.revokedAt} is null`;
 
-// 招待の管理はowner/adminだけが行える。
-const requireManager = async (db: Db, workspaceId: string, actorId: string) => {
-  const role = await requireMember(db, workspaceId, actorId);
-  if (role === "member") throw forbidden();
-};
-
 const findInvitation = async (db: Db, workspaceId: string, invitationId: string) => {
   const [row] = await db
     .select()
@@ -103,7 +97,7 @@ export const listInvitations = async (
   { now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const rows = await db
     .select()
     .from(invitations)
@@ -120,7 +114,7 @@ export const createInvitation = async (
   { mailer = logMailer, now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   // 前後の空白は、検証の前に取り除く。
   const trimmed =
     typeof body === "object" && body !== null && "email" in body && typeof body.email === "string"
@@ -195,7 +189,7 @@ export const resendInvitation = async (
   { mailer = logMailer, now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId, invitationId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const row = await findInvitation(db, workspaceId, invitationId);
   const status = statusOf(row, now);
   if (status === "accepted") throw reason("", "既に受諾されている招待は再送できません");
@@ -238,7 +232,7 @@ export const revokeInvitation = async (
   { now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId, invitationId);
-  await requireManager(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "manage");
   const row = await findInvitation(db, workspaceId, invitationId);
   const status = statusOf(row, now);
   if (status === "revoked") return;
@@ -270,6 +264,14 @@ const actorEmail = async (db: Db, actorId: string) => {
   return user?.email.toLowerCase();
 };
 
+const isMember = async (db: Db, workspaceId: string, userId: string) => {
+  const [member] = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
+  return !!member;
+};
+
 export const getInvitationPreview = async (
   db: Db,
   actorId: string,
@@ -282,6 +284,7 @@ export const getInvitationPreview = async (
     .from(workspaces)
     .where(eq(workspaces.id, row.workspaceId));
   return {
+    isMember: await isMember(db, row.workspaceId, actorId),
     workspaceName: workspace?.name ?? "",
     status: statusOf(row, now),
     expiresAt: row.expiresAt,
@@ -302,7 +305,10 @@ export const acceptInvitation = async (
   if ((await actorEmail(db, actorId)) !== row.email) throw forbidden();
 
   if (status === "accepted") {
-    if (row.acceptedBy === actorId) return { workspaceId: row.workspaceId, alreadyMember: true };
+    // 受諾の後に削除・退会していれば、同じ招待では戻れない。
+    if (row.acceptedBy === actorId && (await isMember(db, row.workspaceId, actorId))) {
+      return { workspaceId: row.workspaceId, alreadyMember: true };
+    }
     throw reason("", "この招待は既に使われています");
   }
   if (status === "revoked") throw reason("", "この招待は取り消されました");

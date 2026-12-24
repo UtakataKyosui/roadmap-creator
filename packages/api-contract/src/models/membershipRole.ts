@@ -7,7 +7,8 @@
  */
 
 /**
- * オーナー / 管理者 / メンバー。Workspaceには最低1人のownerを保つ。
+ * オーナー / 管理者 / メンバー / 閲覧者。Workspaceには最低1人のownerを保つ。
+ * viewerは閲覧だけで、Workspace内の作成・変更・削除はすべて403（自分の退会を除く）。操作と権限の対応はdocs/backend.mdを参照。
  */
 export type MembershipRole = (typeof MembershipRole)[keyof typeof MembershipRole];
 
@@ -15,4 +16,5 @@ export const MembershipRole = {
   owner: "owner",
   admin: "admin",
   member: "member",
+  viewer: "viewer",
 } as const;

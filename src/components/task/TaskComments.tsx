@@ -15,6 +15,7 @@ import {
   useListComments,
 } from "@/api/generated/endpoints/comments/comments";
 import { Notice, RefetchNotice } from "@/components/state/StateViews";
+import { useReadOnly } from "@/hooks/use-my-role";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 
 type TaskPath = { workspaceId: string; roadmapId: string; taskId: string };
@@ -34,6 +35,7 @@ export function TaskComments({
   const comments = useListComments(workspaceId, roadmapId, taskId);
   const { memberById } = useWorkspaceOptions(workspaceId);
   const { user } = useRouteContext({ from: "__root__" });
+  const readOnly = useReadOnly(workspaceId);
   const [invalid, setInvalid] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -63,7 +65,9 @@ export function TaskComments({
           )}
         </h3>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          学んだことを残しましょう。メンバー全員が読めます。
+          {readOnly
+            ? "メンバーが残した学習メモです。"
+            : "学んだことを残しましょう。メンバー全員が読めます。"}
         </p>
       </div>
       {comments.isPending && (
@@ -85,7 +89,7 @@ export function TaskComments({
               comment={comment}
               path={path}
               author={memberById.get(comment.authorId)?.name ?? "不明なメンバー"}
-              mine={comment.authorId === user?.id}
+              mine={!readOnly && comment.authorId === user?.id}
               onDeleted={async () => {
                 // 消えたボタンの代わりに、見出しへフォーカスを移す。
                 headingRef.current?.focus();
@@ -95,58 +99,60 @@ export function TaskComments({
           ))}
         </ul>
       )}
-      <form
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (create.isPending) return;
-          const result = validateComment(draft);
-          setInvalid(result.ok ? null : result.message);
-          if (!result.ok) {
-            inputRef.current?.focus();
-            return;
-          }
-          create.mutate(
-            { ...path, data: { body: result.body } },
-            {
-              onSuccess: () => {
-                onDraft("");
-                inputRef.current?.focus();
+      {!readOnly && (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (create.isPending) return;
+            const result = validateComment(draft);
+            setInvalid(result.ok ? null : result.message);
+            if (!result.ok) {
+              inputRef.current?.focus();
+              return;
+            }
+            create.mutate(
+              { ...path, data: { body: result.body } },
+              {
+                onSuccess: () => {
+                  onDraft("");
+                  inputRef.current?.focus();
+                },
               },
-            },
-          );
-        }}
-      >
-        <label htmlFor={`${id}-body`} className="mb-1.5 block text-[13px] font-semibold">
-          メモを追加
-        </label>
-        <textarea
-          id={`${id}-body`}
-          ref={inputRef}
-          rows={3}
-          className={cn(fieldClass, "h-auto w-full py-2.5 leading-normal read-only:opacity-60")}
-          placeholder="例：第1章を読み終えた。用語が難しいので、明日もう一度見直す"
-          value={draft}
-          readOnly={create.isPending}
-          aria-invalid={message ? true : undefined}
-          aria-describedby={message ? `${id}-error` : undefined}
-          onChange={(event) => {
-            setInvalid(null);
-            onDraft(event.target.value);
+            );
           }}
-        />
-        {message && (
-          <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] text-danger">
-            {message}
-          </p>
-        )}
-        <div className="mt-2 flex justify-end">
-          <Button type="submit" variant="outline" disabled={create.isPending}>
-            <Send aria-hidden />
-            {create.isPending ? "投稿中…" : "メモを投稿"}
-          </Button>
-        </div>
-      </form>
+        >
+          <label htmlFor={`${id}-body`} className="mb-1.5 block text-[13px] font-semibold">
+            メモを追加
+          </label>
+          <textarea
+            id={`${id}-body`}
+            ref={inputRef}
+            rows={3}
+            className={cn(fieldClass, "h-auto w-full py-2.5 leading-normal read-only:opacity-60")}
+            placeholder="例：第1章を読み終えた。用語が難しいので、明日もう一度見直す"
+            value={draft}
+            readOnly={create.isPending}
+            aria-invalid={message ? true : undefined}
+            aria-describedby={message ? `${id}-error` : undefined}
+            onChange={(event) => {
+              setInvalid(null);
+              onDraft(event.target.value);
+            }}
+          />
+          {message && (
+            <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] text-danger">
+              {message}
+            </p>
+          )}
+          <div className="mt-2 flex justify-end">
+            <Button type="submit" variant="outline" disabled={create.isPending}>
+              <Send aria-hidden />
+              {create.isPending ? "投稿中…" : "メモを投稿"}
+            </Button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

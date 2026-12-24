@@ -6,7 +6,7 @@ import {
   DuplicateRoadmapBody,
   UpdateRoadmapBody,
 } from "@roadmapper/api-contract/zod/roadmaps/roadmaps.zod";
-import { assertIds, findRoadmap, requireMember, requireProject } from "./access";
+import { assertIds, findRoadmap, requireMember, requirePermission, requireProject } from "./access";
 import { archivedAtFor } from "./archive";
 import type { Db } from "./db";
 import { notFound, parseInput, validationFailed, versionConflict } from "./errors";
@@ -54,7 +54,7 @@ export const createRoadmap = async (
   body: unknown,
 ) => {
   assertIds(workspaceId, projectId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   await requireProject(db, workspaceId, projectId);
   const input = parseInput(CreateRoadmapBody, body);
   checkPeriod(input);
@@ -98,6 +98,8 @@ export const duplicateRoadmap = async (
   roadmapId: string,
   body: unknown,
 ) => {
+  assertIds(workspaceId, roadmapId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   const source = await getRoadmap(db, actorId, workspaceId, roadmapId);
   const name = trimmedName(parseInput(DuplicateRoadmapBody, body).name);
 
@@ -178,7 +180,7 @@ export const updateRoadmap = async (
   body: unknown,
 ) => {
   assertIds(workspaceId, roadmapId);
-  await requireMember(db, workspaceId, actorId);
+  await requirePermission(db, workspaceId, actorId, "edit");
   const input = parseInput(UpdateRoadmapBody, body);
   const current = await findRoadmap(db, workspaceId, roadmapId);
   if (!current) throw notFound();

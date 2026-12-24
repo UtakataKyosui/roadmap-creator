@@ -9,6 +9,7 @@ import type {
   ForbiddenResponse,
   InternalErrorResponse,
   Member,
+  MemberUpdate,
   NotFoundResponse,
   UnauthorizedResponse,
   ValidationFailedResponse,
@@ -855,3 +856,338 @@ export function useListWorkspaceMembers<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export type updateWorkspaceMemberResponse200 = {
+  data: Member;
+  status: 200;
+};
+
+export type updateWorkspaceMemberResponse401 = {
+  data: UnauthorizedResponse;
+  status: 401;
+};
+
+export type updateWorkspaceMemberResponse403 = {
+  data: ForbiddenResponse;
+  status: 403;
+};
+
+export type updateWorkspaceMemberResponse404 = {
+  data: NotFoundResponse;
+  status: 404;
+};
+
+export type updateWorkspaceMemberResponse409 = {
+  data: VersionConflictResponse;
+  status: 409;
+};
+
+export type updateWorkspaceMemberResponse422 = {
+  data: ValidationFailedResponse;
+  status: 422;
+};
+
+export type updateWorkspaceMemberResponse500 = {
+  data: InternalErrorResponse;
+  status: 500;
+};
+
+export type updateWorkspaceMemberResponseSuccess = updateWorkspaceMemberResponse200 & {
+  headers: Headers;
+};
+export type updateWorkspaceMemberResponseError = (
+  | updateWorkspaceMemberResponse401
+  | updateWorkspaceMemberResponse403
+  | updateWorkspaceMemberResponse404
+  | updateWorkspaceMemberResponse409
+  | updateWorkspaceMemberResponse422
+  | updateWorkspaceMemberResponse500
+) & {
+  headers: Headers;
+};
+
+export const getUpdateWorkspaceMemberUrl = (workspaceId: string, userId: string) => {
+  return `/api/workspaces/${workspaceId}/members/${userId}`;
+};
+
+/**
+ * ownerは全員の役割を変更できる。adminはmember・viewerの間だけ変更でき、owner・adminには触れられない。
+ * 自分の役割を変更できるのはownerの降格だけで、他にownerがいる場合に限る。
+ * currentRoleが現在の役割と一致しなければ409。最後のownerを降格する変更は422。
+ * owner・adminでなくなる場合は、そのメンバーが出した招待中の招待も取り消す。
+ * @summary メンバーの役割を変更する
+ */
+export const updateWorkspaceMember = async (
+  workspaceId: string,
+  userId: string,
+  memberUpdate: MemberUpdate,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<updateWorkspaceMemberResponseSuccess> => {
+  return customFetch<updateWorkspaceMemberResponseSuccess>(
+    getUpdateWorkspaceMemberUrl(workspaceId, userId),
+    {
+      ...options,
+      method: "PATCH",
+      headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+      body: JSON.stringify(memberUpdate),
+    },
+  );
+};
+
+export const getUpdateWorkspaceMemberMutationKey = () => ["updateWorkspaceMember"] as const;
+
+export const getUpdateWorkspaceMemberMutationOptions = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | VersionConflictResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateWorkspaceMember>>,
+    TError,
+    UpdateWorkspaceMemberMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateWorkspaceMember>>,
+  TError,
+  UpdateWorkspaceMemberMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateWorkspaceMemberMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateWorkspaceMember>>,
+    UpdateWorkspaceMemberMutationVariables
+  > = (props) => {
+    const { workspaceId, userId, data } = props ?? {};
+
+    return updateWorkspaceMember(workspaceId, userId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateWorkspaceMemberMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateWorkspaceMember>>
+>;
+export type UpdateWorkspaceMemberMutationBody = MemberUpdate;
+export type UpdateWorkspaceMemberMutationError = ErrorType<
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | VersionConflictResponse
+  | ValidationFailedResponse
+  | InternalErrorResponse
+>;
+export type UpdateWorkspaceMemberMutationVariables = {
+  workspaceId: string;
+  userId: string;
+  data: MemberUpdate;
+};
+
+/**
+ * ownerは全員の役割を変更できる。adminはmember・viewerの間だけ変更でき、owner・adminには触れられない。
+ * 自分の役割を変更できるのはownerの降格だけで、他にownerがいる場合に限る。
+ * currentRoleが現在の役割と一致しなければ409。最後のownerを降格する変更は422。
+ * owner・adminでなくなる場合は、そのメンバーが出した招待中の招待も取り消す。
+ * @summary メンバーの役割を変更する
+ */
+export const useUpdateWorkspaceMember = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | VersionConflictResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateWorkspaceMember>>,
+      TError,
+      UpdateWorkspaceMemberMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateWorkspaceMember>>,
+  TError,
+  UpdateWorkspaceMemberMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateWorkspaceMemberMutationOptions(options), queryClient);
+};
+export type removeWorkspaceMemberResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type removeWorkspaceMemberResponse401 = {
+  data: UnauthorizedResponse;
+  status: 401;
+};
+
+export type removeWorkspaceMemberResponse403 = {
+  data: ForbiddenResponse;
+  status: 403;
+};
+
+export type removeWorkspaceMemberResponse404 = {
+  data: NotFoundResponse;
+  status: 404;
+};
+
+export type removeWorkspaceMemberResponse422 = {
+  data: ValidationFailedResponse;
+  status: 422;
+};
+
+export type removeWorkspaceMemberResponse500 = {
+  data: InternalErrorResponse;
+  status: 500;
+};
+
+export type removeWorkspaceMemberResponseSuccess = removeWorkspaceMemberResponse204 & {
+  headers: Headers;
+};
+export type removeWorkspaceMemberResponseError = (
+  | removeWorkspaceMemberResponse401
+  | removeWorkspaceMemberResponse403
+  | removeWorkspaceMemberResponse404
+  | removeWorkspaceMemberResponse422
+  | removeWorkspaceMemberResponse500
+) & {
+  headers: Headers;
+};
+
+export const getRemoveWorkspaceMemberUrl = (workspaceId: string, userId: string) => {
+  return `/api/workspaces/${workspaceId}/members/${userId}`;
+};
+
+/**
+ * ownerは全員、adminはmember・viewerだけを削除できる。自分の退会は役割によらずできる。最後のownerは削除・退会できず422。
+ * 担当していたタスクは未担当に戻し（versionを1進める）、学習メモと作成者の記録は残す。
+ * そのメンバーが出した、またはそのメンバー宛ての招待中の招待は取り消す。
+ * @summary メンバーを削除する（自分を指定すると退会）
+ */
+export const removeWorkspaceMember = async (
+  workspaceId: string,
+  userId: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<removeWorkspaceMemberResponseSuccess> => {
+  return customFetch<removeWorkspaceMemberResponseSuccess>(
+    getRemoveWorkspaceMemberUrl(workspaceId, userId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getRemoveWorkspaceMemberMutationKey = () => ["removeWorkspaceMember"] as const;
+
+export const getRemoveWorkspaceMemberMutationOptions = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeWorkspaceMember>>,
+    TError,
+    RemoveWorkspaceMemberMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof removeWorkspaceMember>>,
+  TError,
+  RemoveWorkspaceMemberMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRemoveWorkspaceMemberMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof removeWorkspaceMember>>,
+    RemoveWorkspaceMemberMutationVariables
+  > = (props) => {
+    const { workspaceId, userId } = props ?? {};
+
+    return removeWorkspaceMember(workspaceId, userId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RemoveWorkspaceMemberMutationResult = NonNullable<
+  Awaited<ReturnType<typeof removeWorkspaceMember>>
+>;
+
+export type RemoveWorkspaceMemberMutationError = ErrorType<
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse
+  | InternalErrorResponse
+>;
+export type RemoveWorkspaceMemberMutationVariables = { workspaceId: string; userId: string };
+
+/**
+ * ownerは全員、adminはmember・viewerだけを削除できる。自分の退会は役割によらずできる。最後のownerは削除・退会できず422。
+ * 担当していたタスクは未担当に戻し（versionを1進める）、学習メモと作成者の記録は残す。
+ * そのメンバーが出した、またはそのメンバー宛ての招待中の招待は取り消す。
+ * @summary メンバーを削除する（自分を指定すると退会）
+ */
+export const useRemoveWorkspaceMember = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof removeWorkspaceMember>>,
+      TError,
+      RemoveWorkspaceMemberMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof removeWorkspaceMember>>,
+  TError,
+  RemoveWorkspaceMemberMutationVariables,
+  TContext
+> => {
+  return useMutation(getRemoveWorkspaceMemberMutationOptions(options), queryClient);
+};

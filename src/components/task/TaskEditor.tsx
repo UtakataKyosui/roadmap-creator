@@ -47,6 +47,7 @@ import {
   TASK_STATUSES,
   progressPercent,
 } from "@roadmapper/domain/task";
+import { useReadOnly } from "@/hooks/use-my-role";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { keepFocus } from "@/lib/keep-focus";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
@@ -287,7 +288,9 @@ export function TaskEditor({
   const [asked, setAsked] = useState(false);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const focusAfterClose = useRef<(() => HTMLElement | null) | null>(null);
-  const dirty = formDirty || draft.trim() !== "";
+  const readOnly = useReadOnly(scope.workspaceId);
+  // 閲覧者は保存できないため、閉じる前の確認はしない。
+  const dirty = !readOnly && (formDirty || draft.trim() !== "");
   // 確認の間に投稿が終わるなど、失う入力がなくなれば確認も消す。
   const confirming = asked && dirty;
   const asking = confirming || deleting !== null;
@@ -329,7 +332,13 @@ export function TaskEditor({
   };
   return (
     <Modal
-      title={"taskId" in selection ? "学習ステップを編集" : "学習ステップを追加"}
+      title={
+        readOnly
+          ? "学習ステップの内容"
+          : "taskId" in selection
+            ? "学習ステップを編集"
+            : "学習ステップを追加"
+      }
       busy={busy}
       returnFocus={returnFocus}
       onClose={requestClose}
@@ -489,6 +498,7 @@ function TaskForm({
   const create = useCreateTask();
   const update = useUpdateTask();
   const options = useWorkspaceOptions(scope.workspaceId);
+  const readOnly = useReadOnly(scope.workspaceId);
   const known =
     options.isPending || options.error
       ? undefined
@@ -523,7 +533,7 @@ function TaskForm({
     setInput((current) => ({ ...current, [key]: value }));
   const submit = async () => {
     // 追加したラベルにチェックが入る前に保存しない。
-    if (submitting.current || labelRequest) return;
+    if (submitting.current || labelRequest || readOnly) return;
     // 閉じると失われるため、追加・保存していないラベルの入力があれば保存しない。
     if (labelDraft) {
       // 閉じている欄を開いてからフォーカスを移すため、先に描画する。
@@ -604,9 +614,11 @@ function TaskForm({
     >
       <div className="space-y-4 px-6 pt-1 pb-4">
         <p className="text-[13px] text-muted-foreground">
-          {original
-            ? `学習内容や予定を見直しましょう。進捗 ${progressPercent(input.status ?? "todo")}%`
-            : "目標に向けて、無理なく取り組める一歩を決めましょう。"}
+          {readOnly
+            ? `閲覧者のため、内容は変更できません。進捗 ${progressPercent(input.status ?? "todo")}%`
+            : original
+              ? `学習内容や予定を見直しましょう。進捗 ${progressPercent(input.status ?? "todo")}%`
+              : "目標に向けて、無理なく取り組める一歩を決めましょう。"}
         </p>
         {failure && (
           <div
@@ -665,7 +677,7 @@ function TaskForm({
             </Button>
           </Notice>
         )}
-        <fieldset disabled={pending} className="space-y-4">
+        <fieldset disabled={pending || readOnly} className="space-y-4">
           <div>
             <label className={labelClass} htmlFor={`${formId}-title`}>
               学ぶこと・取り組むこと（必須）
@@ -824,53 +836,57 @@ function TaskForm({
               )}
             </div>
             {message("labelIds")}
-            <LabelManager
-              workspaceId={scope.workspaceId}
-              labels={options.labels}
-              holdDraft={holdLabelDraft}
-              holdRequest={holdLabelRequest}
-              requesting={labelRequest}
-              blocked={draftBlocked}
-              open={labelPanelOpen}
-              onOpenChange={setLabelPanelOpen}
-              onCreated={(id) =>
-                setInput((current) => ({
-                  ...current,
-                  labelIds: [...(current.labelIds ?? []), id],
-                }))
-              }
-            />
+            {!readOnly && (
+              <LabelManager
+                workspaceId={scope.workspaceId}
+                labels={options.labels}
+                holdDraft={holdLabelDraft}
+                holdRequest={holdLabelRequest}
+                requesting={labelRequest}
+                blocked={draftBlocked}
+                open={labelPanelOpen}
+                onOpenChange={setLabelPanelOpen}
+                onCreated={(id) =>
+                  setInput((current) => ({
+                    ...current,
+                    labelIds: [...(current.labelIds ?? []), id],
+                  }))
+                }
+              />
+            )}
           </fieldset>
         </fieldset>
       </div>
-      <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-        {original && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            className="mr-auto text-danger"
-            disabled={pending}
-            onClick={() => onDelete(original)}
-          >
-            <Trash2 aria-hidden />
-            削除
+      {!readOnly && (
+        <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+          {original && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              className="mr-auto text-danger"
+              disabled={pending}
+              onClick={() => onDelete(original)}
+            >
+              <Trash2 aria-hidden />
+              削除
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
+            キャンセル
           </Button>
-        )}
-        <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
-          キャンセル
-        </Button>
-        <Button
-          type="submit"
-          size="lg"
-          className="px-4 aria-disabled:opacity-50"
-          disabled={pending || options.isPending || !!options.error}
-          // disabledにするとフォーカスが外れるため、押せないことだけを伝えてsubmitで止める。
-          aria-disabled={labelRequest || undefined}
-        >
-          {pending ? "保存中…" : original ? "保存" : "作成"}
-        </Button>
-      </div>
+          <Button
+            type="submit"
+            size="lg"
+            className="px-4 aria-disabled:opacity-50"
+            disabled={pending || options.isPending || !!options.error}
+            // disabledにするとフォーカスが外れるため、押せないことだけを伝えてsubmitで止める。
+            aria-disabled={labelRequest || undefined}
+          >
+            {pending ? "保存中…" : original ? "保存" : "作成"}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

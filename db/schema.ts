@@ -45,7 +45,7 @@ export const memberships = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
+    role: text("role", { enum: ["owner", "admin", "member", "viewer"] }).notNull(),
     ...timestamps,
   },
   (t) => [
@@ -64,7 +64,7 @@ export const invitations = sqliteTable(
       .references(() => workspaces.id, { onDelete: "cascade" }),
     // 小文字に正規化して保存する。
     email: text("email").notNull(),
-    role: text("role", { enum: ["admin", "member"] }).notNull(),
+    role: text("role", { enum: ["admin", "member", "viewer"] }).notNull(),
     // 招待URLのトークンはSHA-256のハッシュだけを保存する。
     tokenHash: text("token_hash").notNull(),
     invitedBy: text("invited_by")
