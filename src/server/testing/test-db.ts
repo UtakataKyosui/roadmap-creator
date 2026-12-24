@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { is } from "drizzle-orm";
 import { SQLiteRaw } from "drizzle-orm/sqlite-core/query-builders/raw";
@@ -7,14 +8,15 @@ import * as schema from "../../../db/schema";
 import { devFixtures } from "../../../db/dev-fixtures";
 import type { Db } from "../db";
 
-const migrationsDir = new URL("../../../db/migrations/", import.meta.url);
+// jsdomの環境ではnew URL(…, import.meta.url)がファイルを指さないため、パスで指定する。
+const migrationsDir = join(import.meta.dirname, "../../../db/migrations");
 
 const migrationStatements = (select: (name: string) => boolean) =>
   readdirSync(migrationsDir)
     .filter((name) => name.endsWith(".sql") && select(name))
     .sort()
     .flatMap((name) =>
-      readFileSync(new URL(name, migrationsDir), "utf8")
+      readFileSync(join(migrationsDir, name), "utf8")
         .split("--> statement-breakpoint")
         .map((statement) => statement.trim())
         .filter(Boolean),
