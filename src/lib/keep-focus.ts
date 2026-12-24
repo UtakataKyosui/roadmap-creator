@@ -12,7 +12,9 @@ export const keepFocus = (find: () => HTMLElement | null) => {
   const onFocus = (event: FocusEvent) => {
     if (event.target !== find()) stop();
   };
-  const onPointer = () => stop();
+  const onPointer = (event: PointerEvent) => {
+    if (!find()?.contains(event.target as Node)) stop();
+  };
   stop = () => {
     observer.disconnect();
     document.removeEventListener("focusin", onFocus, true);

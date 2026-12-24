@@ -46,7 +46,7 @@ export function StatusMenu({
                   key={value}
                   value={value}
                   closeOnClick
-                  className="flex cursor-pointer items-center gap-2 rounded-[5px] px-2 py-1.5 outline-none data-highlighted:bg-surface-subtle pointer-coarse:min-h-11"
+                  className="flex cursor-pointer items-center gap-2 rounded-[5px] px-2 py-1.5 -outline-offset-2 data-highlighted:bg-surface-subtle pointer-coarse:min-h-11"
                 >
                   <StatusDot status={value} />
                   {STATUS_LABEL[value]}
