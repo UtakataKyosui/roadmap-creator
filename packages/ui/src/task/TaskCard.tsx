@@ -41,8 +41,10 @@ export function TaskCard({
     >
       <div className={cn("space-y-2.5 border-l-3 px-3 pt-3 pb-2", STATUS_ACCENT[task.status])}>
         <div className="flex items-start gap-1.5">
+          {/* ドラッグはポインター専用のため、Tabの順には入れない。 */}
           <button
             type="button"
+            tabIndex={-1}
             aria-label={`「${task.title}」を移動`}
             className="-ml-1 cursor-grab rounded-sm p-0.5 text-subtle-foreground hover:bg-surface-subtle disabled:cursor-default"
             {...handleProps}
@@ -51,7 +53,12 @@ export function TaskCard({
           </button>
           <h3 className="line-clamp-2 min-w-0 flex-1 leading-[1.5] font-semibold break-words">
             {onOpen ? (
-              <button type="button" className="text-left hover:text-indigo" onClick={onOpen}>
+              <button
+                type="button"
+                data-task-title={task.id}
+                className="text-left hover:text-indigo"
+                onClick={onOpen}
+              >
                 {task.title}
               </button>
             ) : (

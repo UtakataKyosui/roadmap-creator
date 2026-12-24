@@ -35,3 +35,92 @@ export const ListLabelsResponseItem = zod
     "所属範囲はWorkspace。(workspaceId, name) は一意。別Workspaceのラベルはタスクに付与できない。",
   );
 export const ListLabelsResponse = zod.array(ListLabelsResponseItem);
+
+/**
+ * メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
+ * @summary ラベルを作成する
+ */
+export const CreateLabelParams = zod.object({
+  workspaceId: zod.uuid(),
+});
+
+export const createLabelBodyNameMax = 50;
+
+export const createLabelBodyColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
+
+export const CreateLabelBody = zod.object({
+  name: zod.string().min(1).max(createLabelBodyNameMax),
+  color: zod.string().regex(createLabelBodyColorRegExp),
+});
+
+export const createLabelResponseNameMax = 50;
+
+export const createLabelResponseColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
+
+export const CreateLabelResponse = zod
+  .object({
+    id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    name: zod.string().min(1).max(createLabelResponseNameMax),
+    color: zod.string().regex(createLabelResponseColorRegExp),
+    createdAt: zod.iso
+      .datetime({ offset: true })
+      .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
+    updatedAt: zod.iso
+      .datetime({ offset: true })
+      .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
+  })
+  .describe(
+    "所属範囲はWorkspace。(workspaceId, name) は一意。別Workspaceのラベルはタスクに付与できない。",
+  );
+
+/**
+ * メンバーなら誰でも実行できる。同じWorkspace内の重複は422。
+ * ラベルにversionはなく、後から保存した内容が残る。付けているタスクのversionは進めない。
+ * @summary ラベルの名前と色を変更する
+ */
+export const UpdateLabelParams = zod.object({
+  workspaceId: zod.uuid(),
+  labelId: zod.uuid(),
+});
+
+export const updateLabelBodyNameMax = 50;
+
+export const updateLabelBodyColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
+
+export const UpdateLabelBody = zod.object({
+  name: zod.string().min(1).max(updateLabelBodyNameMax),
+  color: zod.string().regex(updateLabelBodyColorRegExp),
+});
+
+export const updateLabelResponseNameMax = 50;
+
+export const updateLabelResponseColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
+
+export const UpdateLabelResponse = zod
+  .object({
+    id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
+    name: zod.string().min(1).max(updateLabelResponseNameMax),
+    color: zod.string().regex(updateLabelResponseColorRegExp),
+    createdAt: zod.iso
+      .datetime({ offset: true })
+      .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
+    updatedAt: zod.iso
+      .datetime({ offset: true })
+      .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
+  })
+  .describe(
+    "所属範囲はWorkspace。(workspaceId, name) は一意。別Workspaceのラベルはタスクに付与できない。",
+  );
+
+/**
+ * メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
+ * @summary ラベルを削除する
+ */
+export const DeleteLabelParams = zod.object({
+  workspaceId: zod.uuid(),
+  labelId: zod.uuid(),
+});
+
+export const DeleteLabelResponse = zod.void();

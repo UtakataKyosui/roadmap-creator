@@ -55,6 +55,7 @@ const config = {
   workers_dev: true,
   preview_urls: false,
   routes: [],
+  observability: { enabled: true, logs: { enabled: true, invocation_logs: false } },
   vars: { API_ORIGIN: origin },
   d1_databases: [
     {

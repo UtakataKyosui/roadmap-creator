@@ -85,7 +85,7 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                 <ChevronRight aria-hidden className="size-3.5" />
               </button>
             </div>
-            <Button onClick={() => setSelection({ status: "todo" })}>
+            <Button data-add-task onClick={() => setSelection({ status: "todo" })}>
               <Plus aria-hidden />
               ステップを追加
             </Button>
@@ -178,6 +178,7 @@ export function TaskTimeline({ scope, initialToday }: { scope: TaskScope; initia
                       >
                         <button
                           type="button"
+                          data-task-title={task.id}
                           className="block w-full text-left font-semibold hover:text-indigo"
                           onClick={() => setSelection({ taskId: task.id })}
                         >

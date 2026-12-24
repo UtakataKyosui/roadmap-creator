@@ -9,19 +9,24 @@ import type {
   ForbiddenResponse,
   InternalErrorResponse,
   Label,
+  LabelInput,
   NotFoundResponse,
   UnauthorizedResponse,
+  ValidationFailedResponse,
 } from "@roadmapper/api-contract/models";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
@@ -218,3 +223,478 @@ export function useListLabels<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export type createLabelResponse201 = {
+  data: Label;
+  status: 201;
+};
+
+export type createLabelResponse401 = {
+  data: UnauthorizedResponse;
+  status: 401;
+};
+
+export type createLabelResponse403 = {
+  data: ForbiddenResponse;
+  status: 403;
+};
+
+export type createLabelResponse404 = {
+  data: NotFoundResponse;
+  status: 404;
+};
+
+export type createLabelResponse422 = {
+  data: ValidationFailedResponse;
+  status: 422;
+};
+
+export type createLabelResponse500 = {
+  data: InternalErrorResponse;
+  status: 500;
+};
+
+export type createLabelResponseSuccess = createLabelResponse201 & {
+  headers: Headers;
+};
+export type createLabelResponseError = (
+  | createLabelResponse401
+  | createLabelResponse403
+  | createLabelResponse404
+  | createLabelResponse422
+  | createLabelResponse500
+) & {
+  headers: Headers;
+};
+
+export const getCreateLabelUrl = (workspaceId: string) => {
+  return `/api/workspaces/${workspaceId}/labels`;
+};
+
+/**
+ * メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
+ * @summary ラベルを作成する
+ */
+export const createLabel = async (
+  workspaceId: string,
+  labelInput: LabelInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<createLabelResponseSuccess> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<createLabelResponseSuccess>(getCreateLabelUrl(workspaceId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(labelInput),
+  });
+};
+
+export const getCreateLabelMutationKey = () => ["createLabel"] as const;
+
+export const getCreateLabelMutationOptions = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createLabel>>,
+    TError,
+    CreateLabelMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createLabel>>,
+  TError,
+  CreateLabelMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateLabelMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createLabel>>,
+    CreateLabelMutationVariables
+  > = (props) => {
+    const { workspaceId, data } = props ?? {};
+
+    return createLabel(workspaceId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateLabelMutationResult = NonNullable<Awaited<ReturnType<typeof createLabel>>>;
+export type CreateLabelMutationBody = LabelInput;
+export type CreateLabelMutationError = ErrorType<
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse
+  | InternalErrorResponse
+>;
+export type CreateLabelMutationVariables = { workspaceId: string; data: LabelInput };
+
+/**
+ * @summary ラベルを作成する
+ */
+export const useCreateLabel = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createLabel>>,
+      TError,
+      CreateLabelMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createLabel>>,
+  TError,
+  CreateLabelMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateLabelMutationOptions(options), queryClient);
+};
+export type updateLabelResponse200 = {
+  data: Label;
+  status: 200;
+};
+
+export type updateLabelResponse401 = {
+  data: UnauthorizedResponse;
+  status: 401;
+};
+
+export type updateLabelResponse403 = {
+  data: ForbiddenResponse;
+  status: 403;
+};
+
+export type updateLabelResponse404 = {
+  data: NotFoundResponse;
+  status: 404;
+};
+
+export type updateLabelResponse422 = {
+  data: ValidationFailedResponse;
+  status: 422;
+};
+
+export type updateLabelResponse500 = {
+  data: InternalErrorResponse;
+  status: 500;
+};
+
+export type updateLabelResponseSuccess = updateLabelResponse200 & {
+  headers: Headers;
+};
+export type updateLabelResponseError = (
+  | updateLabelResponse401
+  | updateLabelResponse403
+  | updateLabelResponse404
+  | updateLabelResponse422
+  | updateLabelResponse500
+) & {
+  headers: Headers;
+};
+
+export const getUpdateLabelUrl = (workspaceId: string, labelId: string) => {
+  return `/api/workspaces/${workspaceId}/labels/${labelId}`;
+};
+
+/**
+ * メンバーなら誰でも実行できる。同じWorkspace内の重複は422。
+ * ラベルにversionはなく、後から保存した内容が残る。付けているタスクのversionは進めない。
+ * @summary ラベルの名前と色を変更する
+ */
+export const updateLabel = async (
+  workspaceId: string,
+  labelId: string,
+  labelInput: LabelInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<updateLabelResponseSuccess> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return customFetch<updateLabelResponseSuccess>(getUpdateLabelUrl(workspaceId, labelId), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(labelInput),
+  });
+};
+
+export const getUpdateLabelMutationKey = () => ["updateLabel"] as const;
+
+export const getUpdateLabelMutationOptions = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateLabel>>,
+    TError,
+    UpdateLabelMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateLabel>>,
+  TError,
+  UpdateLabelMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateLabelMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateLabel>>,
+    UpdateLabelMutationVariables
+  > = (props) => {
+    const { workspaceId, labelId, data } = props ?? {};
+
+    return updateLabel(workspaceId, labelId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateLabelMutationResult = NonNullable<Awaited<ReturnType<typeof updateLabel>>>;
+export type UpdateLabelMutationBody = LabelInput;
+export type UpdateLabelMutationError = ErrorType<
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | ValidationFailedResponse
+  | InternalErrorResponse
+>;
+export type UpdateLabelMutationVariables = {
+  workspaceId: string;
+  labelId: string;
+  data: LabelInput;
+};
+
+/**
+ * @summary ラベルの名前と色を変更する
+ */
+export const useUpdateLabel = <
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateLabel>>,
+      TError,
+      UpdateLabelMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateLabel>>,
+  TError,
+  UpdateLabelMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateLabelMutationOptions(options), queryClient);
+};
+export type deleteLabelResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteLabelResponse401 = {
+  data: UnauthorizedResponse;
+  status: 401;
+};
+
+export type deleteLabelResponse403 = {
+  data: ForbiddenResponse;
+  status: 403;
+};
+
+export type deleteLabelResponse404 = {
+  data: NotFoundResponse;
+  status: 404;
+};
+
+export type deleteLabelResponse500 = {
+  data: InternalErrorResponse;
+  status: 500;
+};
+
+export type deleteLabelResponseSuccess = deleteLabelResponse204 & {
+  headers: Headers;
+};
+export type deleteLabelResponseError = (
+  | deleteLabelResponse401
+  | deleteLabelResponse403
+  | deleteLabelResponse404
+  | deleteLabelResponse500
+) & {
+  headers: Headers;
+};
+
+export const getDeleteLabelUrl = (workspaceId: string, labelId: string) => {
+  return `/api/workspaces/${workspaceId}/labels/${labelId}`;
+};
+
+/**
+ * メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
+ * @summary ラベルを削除する
+ */
+export const deleteLabel = async (
+  workspaceId: string,
+  labelId: string,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<deleteLabelResponseSuccess> => {
+  return customFetch<deleteLabelResponseSuccess>(getDeleteLabelUrl(workspaceId, labelId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteLabelMutationKey = () => ["deleteLabel"] as const;
+
+export const getDeleteLabelMutationOptions = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteLabel>>,
+    TError,
+    DeleteLabelMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteLabel>>,
+  TError,
+  DeleteLabelMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteLabelMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteLabel>>,
+    DeleteLabelMutationVariables
+  > = (props) => {
+    const { workspaceId, labelId } = props ?? {};
+
+    return deleteLabel(workspaceId, labelId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteLabelMutationResult = NonNullable<Awaited<ReturnType<typeof deleteLabel>>>;
+
+export type DeleteLabelMutationError = ErrorType<
+  UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
+>;
+export type DeleteLabelMutationVariables = { workspaceId: string; labelId: string };
+
+/**
+ * @summary ラベルを削除する
+ */
+export const useDeleteLabel = <
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteLabel>>,
+      TError,
+      DeleteLabelMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteLabel>>,
+  TError,
+  DeleteLabelMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteLabelMutationOptions(options), queryClient);
+};

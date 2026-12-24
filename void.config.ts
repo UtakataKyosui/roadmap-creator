@@ -8,6 +8,9 @@ export default defineConfig({
     workers_dev: true,
     preview_urls: false,
     routes: [],
+    // 過去のログはWorkers Logsで見る。招待URLのトークンがURLに含まれるため、
+    // リクエストURLを記録するinvocation logsは出さない（docs/deployment.md）。
+    observability: { enabled: true, logs: { enabled: true, invocation_logs: false } },
     d1_databases: [
       {
         binding: "DB",

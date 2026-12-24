@@ -14,6 +14,7 @@ import { ApiError } from "@/api/http";
 import { BrandedPanel } from "@/components/layout/Brand";
 import { ErrorState, LoadingState, Notice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
+import { findFirstRoadmap } from "@roadmapper/domain/first-roadmap";
 import { INVITATION_STATUS_LABEL } from "@roadmapper/domain/invitation";
 
 const unusable = {
@@ -34,22 +35,26 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
   const [joinError, setJoinError] = useState<unknown>();
   const data = preview.data?.status === 200 ? preview.data.data : undefined;
 
-  // 参加後は、共有されたワークスペースの最初のロードマップを開く。なければメンバー画面へ。
+  // 参加後は、共有されたワークスペースの最初のロードマップを開く。なければワークスペースの一覧へ。
   const open = async (workspaceId: string) => {
     await queryClient.invalidateQueries();
     const projects = await queryClient.fetchQuery(getListProjectsQueryOptions(workspaceId));
-    const project = projects.status === 200 ? projects.data.find((p) => !p.archivedAt) : undefined;
-    const roadmaps = project
-      ? await queryClient.fetchQuery(getListRoadmapsQueryOptions(workspaceId, project.id))
-      : undefined;
-    const roadmap = roadmaps?.status === 200 ? roadmaps.data.find((r) => !r.archivedAt) : undefined;
-    if (project && roadmap) {
+    const found = await findFirstRoadmap(
+      projects.status === 200 ? projects.data : [],
+      async (project) => {
+        const response = await queryClient.fetchQuery(
+          getListRoadmapsQueryOptions(workspaceId, project.id),
+        );
+        return response.status === 200 ? response.data : [];
+      },
+    );
+    if (found) {
       await navigate({
         to: "/w/$workspaceId/p/$projectId/r/$roadmapId/board",
-        params: { workspaceId, projectId: project.id, roadmapId: roadmap.id },
+        params: { workspaceId, projectId: found.project.id, roadmapId: found.roadmap.id },
       });
     } else {
-      await navigate({ to: "/w/$workspaceId/members", params: { workspaceId } });
+      await navigate({ to: "/workspaces" });
     }
   };
 

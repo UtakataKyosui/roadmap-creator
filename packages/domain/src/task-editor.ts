@@ -45,6 +45,16 @@ const changedEntries = (original: TaskCreate, input: TaskCreate) => {
 export const isTaskInputChanged = (original: TaskCreate, input: TaskCreate) =>
   changedEntries(original, input).length > 0;
 
+// 削除されたラベルを選択から外す。開いたままの画面が、見えないラベルを比べたり送ったりしないようにする。
+// 一覧を取得できていないときは、何も外さない。
+export const withKnownLabels = <T extends { labelIds?: string[] }>(
+  input: T,
+  known: ReadonlySet<string> | undefined,
+): T =>
+  known && input.labelIds
+    ? { ...input, labelIds: input.labelIds.filter((id) => known.has(id)) }
+    : input;
+
 // レスポンスから監査情報を送らず、変更された入力だけをPATCHする。
 export const taskPatch = (current: Task, input: TaskCreate): TaskUpdate => ({
   version: current.version,

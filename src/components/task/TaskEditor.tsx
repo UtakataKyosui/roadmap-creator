@@ -5,14 +5,30 @@ import {
   CircleDot,
   Flag,
   RefreshCw,
+  Trash2,
   TriangleAlert,
   User,
   X,
 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
-import { useCreateTask, useGetTask, useUpdateTask } from "@/api/generated/endpoints/tasks/tasks";
+import { roadmapTasksOptions } from "@/api/roadmap-tasks";
+import {
+  useCreateTask,
+  useDeleteTask,
+  useGetTask,
+  useUpdateTask,
+} from "@/api/generated/endpoints/tasks/tasks";
 import type { Task, TaskCreate, TaskStatus } from "@roadmapper/api-contract/models";
 import { ApiError } from "@/api/http";
 import {
@@ -22,6 +38,7 @@ import {
   taskInput,
   taskPatch,
   validateTaskInput,
+  withKnownLabels,
 } from "@roadmapper/domain/task-editor";
 import {
   PRIORITY_LABEL,
@@ -31,7 +48,9 @@ import {
   progressPercent,
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
+import { keepFocus } from "@/lib/keep-focus";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
+import { LabelManager } from "./LabelManager";
 import { TaskComments } from "./TaskComments";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { fieldClass } from "@roadmapper/ui/lib/field";
@@ -40,12 +59,16 @@ import { cn } from "@roadmapper/ui/lib/utils";
 export type TaskScope = { workspaceId: string; roadmapId: string };
 export type EditorSelection = { taskId: string } | { status: TaskStatus };
 
+const taskTitle = (id: string | null | undefined) =>
+  id ? document.querySelector<HTMLElement>(`[data-task-title="${id}"]`) : null;
+
 function Modal({
   title,
   children,
   onClose,
   busy,
   confirm,
+  returnFocus,
 }: {
   title: string;
   children: ReactNode;
@@ -53,16 +76,24 @@ function Modal({
   onClose: () => void;
   busy: boolean;
   confirm: ReactNode;
+  // 閉じた後のフォーカス先。起動した部品を受け取る。
+  returnFocus: (trigger: HTMLElement | null) => HTMLElement | null;
 }) {
+  const returnRef = useRef(returnFocus);
+  useLayoutEffect(() => {
+    returnRef.current = returnFocus;
+  });
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current!;
-    const trigger = document.activeElement;
+    const active = document.activeElement;
+    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
     dialog.showModal();
     return () => {
       dialog.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+      // 保存後の再描画は閉じた後に届き、起動した部品が作り直されることがある。
+      keepFocus(() => returnRef.current(trigger));
     };
   }, []);
   // 保存中は入力欄が無効になりフォーカスがdialogの外へ外れるため、documentでEscapeを止める。
@@ -137,6 +168,110 @@ function DiscardConfirm({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: 
   );
 }
 
+// 削除後のフォーカス先。次のカード、なければ前のカード、どちらもなければ「ステップを追加」。
+// カードが消える前に、隣のタスクを覚えておく。
+const focusAfterDelete = (taskId: string) => {
+  const ids = [...document.querySelectorAll<HTMLElement>("[data-task-title]")].map(
+    (element) => element.dataset.taskTitle,
+  );
+  const at = ids.indexOf(taskId);
+  const neighbor = at < 0 ? undefined : (ids[at + 1] ?? ids[at - 1]);
+  return () =>
+    document.querySelector<HTMLElement>(`[data-task-title="${neighbor}"]`) ??
+    document.querySelector<HTMLElement>("[data-add-task]");
+};
+
+function DeleteConfirm({
+  scope,
+  task,
+  unsaved,
+  onBusy,
+  onKeep,
+  onDeleted,
+}: {
+  scope: TaskScope;
+  task: Task;
+  // 削除すると失われる、保存していない入力やメモがあるか。
+  unsaved: boolean;
+  onBusy: (busy: boolean) => void;
+  onKeep: () => void;
+  onDeleted: (focusTarget: () => HTMLElement | null) => void;
+}) {
+  const messageId = useId();
+  const keepRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => keepRef.current?.focus(), []);
+  const client = useQueryClient();
+  const remove = useDeleteTask();
+  const submitting = useRef(false);
+  const [pending, setPending] = useState(false);
+  const submit = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setPending(true);
+    onBusy(true);
+    try {
+      const focusTarget = focusAfterDelete(task.id);
+      await remove.mutateAsync({ ...scope, taskId: task.id });
+      // 一覧の再取得に失敗しても、削除したカードを残さない。
+      const { queryKey } = roadmapTasksOptions(scope.workspaceId, scope.roadmapId);
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, (tasks) => tasks?.filter((item) => item.id !== task.id));
+      await invalidateTasks(client, scope.workspaceId, scope.roadmapId);
+      onDeleted(focusTarget);
+    } catch {
+      // 理由は remove.error で表示する。タスクと入力は残す。
+    } finally {
+      submitting.current = false;
+      setPending(false);
+      onBusy(false);
+    }
+  };
+  return (
+    <div
+      role="alertdialog"
+      aria-label="学習ステップの削除の確認"
+      aria-describedby={messageId}
+      className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-danger/30 bg-danger-tint px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="min-w-0 flex-1 basis-56 space-y-1 text-[13px] text-danger">
+        <p id={messageId} className="break-words">
+          「{task.title}」を削除しますか？学習メモも削除され、元に戻せません。
+          {unsaved && "保存していない入力と書きかけのメモも失われます。"}
+        </p>
+        {remove.error && (
+          <p role="alert" className="font-semibold">
+            削除できませんでした。{apiErrorMessage(remove.error)}
+          </p>
+        )}
+      </div>
+      {/* 削除中もフォーカスをダイアログの中に残すため、disabledにはしない。 */}
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        ref={keepRef}
+        className="aria-disabled:opacity-50"
+        aria-disabled={pending}
+        onClick={() => {
+          if (!submitting.current) onKeep();
+        }}
+      >
+        やめる
+      </Button>
+      <Button
+        type="button"
+        variant="destructive"
+        size="lg"
+        className="aria-disabled:opacity-50"
+        aria-disabled={pending}
+        onClick={() => void submit()}
+      >
+        {pending ? "削除中…" : "削除する"}
+      </Button>
+    </div>
+  );
+}
+
 export function TaskEditor({
   scope,
   selection,
@@ -150,13 +285,26 @@ export function TaskEditor({
   const [formDirty, setFormDirty] = useState(false);
   const [draft, setDraft] = useState("");
   const [asked, setAsked] = useState(false);
+  const [deleting, setDeleting] = useState<Task | null>(null);
+  const focusAfterClose = useRef<(() => HTMLElement | null) | null>(null);
   const dirty = formDirty || draft.trim() !== "";
   // 確認の間に投稿が終わるなど、失う入力がなくなれば確認も消す。
   const confirming = asked && dirty;
+  const asking = confirming || deleting !== null;
   const focused = useRef<Element | null>(null);
+  // 開いている、または追加したタスク。起動した部品がなくなったら、このタスクのタイトルへ戻す。
+  const taskId = useRef("taskId" in selection ? selection.taskId : null);
+  const returnFocus = (trigger: HTMLElement | null) => {
+    // 削除したときは、起動した部品ではなく隣のタスクへ移す。
+    if (focusAfterClose.current) return focusAfterClose.current();
+    if (trigger?.isConnected) return trigger;
+    // 一覧の再取得に失敗するとタイトルもなくなるため、最後は追加ボタンへ戻す。
+    return taskTitle(taskId.current) ?? document.querySelector<HTMLElement>("[data-add-task]");
+  };
   // Escape・閉じる・キャンセルの共通処理。確認中のEscapeは編集に戻る。
   const requestClose = () => {
-    if (confirming) setAsked(false);
+    if (deleting) setDeleting(null);
+    else if (confirming) setAsked(false);
     else if (dirty) {
       focused.current = document.activeElement;
       setAsked(true);
@@ -164,24 +312,55 @@ export function TaskEditor({
   };
   // 確認の間は入力欄がinertになりフォーカスを失う。編集に戻ったら元の位置へ戻す。
   useEffect(() => {
-    if (confirming) return;
+    if (asking) return;
     if (focused.current instanceof HTMLElement) focused.current.focus();
     focused.current = null;
-  }, [confirming]);
-  const form = { scope, onClose, onCancel: requestClose, onBusy: setBusy, onDirty: setFormDirty };
+  }, [asking]);
+  const form = {
+    scope,
+    onClose,
+    onCancel: requestClose,
+    onBusy: setBusy,
+    onDirty: setFormDirty,
+    onDelete: (task: Task) => {
+      focused.current = document.activeElement;
+      setDeleting(task);
+    },
+  };
   return (
     <Modal
       title={"taskId" in selection ? "学習ステップを編集" : "学習ステップを追加"}
       busy={busy}
+      returnFocus={returnFocus}
       onClose={requestClose}
       confirm={
-        confirming ? <DiscardConfirm onKeep={() => setAsked(false)} onDiscard={onClose} /> : null
+        deleting ? (
+          <DeleteConfirm
+            scope={scope}
+            task={deleting}
+            unsaved={dirty}
+            onBusy={setBusy}
+            onKeep={() => setDeleting(null)}
+            onDeleted={(focusTarget) => {
+              focusAfterClose.current = focusTarget;
+              onClose();
+            }}
+          />
+        ) : confirming ? (
+          <DiscardConfirm onKeep={() => setAsked(false)} onDiscard={onClose} />
+        ) : null
       }
     >
       {"taskId" in selection ? (
         <TaskDetail {...form} taskId={selection.taskId} draft={draft} onDraft={setDraft} />
       ) : (
-        <TaskForm {...form} status={selection.status} />
+        <TaskForm
+          {...form}
+          status={selection.status}
+          onCreated={(id) => {
+            taskId.current = id;
+          }}
+        />
       )}
     </Modal>
   );
@@ -195,6 +374,8 @@ type FormProps = {
   onCancel: () => void;
   onBusy: (busy: boolean) => void;
   onDirty: (dirty: boolean) => void;
+  // 削除の確認を求める。
+  onDelete: (task: Task) => void;
 };
 
 function TaskDetail({
@@ -262,6 +443,16 @@ function TaskDetail({
   );
 }
 
+// 呼ぶと数が1増え、返した関数で戻る。1つでも残っていれば true。
+function useHeld() {
+  const [count, setCount] = useState(0);
+  const hold = useCallback(() => {
+    setCount((value) => value + 1);
+    return () => setCount((value) => value - 1);
+  }, []);
+  return [count > 0, hold] as const;
+}
+
 function TaskForm({
   scope,
   task,
@@ -270,19 +461,25 @@ function TaskForm({
   onCancel,
   onBusy,
   onDirty,
+  onDelete,
   onReload,
+  onCreated,
 }: FormProps & {
   task?: Task;
   status?: TaskStatus;
   onReload?: () => Promise<void>;
+  onCreated?: (taskId: string) => void;
 }) {
   // 再取得でフォームを自動的に置き換えず、編集開始時のversionと値を保持する。
   const [original] = useState(task);
   const [initial] = useState<TaskCreate>(() => (task ? taskInput(task) : initialTaskInput(status)));
   const [input, setInput] = useState(initial);
-  const dirty = isTaskInputChanged(initial, input);
-  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
-  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
+  const [labelDraft, holdLabelDraft] = useHeld();
+  const [labelRequest, holdLabelRequest] = useHeld();
+  // ラベルの入力が残っていて保存を止めた。残りがなくなれば案内も消す。
+  const [draftBlocked, setDraftBlocked] = useState(false);
+  const [labelPanelOpen, setLabelPanelOpen] = useState(false);
+  if (draftBlocked && !labelDraft) setDraftBlocked(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const submitting = useRef(false);
@@ -292,6 +489,15 @@ function TaskForm({
   const create = useCreateTask();
   const update = useUpdateTask();
   const options = useWorkspaceOptions(scope.workspaceId);
+  const known =
+    options.isPending || options.error
+      ? undefined
+      : new Set(options.labels.map((label) => label.id));
+  const dirty =
+    labelDraft ||
+    isTaskInputChanged(withKnownLabels(initial, known), withKnownLabels(input, known));
+  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
+  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
   const failure = create.error ?? update.error;
   const pending = create.isPending || update.isPending || reloading;
   useEffect(() => {
@@ -316,7 +522,20 @@ function TaskForm({
   const change = <K extends keyof TaskCreate>(key: K, value: TaskCreate[K]) =>
     setInput((current) => ({ ...current, [key]: value }));
   const submit = async () => {
-    if (submitting.current) return;
+    // 追加したラベルにチェックが入る前に保存しない。
+    if (submitting.current || labelRequest) return;
+    // 閉じると失われるため、追加・保存していないラベルの入力があれば保存しない。
+    if (labelDraft) {
+      // 閉じている欄を開いてからフォーカスを移すため、先に描画する。
+      flushSync(() => {
+        setDraftBlocked(true);
+        setLabelPanelOpen(true);
+      });
+      const draft = titleRef.current?.form?.querySelector<HTMLElement>("[data-label-draft]");
+      draft?.focus();
+      draft?.scrollIntoView({ block: "center" });
+      return;
+    }
     const result = validateTaskInput(input);
     if (!result.success) {
       setErrors(
@@ -335,13 +554,17 @@ function TaskForm({
     setReloading(true);
     setErrors({});
     try {
-      if (original)
-        await update.mutateAsync({
-          ...scope,
-          taskId: original.id,
-          data: taskPatch(original, result.data),
-        });
-      else await create.mutateAsync({ ...scope, data: result.data });
+      let data = result.data;
+      let base = original;
+      // ラベルを送るときは一覧を取り直し、開いた後に削除されたものを外す。
+      if (original ? taskPatch(original, data).labelIds : data.labelIds?.length) {
+        const saved = await options.refetchLabels();
+        data = withKnownLabels(data, saved);
+        base = original && withKnownLabels(original, saved);
+      }
+      if (base)
+        await update.mutateAsync({ ...scope, taskId: base.id, data: taskPatch(base, data) });
+      else onCreated?.((await create.mutateAsync({ ...scope, data })).data.id);
       await invalidateTasks(client, scope.workspaceId, scope.roadmapId, original?.id);
       onClose();
     } catch (error) {
@@ -600,18 +823,49 @@ function TaskForm({
               )}
             </div>
             {message("labelIds")}
+            <LabelManager
+              workspaceId={scope.workspaceId}
+              labels={options.labels}
+              holdDraft={holdLabelDraft}
+              holdRequest={holdLabelRequest}
+              requesting={labelRequest}
+              blocked={draftBlocked}
+              open={labelPanelOpen}
+              onOpenChange={setLabelPanelOpen}
+              onCreated={(id) =>
+                setInput((current) => ({
+                  ...current,
+                  labelIds: [...(current.labelIds ?? []), id],
+                }))
+              }
+            />
           </fieldset>
         </fieldset>
       </div>
       <div className="sticky bottom-0 z-10 flex justify-end gap-2 border-t bg-surface px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+        {original && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="mr-auto text-danger"
+            disabled={pending}
+            onClick={() => onDelete(original)}
+          >
+            <Trash2 aria-hidden />
+            削除
+          </Button>
+        )}
         <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>
           キャンセル
         </Button>
         <Button
           type="submit"
           size="lg"
-          className="px-4"
+          className="px-4 aria-disabled:opacity-50"
           disabled={pending || options.isPending || !!options.error}
+          // disabledにするとフォーカスが外れるため、押せないことだけを伝えてsubmitで止める。
+          aria-disabled={labelRequest || undefined}
         >
           {pending ? "保存中…" : original ? "保存" : "作成"}
         </Button>

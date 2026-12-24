@@ -27,6 +27,7 @@ import { Route as ApiWorkspacesWorkspaceIdMembersRouteImport } from './routes/ap
 import { Route as ApiWorkspacesWorkspaceIdProjectsRouteImport } from './routes/api/workspaces.$workspaceId.projects'
 import { Route as WWorkspaceIdPProjectIdRouteImport } from './routes/w.$workspaceId.p.$projectId'
 import { Route as ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteImport } from './routes/api/workspaces.$workspaceId.invitations.$invitationId'
+import { Route as ApiWorkspacesWorkspaceIdLabelsLabelIdRouteImport } from './routes/api/workspaces.$workspaceId.labels.$labelId'
 import { Route as ApiWorkspacesWorkspaceIdProjectsProjectIdRouteImport } from './routes/api/workspaces.$workspaceId.projects.$projectId'
 import { Route as ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteImport } from './routes/api/workspaces.$workspaceId.roadmaps.$roadmapId'
 import { Route as WWorkspaceIdPProjectIdIndexRouteImport } from './routes/w.$workspaceId.p.$projectId.index'
@@ -139,6 +140,12 @@ const ApiWorkspacesWorkspaceIdInvitationsInvitationIdRoute =
     path: '/$invitationId',
     getParentRoute: () => ApiWorkspacesWorkspaceIdInvitationsRoute,
   } as any)
+const ApiWorkspacesWorkspaceIdLabelsLabelIdRoute =
+  ApiWorkspacesWorkspaceIdLabelsLabelIdRouteImport.update({
+    id: '/$labelId',
+    path: '/$labelId',
+    getParentRoute: () => ApiWorkspacesWorkspaceIdLabelsRoute,
+  } as any)
 const ApiWorkspacesWorkspaceIdProjectsProjectIdRoute =
   ApiWorkspacesWorkspaceIdProjectsProjectIdRouteImport.update({
     id: '/$projectId',
@@ -244,11 +251,12 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
   '/api/invitations/$token/accept': typeof ApiInvitationsTokenAcceptRoute
   '/api/workspaces/$workspaceId/invitations': typeof ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren
-  '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRoute
+  '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
   '/api/workspaces/$workspaceId/members': typeof ApiWorkspacesWorkspaceIdMembersRoute
   '/api/workspaces/$workspaceId/projects': typeof ApiWorkspacesWorkspaceIdProjectsRouteWithChildren
   '/w/$workspaceId/p/$projectId': typeof WWorkspaceIdPProjectIdRouteWithChildren
   '/api/workspaces/$workspaceId/invitations/$invitationId': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteWithChildren
+  '/api/workspaces/$workspaceId/labels/$labelId': typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRoute
   '/api/workspaces/$workspaceId/projects/$projectId': typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRouteWithChildren
   '/api/workspaces/$workspaceId/roadmaps/$roadmapId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteWithChildren
   '/w/$workspaceId/p/$projectId/': typeof WWorkspaceIdPProjectIdIndexRoute
@@ -278,10 +286,11 @@ export interface FileRoutesByTo {
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
   '/api/invitations/$token/accept': typeof ApiInvitationsTokenAcceptRoute
   '/api/workspaces/$workspaceId/invitations': typeof ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren
-  '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRoute
+  '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
   '/api/workspaces/$workspaceId/members': typeof ApiWorkspacesWorkspaceIdMembersRoute
   '/api/workspaces/$workspaceId/projects': typeof ApiWorkspacesWorkspaceIdProjectsRouteWithChildren
   '/api/workspaces/$workspaceId/invitations/$invitationId': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteWithChildren
+  '/api/workspaces/$workspaceId/labels/$labelId': typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRoute
   '/api/workspaces/$workspaceId/projects/$projectId': typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRouteWithChildren
   '/api/workspaces/$workspaceId/roadmaps/$roadmapId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteWithChildren
   '/w/$workspaceId/p/$projectId': typeof WWorkspaceIdPProjectIdIndexRoute
@@ -312,11 +321,12 @@ export interface FileRoutesById {
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
   '/api/invitations/$token/accept': typeof ApiInvitationsTokenAcceptRoute
   '/api/workspaces/$workspaceId/invitations': typeof ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren
-  '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRoute
+  '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
   '/api/workspaces/$workspaceId/members': typeof ApiWorkspacesWorkspaceIdMembersRoute
   '/api/workspaces/$workspaceId/projects': typeof ApiWorkspacesWorkspaceIdProjectsRouteWithChildren
   '/w/$workspaceId/p/$projectId': typeof WWorkspaceIdPProjectIdRouteWithChildren
   '/api/workspaces/$workspaceId/invitations/$invitationId': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteWithChildren
+  '/api/workspaces/$workspaceId/labels/$labelId': typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRoute
   '/api/workspaces/$workspaceId/projects/$projectId': typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRouteWithChildren
   '/api/workspaces/$workspaceId/roadmaps/$roadmapId': typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteWithChildren
   '/w/$workspaceId/p/$projectId/': typeof WWorkspaceIdPProjectIdIndexRoute
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/api/workspaces/$workspaceId/projects'
     | '/w/$workspaceId/p/$projectId'
     | '/api/workspaces/$workspaceId/invitations/$invitationId'
+    | '/api/workspaces/$workspaceId/labels/$labelId'
     | '/api/workspaces/$workspaceId/projects/$projectId'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId'
     | '/w/$workspaceId/p/$projectId/'
@@ -386,6 +397,7 @@ export interface FileRouteTypes {
     | '/api/workspaces/$workspaceId/members'
     | '/api/workspaces/$workspaceId/projects'
     | '/api/workspaces/$workspaceId/invitations/$invitationId'
+    | '/api/workspaces/$workspaceId/labels/$labelId'
     | '/api/workspaces/$workspaceId/projects/$projectId'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId'
     | '/w/$workspaceId/p/$projectId'
@@ -420,6 +432,7 @@ export interface FileRouteTypes {
     | '/api/workspaces/$workspaceId/projects'
     | '/w/$workspaceId/p/$projectId'
     | '/api/workspaces/$workspaceId/invitations/$invitationId'
+    | '/api/workspaces/$workspaceId/labels/$labelId'
     | '/api/workspaces/$workspaceId/projects/$projectId'
     | '/api/workspaces/$workspaceId/roadmaps/$roadmapId'
     | '/w/$workspaceId/p/$projectId/'
@@ -578,6 +591,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteImport
       parentRoute: typeof ApiWorkspacesWorkspaceIdInvitationsRoute
     }
+    '/api/workspaces/$workspaceId/labels/$labelId': {
+      id: '/api/workspaces/$workspaceId/labels/$labelId'
+      path: '/$labelId'
+      fullPath: '/api/workspaces/$workspaceId/labels/$labelId'
+      preLoaderRoute: typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRouteImport
+      parentRoute: typeof ApiWorkspacesWorkspaceIdLabelsRoute
+    }
     '/api/workspaces/$workspaceId/projects/$projectId': {
       id: '/api/workspaces/$workspaceId/projects/$projectId'
       path: '/$projectId'
@@ -709,6 +729,21 @@ const ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren =
     ApiWorkspacesWorkspaceIdInvitationsRouteChildren,
   )
 
+interface ApiWorkspacesWorkspaceIdLabelsRouteChildren {
+  ApiWorkspacesWorkspaceIdLabelsLabelIdRoute: typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRoute
+}
+
+const ApiWorkspacesWorkspaceIdLabelsRouteChildren: ApiWorkspacesWorkspaceIdLabelsRouteChildren =
+  {
+    ApiWorkspacesWorkspaceIdLabelsLabelIdRoute:
+      ApiWorkspacesWorkspaceIdLabelsLabelIdRoute,
+  }
+
+const ApiWorkspacesWorkspaceIdLabelsRouteWithChildren =
+  ApiWorkspacesWorkspaceIdLabelsRoute._addFileChildren(
+    ApiWorkspacesWorkspaceIdLabelsRouteChildren,
+  )
+
 interface ApiWorkspacesWorkspaceIdProjectsProjectIdRouteChildren {
   ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRoute: typeof ApiWorkspacesWorkspaceIdProjectsProjectIdRoadmapsRoute
 }
@@ -804,7 +839,7 @@ const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteWithChildren =
 
 interface ApiWorkspacesWorkspaceIdRouteChildren {
   ApiWorkspacesWorkspaceIdInvitationsRoute: typeof ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren
-  ApiWorkspacesWorkspaceIdLabelsRoute: typeof ApiWorkspacesWorkspaceIdLabelsRoute
+  ApiWorkspacesWorkspaceIdLabelsRoute: typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
   ApiWorkspacesWorkspaceIdMembersRoute: typeof ApiWorkspacesWorkspaceIdMembersRoute
   ApiWorkspacesWorkspaceIdProjectsRoute: typeof ApiWorkspacesWorkspaceIdProjectsRouteWithChildren
   ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRoute: typeof ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdRouteWithChildren
@@ -814,7 +849,8 @@ const ApiWorkspacesWorkspaceIdRouteChildren: ApiWorkspacesWorkspaceIdRouteChildr
   {
     ApiWorkspacesWorkspaceIdInvitationsRoute:
       ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren,
-    ApiWorkspacesWorkspaceIdLabelsRoute: ApiWorkspacesWorkspaceIdLabelsRoute,
+    ApiWorkspacesWorkspaceIdLabelsRoute:
+      ApiWorkspacesWorkspaceIdLabelsRouteWithChildren,
     ApiWorkspacesWorkspaceIdMembersRoute: ApiWorkspacesWorkspaceIdMembersRoute,
     ApiWorkspacesWorkspaceIdProjectsRoute:
       ApiWorkspacesWorkspaceIdProjectsRouteWithChildren,

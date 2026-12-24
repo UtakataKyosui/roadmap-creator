@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { generateKeyBetween } from "fractional-indexing";
-import { ArrowDown, ArrowUp, ChevronDown, Plus, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
@@ -11,15 +11,23 @@ import { columnTasks, moveDestination } from "@roadmapper/domain/task-position";
 import { STATUS_LABEL, TASK_STATUSES } from "@roadmapper/domain/task";
 import { useLocalToday } from "@/hooks/use-local-today";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
+import { keepFocus } from "@/lib/keep-focus";
 import { ViewToolbar } from "@/components/layout/AppShell";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { StatusDot } from "@roadmapper/ui/task/badges";
 import { TaskCard } from "@roadmapper/ui/task/TaskCard";
+import { StatusMenu } from "./StatusMenu";
 import { TaskEditor, type EditorSelection, type TaskScope } from "./TaskEditor";
 
-type Move = { taskId: string; status: TaskStatus; index: number };
+// control はキーボードでも操作できる部品。移動後に同じカードの同じ部品へフォーカスを戻す。
+type Move = {
+  taskId: string;
+  status: TaskStatus;
+  index: number;
+  control?: "up" | "down" | "status";
+};
 
 export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialToday: string }) {
   const client = useQueryClient();
@@ -31,6 +39,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
   const [dragging, setDragging] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ error: unknown; move: Move } | null>(null);
   const [moving, setMoving] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   const locked = useRef(false);
   const today = useLocalToday(initialToday);
 
@@ -39,6 +48,9 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
     locked.current = true;
     setMoving(true);
     setFailure(null);
+    setAnnouncement("");
+    const { control, taskId } = command;
+    if (control) keepFocus(() => document.getElementById(`${control}-${taskId}`));
     await client.cancelQueries({ queryKey: queryOptions.queryKey });
     const before = client.getQueryData(queryOptions.queryKey) ?? [];
     const task = before.find((t) => t.id === command.taskId);
@@ -52,15 +64,19 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
       const lower = before.find((t) => t.id === destination.beforeTaskId)?.sortOrder ?? null;
       const upper = before.find((t) => t.id === destination.afterTaskId)?.sortOrder ?? null;
       const sortOrder = generateKeyBetween(lower, upper);
-      client.setQueryData(
-        queryOptions.queryKey,
-        before.map((t) => (t.id === task.id ? { ...t, status: command.status, sortOrder } : t)),
+      const moved = before.map((t) =>
+        t.id === task.id ? { ...t, status: command.status, sortOrder } : t,
       );
+      client.setQueryData(queryOptions.queryKey, moved);
       await update.mutateAsync({
         ...scope,
         taskId: task.id,
         data: { version: task.version, ...destination },
       });
+      const at = columnTasks(moved, command.status).findIndex((t) => t.id === task.id) + 1;
+      setAnnouncement(
+        `「${task.title}」を${STATUS_LABEL[command.status]}の${at}番目へ移動しました。`,
+      );
     } catch (error) {
       client.setQueryData(queryOptions.queryKey, before);
       setFailure({ error, move: command });
@@ -79,18 +95,29 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
       <ViewToolbar
         title="学習ステップ"
         actions={
-          <Button onClick={() => setSelection({ status: "todo" })} disabled={moving}>
+          <Button
+            data-add-task
+            aria-disabled={moving}
+            className="aria-disabled:opacity-50"
+            onClick={() => {
+              if (!locked.current) setSelection({ status: "todo" });
+            }}
+          >
             <Plus aria-hidden />
             ステップを追加
           </Button>
         }
       >
         <p className="text-[13px] text-muted-foreground max-md:hidden">
-          つまみをドラッグするか、カード下の選択欄でステータスを変えられます。
+          つまみをドラッグするか、カード下のメニューでステータスを変えられます。
         </p>
       </ViewToolbar>
       <main className="flex flex-1 flex-col gap-3 px-(--gutter) pb-7">
         {query.error && <RefetchNotice error={query.error} onRetry={() => void query.refetch()} />}
+        {/* 移動の結果を読み上げる。内容の追加を伝えるため、常に置いておく。 */}
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
         {moving && (
           <Notice tone="progress" role="status">
             移動を保存中…
@@ -189,56 +216,55 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                         }}
                         footer={
                           <div className="flex items-center gap-1">
-                            <label className="sr-only" htmlFor={`status-${task.id}`}>
-                              「{task.title}」のステータス
-                            </label>
-                            <span className="relative">
-                              <select
-                                id={`status-${task.id}`}
-                                value={task.status}
-                                disabled={moving}
-                                className="h-7 appearance-none rounded-sm border bg-surface pr-6 pl-2 text-xs text-muted-foreground hover:border-border-strong"
-                                onChange={(e) => {
-                                  const next = TASK_STATUSES.find((s) => s === e.target.value);
-                                  if (next)
-                                    void move({
-                                      taskId: task.id,
-                                      status: next,
-                                      index: columnTasks(tasks, next).length,
-                                    });
-                                }}
-                              >
-                                {TASK_STATUSES.map((s) => (
-                                  <option key={s} value={s}>
-                                    {STATUS_LABEL[s]}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown
-                                aria-hidden
-                                className="pointer-events-none absolute top-1/2 right-1.5 size-3 -translate-y-1/2 text-subtle-foreground"
-                              />
-                            </span>
+                            <StatusMenu
+                              id={`status-${task.id}`}
+                              title={task.title}
+                              status={task.status}
+                              locked={moving}
+                              onSelect={(next) =>
+                                void move({
+                                  taskId: task.id,
+                                  status: next,
+                                  index: columnTasks(tasks, next).length,
+                                  control: "status",
+                                })
+                              }
+                            />
                             <Button
+                              id={`up-${task.id}`}
                               variant="ghost"
                               size="icon-xs"
-                              className="ml-auto"
+                              className="ml-auto aria-disabled:opacity-50"
                               aria-label={`「${task.title}」を上へ`}
-                              disabled={moving || index === 0}
-                              onClick={() =>
-                                void move({ taskId: task.id, status, index: index - 1 })
-                              }
+                              aria-disabled={moving || index === 0}
+                              onClick={() => {
+                                if (index > 0)
+                                  void move({
+                                    taskId: task.id,
+                                    status,
+                                    index: index - 1,
+                                    control: "up",
+                                  });
+                              }}
                             >
                               <ArrowUp aria-hidden />
                             </Button>
                             <Button
+                              id={`down-${task.id}`}
                               variant="ghost"
                               size="icon-xs"
+                              className="aria-disabled:opacity-50"
                               aria-label={`「${task.title}」を下へ`}
-                              disabled={moving || index === column.length - 1}
-                              onClick={() =>
-                                void move({ taskId: task.id, status, index: index + 1 })
-                              }
+                              aria-disabled={moving || index === column.length - 1}
+                              onClick={() => {
+                                if (index < column.length - 1)
+                                  void move({
+                                    taskId: task.id,
+                                    status,
+                                    index: index + 1,
+                                    control: "down",
+                                  });
+                              }}
                             >
                               <ArrowDown aria-hidden />
                             </Button>
@@ -261,9 +287,11 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
                 )}
                 <Button
                   variant="ghost"
-                  className="w-full text-muted-foreground hover:bg-surface"
-                  disabled={moving}
-                  onClick={() => setSelection({ status })}
+                  className="w-full text-muted-foreground hover:bg-surface aria-disabled:opacity-50"
+                  aria-disabled={moving}
+                  onClick={() => {
+                    if (!locked.current) setSelection({ status });
+                  }}
                 >
                   <Plus aria-hidden />
                   ステップを追加

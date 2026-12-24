@@ -83,7 +83,7 @@ export const ListProjectsResponse = zod.array(ListProjectsResponseItem);
 
 /**
  * owner/adminのみ実行できる。versionが一致しない場合は409。
- * @summary Projectの名称を変更する
+ * @summary Projectの名称の変更、アーカイブと復元
  */
 export const UpdateProjectParams = zod.object({
   workspaceId: zod.uuid(),
@@ -92,13 +92,19 @@ export const UpdateProjectParams = zod.object({
 
 export const updateProjectBodyNameMax = 100;
 
-export const UpdateProjectBody = zod.object({
-  name: zod.string().min(1).max(updateProjectBodyNameMax),
-  version: zod
-    .int()
-    .min(1)
-    .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
-});
+export const UpdateProjectBody = zod
+  .object({
+    name: zod.string().min(1).max(updateProjectBodyNameMax).optional(),
+    archived: zod
+      .boolean()
+      .optional()
+      .describe("trueでアーカイブ、falseで復元する。省略は据え置き。"),
+    version: zod
+      .int()
+      .min(1)
+      .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
+  })
+  .describe("部分更新。未指定の項目は据え置く。versionが現在値と異なれば409を返す。");
 
 export const updateProjectResponseNameMax = 100;
 

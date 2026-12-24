@@ -50,7 +50,7 @@ export function MembersPage({
   const [issued, setIssued] = useState<InvitationIssued>();
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="app-shell flex h-dvh flex-col">
       <AppHeader trail={[workspace.name, "メンバー"]} workspace={workspace} project={project} />
       <main className="safe-inline flex min-h-0 flex-1 flex-col overflow-auto">
         <div className="page-column">
@@ -201,7 +201,13 @@ function InviteForm({
           ))}
         </select>
       </label>
-      <Button type="submit" size="lg" disabled={create.isPending || !email.trim()}>
+      {/* 送信後もフォーカスを失わないように、disabledにはしない。 */}
+      <Button
+        type="submit"
+        size="lg"
+        className="aria-disabled:opacity-50"
+        aria-disabled={create.isPending || !email.trim()}
+      >
         <UserPlus aria-hidden />
         {create.isPending ? "招待中…" : "招待する"}
       </Button>
@@ -331,8 +337,11 @@ function InvitationList({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={resend.isPending}
-                  onClick={() => act(invitation, "resend")}
+                  className="aria-disabled:opacity-50"
+                  aria-disabled={resend.isPending}
+                  onClick={() => {
+                    if (!resend.isPending) act(invitation, "resend");
+                  }}
                 >
                   <RefreshCw aria-hidden />
                   再送

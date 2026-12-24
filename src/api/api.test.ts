@@ -4,13 +4,20 @@ import { ApiError } from "./http";
 import type { Task } from "@roadmapper/api-contract/models";
 import { createQueryClient } from "./query-client";
 import {
+  cacheLabel,
   cacheProjectName,
+  cacheRoadmap,
   cacheWorkspaceName,
   invalidateRoadmaps,
   invalidateTasks,
   removeWorkspaceCache,
 } from "./cache";
+import { getListLabelsQueryKey } from "./generated/endpoints/labels/labels";
 import { getListProjectsQueryKey } from "./generated/endpoints/projects/projects";
+import {
+  getGetRoadmapQueryKey,
+  getListRoadmapsQueryKey,
+} from "./generated/endpoints/roadmaps/roadmaps";
 import {
   deleteWorkspace,
   getListWorkspacesQueryKey,
@@ -187,6 +194,56 @@ describe("生成されたquery/mutation", () => {
       data: [{ id: roadmapId, name: "プロジェクトの新名称", version: 2 }],
     });
     expect(client.getQueryState(getListMyTasksQueryKey())?.isInvalidated).toBe(true);
+    client.clear();
+  });
+
+  test("ラベルの作成・変更の応答は、再取得の前に一覧のキャッシュへ反映する", async () => {
+    const client = createQueryClient();
+    const key = getListLabelsQueryKey(workspaceId);
+    const label = {
+      id: "label-1",
+      workspaceId,
+      name: "基礎",
+      color: "#112233",
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+    };
+    client.setQueryData(key, { status: 200, headers: new Headers(), data: [label] });
+    const added = { ...label, id: "label-2", name: "応用" };
+    await cacheLabel(client, workspaceId, added);
+    expect(client.getQueryData(key)).toMatchObject({ data: [label, added] });
+    const renamed = { ...label, name: "入門" };
+    await cacheLabel(client, workspaceId, renamed);
+    expect(client.getQueryData(key)).toMatchObject({ data: [renamed, added] });
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    client.clear();
+  });
+
+  test("アーカイブの応答は、再取得の前に一覧と詳細のキャッシュへ反映する", async () => {
+    const client = createQueryClient();
+    const roadmap = {
+      id: roadmapId,
+      workspaceId,
+      projectId: "0190a000-0000-7000-8000-000000000098",
+      name: "目標",
+      description: null,
+      startDate: null,
+      dueDate: null,
+      archivedAt: null,
+      createdBy: "user",
+      version: 1,
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+    };
+    const listKey = getListRoadmapsQueryKey(workspaceId, roadmap.projectId);
+    const detailKey = getGetRoadmapQueryKey(workspaceId, roadmapId);
+    client.setQueryData(listKey, { status: 200, headers: new Headers(), data: [roadmap] });
+    client.setQueryData(detailKey, { status: 200, headers: new Headers(), data: roadmap });
+    const archived = { ...roadmap, archivedAt: task.updatedAt, version: 2 };
+    await cacheRoadmap(client, archived);
+    expect(client.getQueryData(listKey)).toMatchObject({ data: [archived] });
+    expect(client.getQueryData(detailKey)).toMatchObject({ data: archived });
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
     client.clear();
   });
 
