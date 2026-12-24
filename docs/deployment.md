@@ -53,7 +53,8 @@ Accessを通過してもseedユーザーは有効にならない。#13のGoogle�
 
 1. 配備先アカウントの Cloudflare ゾーンに、自分が所有する送信ドメインを用意する。
    既存のメールに影響しないよう、`mail.example.com` のようなメール用サブドメインを推奨する。
-2. 任意の宛先へ送るには Workers Paid プランと Email Sending の導入（onboarding）が必要。
+2. このアプリは受信ハンドラー（`email/`）を持たないため、送信には Cloudflare Email Sending を使う。任意の宛先へ送るには
+   Workers Paid プランと Email Sending の導入（onboarding）が必要。
 3. `void cloudflare login` を使うか、`CLOUDFLARE_API_TOKEN` に配備の権限に加えて
    **Zone Read** と **Email Sending Edit** を付ける（Global API Key は使えない）。CIのSecretsのトークンにも付ける。
 4. `deploy/prod/void.config.ts` に `email: { from: "<表示名> <<差出人アドレス>>" }` を `cloudflare` と並べて書く。
