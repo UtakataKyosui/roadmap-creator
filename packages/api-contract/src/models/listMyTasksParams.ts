@@ -12,18 +12,14 @@ import type { MyTaskDueFilter } from "./myTaskDueFilter";
 import type { TaskStatus } from "./taskStatus";
 
 export type ListMyTasksParams = {
-  /**
-   * 期限切れ・期限の判定に使う基準日。利用者のタイムゾーンの今日をクライアントが送り、すべての判定と集計で共通に使う。
-   */
+  /** 期限切れ・期限の判定に使う基準日。利用者のタイムゾーンの今日をクライアントが送り、すべての判定と集計で共通に使う。 */
   today: CalendarDate;
   /**
    * タイトルと説明の部分一致検索。
    * @maxLength 200
    */
   q?: string;
-  /**
-   * 指定したステータスのみ返す。複数指定はOR。
-   */
+  /** 指定したステータスのみ返す。複数指定はOR。 */
   status?: TaskStatus[];
   /**
    * 期限の絞り込み。複数指定はOR。

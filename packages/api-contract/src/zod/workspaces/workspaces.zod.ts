@@ -11,18 +11,22 @@ import * as zod from "zod";
  * 作成者をownerとして登録し、初期プロジェクト「マイプロジェクト」を作成する。すべてを同一トランザクションで保存する。
  * @summary Workspaceを作成する
  */
+export const createWorkspaceBodyNameMin = 1;
 export const createWorkspaceBodyNameMax = 100;
 
 export const CreateWorkspaceBody = zod.object({
-  name: zod.string().min(1).max(createWorkspaceBodyNameMax),
+  name: zod.string().min(createWorkspaceBodyNameMin).max(createWorkspaceBodyNameMax),
 });
 
+export const createWorkspaceResponseNameMin = 1;
 export const createWorkspaceResponseNameMax = 100;
+
+export const createWorkspaceResponseVersionMin = 1;
 
 export const CreateWorkspaceResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(createWorkspaceResponseNameMax),
+    name: zod.string().min(createWorkspaceResponseNameMin).max(createWorkspaceResponseNameMax),
     createdAt: zod.iso
       .datetime({ offset: true })
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
@@ -31,7 +35,7 @@ export const CreateWorkspaceResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(createWorkspaceResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("チームが共有する作業領域。共有境界であり、Label・Project・Membershipが属する。");
@@ -39,12 +43,15 @@ export const CreateWorkspaceResponse = zod
 /**
  * @summary ログイン中のユーザーが所属するWorkspace一覧
  */
+export const listWorkspacesResponseNameMin = 1;
 export const listWorkspacesResponseNameMax = 100;
+
+export const listWorkspacesResponseVersionMin = 1;
 
 export const ListWorkspacesResponseItem = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(listWorkspacesResponseNameMax),
+    name: zod.string().min(listWorkspacesResponseNameMin).max(listWorkspacesResponseNameMax),
     createdAt: zod.iso
       .datetime({ offset: true })
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
@@ -53,7 +60,7 @@ export const ListWorkspacesResponseItem = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(listWorkspacesResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("チームが共有する作業領域。共有境界であり、Label・Project・Membershipが属する。");
@@ -67,22 +74,28 @@ export const UpdateWorkspaceParams = zod.object({
   workspaceId: zod.uuid(),
 });
 
+export const updateWorkspaceBodyNameMin = 1;
 export const updateWorkspaceBodyNameMax = 100;
 
+export const updateWorkspaceBodyVersionMin = 1;
+
 export const UpdateWorkspaceBody = zod.object({
-  name: zod.string().min(1).max(updateWorkspaceBodyNameMax),
+  name: zod.string().min(updateWorkspaceBodyNameMin).max(updateWorkspaceBodyNameMax),
   version: zod
     .int()
-    .min(1)
+    .min(updateWorkspaceBodyVersionMin)
     .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
 });
 
+export const updateWorkspaceResponseNameMin = 1;
 export const updateWorkspaceResponseNameMax = 100;
+
+export const updateWorkspaceResponseVersionMin = 1;
 
 export const UpdateWorkspaceResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(updateWorkspaceResponseNameMax),
+    name: zod.string().min(updateWorkspaceResponseNameMin).max(updateWorkspaceResponseNameMax),
     createdAt: zod.iso
       .datetime({ offset: true })
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
@@ -91,7 +104,7 @@ export const UpdateWorkspaceResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(updateWorkspaceResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("チームが共有する作業領域。共有境界であり、Label・Project・Membershipが属する。");
@@ -113,6 +126,7 @@ export const ListWorkspaceMembersParams = zod.object({
   workspaceId: zod.uuid(),
 });
 
+export const listWorkspaceMembersResponseUserNameMin = 1;
 export const listWorkspaceMembersResponseUserNameMax = 100;
 
 export const ListWorkspaceMembersResponseItem = zod
@@ -120,7 +134,10 @@ export const ListWorkspaceMembersResponseItem = zod
     user: zod
       .object({
         id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-        name: zod.string().min(1).max(listWorkspaceMembersResponseUserNameMax),
+        name: zod
+          .string()
+          .min(listWorkspaceMembersResponseUserNameMin)
+          .max(listWorkspaceMembersResponseUserNameMax),
         email: zod.email(),
         avatarUrl: zod.url().nullish(),
         createdAt: zod.iso

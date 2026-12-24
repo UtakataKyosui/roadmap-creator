@@ -39,6 +39,41 @@ import type { ErrorType } from "../../../http";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
@@ -116,7 +151,18 @@ export const listInvitations = async (
 };
 
 export const getListInvitationsQueryKey = (workspaceId: string) => {
-  return [`/api/workspaces/${workspaceId}/invitations`] as const;
+  const queryKey = [`/api/workspaces/${workspaceId}/invitations`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listInvitations>>,
+    ErrorType<
+      | UnauthorizedResponse
+      | ForbiddenResponse
+      | NotFoundResponse
+      | ValidationFailedResponse
+      | InternalErrorResponse
+    >
+  >;
 };
 
 export const getListInvitationsQueryOptions = <
@@ -148,7 +194,7 @@ export const getListInvitationsQueryOptions = <
     enabled: workspaceId !== null && workspaceId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError>;
   };
 };
 
@@ -161,6 +207,10 @@ export type ListInvitationsQueryError = ErrorType<
   | InternalErrorResponse
 >;
 
+/**
+ * owner/adminだけが取得できる。新しい順。
+ * @summary Workspaceの招待一覧（招待中・受諾済み・取消・期限切れ）
+ */
 export function useListInvitations<
   TData = Awaited<ReturnType<typeof listInvitations>>,
   TError = ErrorType<
@@ -185,7 +235,13 @@ export function useListInvitations<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError>;
+};
+/**
+ * owner/adminだけが取得できる。新しい順。
+ * @summary Workspaceの招待一覧（招待中・受諾済み・取消・期限切れ）
+ */
 export function useListInvitations<
   TData = Awaited<ReturnType<typeof listInvitations>>,
   TError = ErrorType<
@@ -210,28 +266,13 @@ export function useListInvitations<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListInvitations<
-  TData = Awaited<ReturnType<typeof listInvitations>>,
-  TError = ErrorType<
-    | UnauthorizedResponse
-    | ForbiddenResponse
-    | NotFoundResponse
-    | ValidationFailedResponse
-    | InternalErrorResponse
-  >,
->(
-  workspaceId: string,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>>;
-    request?: SecondParameter<typeof customFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError>;
+};
 /**
+ * owner/adminだけが取得できる。新しい順。
  * @summary Workspaceの招待一覧（招待中・受諾済み・取消・期限切れ）
  */
-
 export function useListInvitations<
   TData = Awaited<ReturnType<typeof listInvitations>>,
   TError = ErrorType<
@@ -248,11 +289,36 @@ export function useListInvitations<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError>;
+};
+/**
+ * owner/adminだけが取得できる。新しい順。
+ * @summary Workspaceの招待一覧（招待中・受諾済み・取消・期限切れ）
+ */
+export function useListInvitations<
+  TData = Awaited<ReturnType<typeof listInvitations>>,
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+>(
+  workspaceId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listInvitations>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError>;
+} {
   const queryOptions = getListInvitationsQueryOptions(workspaceId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listInvitations>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -316,29 +382,10 @@ export const createInvitation = async (
   invitationCreate: InvitationCreate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<createInvitationResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<createInvitationResponseSuccess>(getCreateInvitationUrl(workspaceId), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(invitationCreate),
   });
 };
@@ -401,6 +448,9 @@ export type CreateInvitationMutationError = ErrorType<
 export type CreateInvitationMutationVariables = { workspaceId: string; data: InvitationCreate };
 
 /**
+ * owner/adminだけが行える。有効期限は7日。
+ * 既にメンバーのメールアドレス、既に招待中のメールアドレスは422。期限切れの招待が残っている場合は、取り消して新しい招待を作る。
+ * 応答のinviteUrlは作成時だけ得られる。メール送信に失敗した場合も招待は作成され、inviteUrlを共有できる。
  * @summary メールアドレス宛にWorkspaceへの招待を送る
  */
 export const useCreateInvitation = <
@@ -554,6 +604,7 @@ export type RevokeInvitationMutationError = ErrorType<
 export type RevokeInvitationMutationVariables = { workspaceId: string; invitationId: string };
 
 /**
+ * 招待中の招待だけを取り消せる。取り消し済みなら何もせず204。受諾済み・期限切れは422。
  * @summary 招待中の招待を取り消す
  */
 export const useRevokeInvitation = <
@@ -707,6 +758,7 @@ export type ResendInvitationMutationError = ErrorType<
 export type ResendInvitationMutationVariables = { workspaceId: string; invitationId: string };
 
 /**
+ * 招待中または期限切れの招待に対し、新しいinviteUrlを発行して有効期限を7日に延ばし、メールを再送する。以前のinviteUrlは使えなくなる。
  * @summary 招待を再送する
  */
 export const useResendInvitation = <
@@ -787,7 +839,12 @@ export const getInvitationPreview = async (
 };
 
 export const getGetInvitationPreviewQueryKey = (token: string) => {
-  return [`/api/invitations/${token}`] as const;
+  const queryKey = [`/api/invitations/${token}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getInvitationPreview>>,
+    ErrorType<UnauthorizedResponse | NotFoundResponse | InternalErrorResponse>
+  >;
 };
 
 export const getGetInvitationPreviewQueryOptions = <
@@ -815,7 +872,7 @@ export const getGetInvitationPreviewQueryOptions = <
     enabled: token !== null && token !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getInvitationPreview>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getInvitationPreview>>, TError>;
   };
 };
 
@@ -826,6 +883,10 @@ export type GetInvitationPreviewQueryError = ErrorType<
   UnauthorizedResponse | NotFoundResponse | InternalErrorResponse
 >;
 
+/**
+ * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
+ * @summary 招待の概要を取得する（受諾画面用）
+ */
 export function useGetInvitationPreview<
   TData = Awaited<ReturnType<typeof getInvitationPreview>>,
   TError = ErrorType<UnauthorizedResponse | NotFoundResponse | InternalErrorResponse>,
@@ -846,7 +907,13 @@ export function useGetInvitationPreview<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getInvitationPreview>>, TError>;
+};
+/**
+ * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
+ * @summary 招待の概要を取得する（受諾画面用）
+ */
 export function useGetInvitationPreview<
   TData = Awaited<ReturnType<typeof getInvitationPreview>>,
   TError = ErrorType<UnauthorizedResponse | NotFoundResponse | InternalErrorResponse>,
@@ -867,24 +934,13 @@ export function useGetInvitationPreview<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useGetInvitationPreview<
-  TData = Awaited<ReturnType<typeof getInvitationPreview>>,
-  TError = ErrorType<UnauthorizedResponse | NotFoundResponse | InternalErrorResponse>,
->(
-  token: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getInvitationPreview>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getInvitationPreview>>, TError>;
+};
 /**
+ * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
  * @summary 招待の概要を取得する（受諾画面用）
  */
-
 export function useGetInvitationPreview<
   TData = Awaited<ReturnType<typeof getInvitationPreview>>,
   TError = ErrorType<UnauthorizedResponse | NotFoundResponse | InternalErrorResponse>,
@@ -897,11 +953,32 @@ export function useGetInvitationPreview<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getInvitationPreview>>, TError>;
+};
+/**
+ * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
+ * @summary 招待の概要を取得する（受諾画面用）
+ */
+export function useGetInvitationPreview<
+  TData = Awaited<ReturnType<typeof getInvitationPreview>>,
+  TError = ErrorType<UnauthorizedResponse | NotFoundResponse | InternalErrorResponse>,
+>(
+  token: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getInvitationPreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getInvitationPreview>>, TError>;
+} {
   const queryOptions = getGetInvitationPreviewQueryOptions(token, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getInvitationPreview>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -1028,6 +1105,9 @@ export type AcceptInvitationMutationError = ErrorType<
 export type AcceptInvitationMutationVariables = { token: string };
 
 /**
+ * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
+ * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。
+ * 取り消された・期限切れの招待は422で、detailsに理由を返す。
  * @summary 招待を受諾してWorkspaceに参加する
  */
 export const useAcceptInvitation = <

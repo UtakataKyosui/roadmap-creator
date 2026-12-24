@@ -39,6 +39,41 @@ import type { ErrorType } from "../../../http";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
@@ -97,29 +132,10 @@ export const createWorkspace = async (
   workspaceCreate: WorkspaceCreate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<createWorkspaceResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<createWorkspaceResponseSuccess>(getCreateWorkspaceUrl(), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(workspaceCreate),
   });
 };
@@ -172,6 +188,7 @@ export type CreateWorkspaceMutationError = ErrorType<
 export type CreateWorkspaceMutationVariables = { data: WorkspaceCreate };
 
 /**
+ * 作成者をownerとして登録し、初期プロジェクト「マイプロジェクト」を作成する。すべてを同一トランザクションで保存する。
  * @summary Workspaceを作成する
  */
 export const useCreateWorkspace = <
@@ -238,7 +255,12 @@ export const listWorkspaces = async (
 };
 
 export const getListWorkspacesQueryKey = () => {
-  return [`/api/workspaces`] as const;
+  const queryKey = [`/api/workspaces`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listWorkspaces>>,
+    ErrorType<UnauthorizedResponse | InternalErrorResponse>
+  >;
 };
 
 export const getListWorkspacesQueryOptions = <
@@ -259,12 +281,13 @@ export const getListWorkspacesQueryOptions = <
     Awaited<ReturnType<typeof listWorkspaces>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaces>>, TError> };
 };
 
 export type ListWorkspacesQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkspaces>>>;
 export type ListWorkspacesQueryError = ErrorType<UnauthorizedResponse | InternalErrorResponse>;
 
+/** @summary ログイン中のユーザーが所属するWorkspace一覧 */
 export function useListWorkspaces<
   TData = Awaited<ReturnType<typeof listWorkspaces>>,
   TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
@@ -282,7 +305,10 @@ export function useListWorkspaces<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaces>>, TError>;
+};
+/** @summary ログイン中のユーザーが所属するWorkspace一覧 */
 export function useListWorkspaces<
   TData = Awaited<ReturnType<typeof listWorkspaces>>,
   TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
@@ -300,7 +326,10 @@ export function useListWorkspaces<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaces>>, TError>;
+};
+/** @summary ログイン中のユーザーが所属するWorkspace一覧 */
 export function useListWorkspaces<
   TData = Awaited<ReturnType<typeof listWorkspaces>>,
   TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
@@ -310,11 +339,10 @@ export function useListWorkspaces<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary ログイン中のユーザーが所属するWorkspace一覧
- */
-
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaces>>, TError>;
+};
+/** @summary ログイン中のユーザーが所属するWorkspace一覧 */
 export function useListWorkspaces<
   TData = Awaited<ReturnType<typeof listWorkspaces>>,
   TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
@@ -324,11 +352,13 @@ export function useListWorkspaces<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaces>>, TError>;
+} {
   const queryOptions = getListWorkspacesQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaces>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -396,29 +426,10 @@ export const updateWorkspace = async (
   workspaceUpdate: WorkspaceUpdate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<updateWorkspaceResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<updateWorkspaceResponseSuccess>(getUpdateWorkspaceUrl(workspaceId), {
     ...options,
     method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(workspaceUpdate),
   });
 };
@@ -483,6 +494,7 @@ export type UpdateWorkspaceMutationError = ErrorType<
 export type UpdateWorkspaceMutationVariables = { workspaceId: string; data: WorkspaceUpdate };
 
 /**
+ * owner/adminのみ実行できる。versionが一致しない場合は409。
  * @summary Workspaceの名称を変更する
  */
 export const useUpdateWorkspace = <
@@ -619,6 +631,7 @@ export type DeleteWorkspaceMutationError = ErrorType<
 export type DeleteWorkspaceMutationVariables = { workspaceId: string };
 
 /**
+ * ownerのみ実行できる。配下のProject・Roadmap・Task・Label・招待・メンバーシップも削除する。
  * @summary Workspaceを削除する
  */
 export const useDeleteWorkspace = <
@@ -700,7 +713,12 @@ export const listWorkspaceMembers = async (
 };
 
 export const getListWorkspaceMembersQueryKey = (workspaceId: string) => {
-  return [`/api/workspaces/${workspaceId}/members`] as const;
+  const queryKey = [`/api/workspaces/${workspaceId}/members`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listWorkspaceMembers>>,
+    ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse>
+  >;
 };
 
 export const getListWorkspaceMembersQueryOptions = <
@@ -730,7 +748,7 @@ export const getListWorkspaceMembersQueryOptions = <
     enabled: workspaceId !== null && workspaceId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listWorkspaceMembers>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaceMembers>>, TError>;
   };
 };
 
@@ -741,6 +759,7 @@ export type ListWorkspaceMembersQueryError = ErrorType<
   UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
 >;
 
+/** @summary Workspaceのメンバー一覧（担当者の選択肢） */
 export function useListWorkspaceMembers<
   TData = Awaited<ReturnType<typeof listWorkspaceMembers>>,
   TError = ErrorType<
@@ -763,7 +782,10 @@ export function useListWorkspaceMembers<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaceMembers>>, TError>;
+};
+/** @summary Workspaceのメンバー一覧（担当者の選択肢） */
 export function useListWorkspaceMembers<
   TData = Awaited<ReturnType<typeof listWorkspaceMembers>>,
   TError = ErrorType<
@@ -786,7 +808,10 @@ export function useListWorkspaceMembers<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaceMembers>>, TError>;
+};
+/** @summary Workspaceのメンバー一覧（担当者の選択肢） */
 export function useListWorkspaceMembers<
   TData = Awaited<ReturnType<typeof listWorkspaceMembers>>,
   TError = ErrorType<
@@ -801,11 +826,10 @@ export function useListWorkspaceMembers<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Workspaceのメンバー一覧（担当者の選択肢）
- */
-
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaceMembers>>, TError>;
+};
+/** @summary Workspaceのメンバー一覧（担当者の選択肢） */
 export function useListWorkspaceMembers<
   TData = Awaited<ReturnType<typeof listWorkspaceMembers>>,
   TError = ErrorType<
@@ -820,11 +844,13 @@ export function useListWorkspaceMembers<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaceMembers>>, TError>;
+} {
   const queryOptions = getListWorkspaceMembersQueryOptions(workspaceId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkspaceMembers>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);

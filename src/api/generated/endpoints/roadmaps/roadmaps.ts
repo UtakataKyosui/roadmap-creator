@@ -39,6 +39,41 @@ import type { ErrorType } from "../../../http";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
@@ -110,7 +145,12 @@ export const listRoadmaps = async (
 };
 
 export const getListRoadmapsQueryKey = (workspaceId: string, projectId: string) => {
-  return [`/api/workspaces/${workspaceId}/projects/${projectId}/roadmaps`] as const;
+  const queryKey = [`/api/workspaces/${workspaceId}/projects/${projectId}/roadmaps`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listRoadmaps>>,
+    ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse>
+  >;
 };
 
 export const getListRoadmapsQueryOptions = <
@@ -143,7 +183,7 @@ export const getListRoadmapsQueryOptions = <
       projectId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listRoadmaps>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRoadmaps>>, TError>;
   };
 };
 
@@ -152,6 +192,7 @@ export type ListRoadmapsQueryError = ErrorType<
   UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
 >;
 
+/** @summary プロジェクト配下のロードマップ一覧 */
 export function useListRoadmaps<
   TData = Awaited<ReturnType<typeof listRoadmaps>>,
   TError = ErrorType<
@@ -173,7 +214,10 @@ export function useListRoadmaps<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRoadmaps>>, TError>;
+};
+/** @summary プロジェクト配下のロードマップ一覧 */
 export function useListRoadmaps<
   TData = Awaited<ReturnType<typeof listRoadmaps>>,
   TError = ErrorType<
@@ -195,7 +239,10 @@ export function useListRoadmaps<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRoadmaps>>, TError>;
+};
+/** @summary プロジェクト配下のロードマップ一覧 */
 export function useListRoadmaps<
   TData = Awaited<ReturnType<typeof listRoadmaps>>,
   TError = ErrorType<
@@ -209,11 +256,10 @@ export function useListRoadmaps<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary プロジェクト配下のロードマップ一覧
- */
-
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRoadmaps>>, TError>;
+};
+/** @summary プロジェクト配下のロードマップ一覧 */
 export function useListRoadmaps<
   TData = Awaited<ReturnType<typeof listRoadmaps>>,
   TError = ErrorType<
@@ -227,11 +273,13 @@ export function useListRoadmaps<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRoadmaps>>, TError>;
+} {
   const queryOptions = getListRoadmapsQueryOptions(workspaceId, projectId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRoadmaps>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -293,29 +341,10 @@ export const createRoadmap = async (
   roadmapCreate: RoadmapCreate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<createRoadmapResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<createRoadmapResponseSuccess>(getCreateRoadmapUrl(workspaceId, projectId), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(roadmapCreate),
   });
 };
@@ -379,9 +408,7 @@ export type CreateRoadmapMutationVariables = {
   data: RoadmapCreate;
 };
 
-/**
- * @summary ロードマップを作成する
- */
+/** @summary ロードマップを作成する */
 export const useCreateRoadmap = <
   TError = ErrorType<
     | UnauthorizedResponse
@@ -466,7 +493,12 @@ export const getRoadmap = async (
 };
 
 export const getGetRoadmapQueryKey = (workspaceId: string, roadmapId: string) => {
-  return [`/api/workspaces/${workspaceId}/roadmaps/${roadmapId}`] as const;
+  const queryKey = [`/api/workspaces/${workspaceId}/roadmaps/${roadmapId}`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getRoadmap>>,
+    ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse>
+  >;
 };
 
 export const getGetRoadmapQueryOptions = <
@@ -499,7 +531,7 @@ export const getGetRoadmapQueryOptions = <
       roadmapId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getRoadmap>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRoadmap>>, TError>;
   };
 };
 
@@ -508,6 +540,7 @@ export type GetRoadmapQueryError = ErrorType<
   UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
 >;
 
+/** @summary ロードマップを取得する */
 export function useGetRoadmap<
   TData = Awaited<ReturnType<typeof getRoadmap>>,
   TError = ErrorType<
@@ -529,7 +562,10 @@ export function useGetRoadmap<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRoadmap>>, TError>;
+};
+/** @summary ロードマップを取得する */
 export function useGetRoadmap<
   TData = Awaited<ReturnType<typeof getRoadmap>>,
   TError = ErrorType<
@@ -551,7 +587,10 @@ export function useGetRoadmap<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRoadmap>>, TError>;
+};
+/** @summary ロードマップを取得する */
 export function useGetRoadmap<
   TData = Awaited<ReturnType<typeof getRoadmap>>,
   TError = ErrorType<
@@ -565,11 +604,10 @@ export function useGetRoadmap<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary ロードマップを取得する
- */
-
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRoadmap>>, TError>;
+};
+/** @summary ロードマップを取得する */
 export function useGetRoadmap<
   TData = Awaited<ReturnType<typeof getRoadmap>>,
   TError = ErrorType<
@@ -583,11 +621,13 @@ export function useGetRoadmap<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRoadmap>>, TError>;
+} {
   const queryOptions = getGetRoadmapQueryOptions(workspaceId, roadmapId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRoadmap>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -655,29 +695,10 @@ export const updateRoadmap = async (
   roadmapUpdate: RoadmapUpdate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<updateRoadmapResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<updateRoadmapResponseSuccess>(getUpdateRoadmapUrl(workspaceId, roadmapId), {
     ...options,
     method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(roadmapUpdate),
   });
 };
@@ -743,9 +764,7 @@ export type UpdateRoadmapMutationVariables = {
   data: RoadmapUpdate;
 };
 
-/**
- * @summary ロードマップを更新する
- */
+/** @summary ロードマップを更新する */
 export const useUpdateRoadmap = <
   TError = ErrorType<
     | UnauthorizedResponse
@@ -834,31 +853,12 @@ export const duplicateRoadmap = async (
   roadmapDuplicate: RoadmapDuplicate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<duplicateRoadmapResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<duplicateRoadmapResponseSuccess>(
     getDuplicateRoadmapUrl(workspaceId, roadmapId),
     {
       ...options,
       method: "POST",
-      headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+      headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
       body: JSON.stringify(roadmapDuplicate),
     },
   );
@@ -926,6 +926,9 @@ export type DuplicateRoadmapMutationVariables = {
 };
 
 /**
+ * 同じプロジェクトに、元と同じ順序でTaskを写した新しいRoadmapを作る。すべて写すか、何も作らないかのどちらかになる。
+ * - 写すもの: Roadmapの説明、Taskのタイトル・説明・優先度・ラベル・順序。
+ * - 写さないもの: Commentと、RoadmapとTaskの日付・担当者。statusは全件todoになる。
  * @summary ロードマップを複製する
  */
 export const useDuplicateRoadmap = <

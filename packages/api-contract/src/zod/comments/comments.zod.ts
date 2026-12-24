@@ -17,6 +17,7 @@ export const ListCommentsParams = zod.object({
   taskId: zod.uuid(),
 });
 
+export const listCommentsResponseBodyMin = 1;
 export const listCommentsResponseBodyMax = 5000;
 
 export const ListCommentsResponseItem = zod
@@ -24,7 +25,7 @@ export const ListCommentsResponseItem = zod
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     taskId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     authorId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    body: zod.string().min(1).max(listCommentsResponseBodyMax),
+    body: zod.string().min(listCommentsResponseBodyMin).max(listCommentsResponseBodyMax),
     createdAt: zod.iso
       .datetime({ offset: true })
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
@@ -45,16 +46,18 @@ export const CreateCommentParams = zod.object({
   taskId: zod.uuid(),
 });
 
+export const createCommentBodyBodyMin = 1;
 export const createCommentBodyBodyMax = 5000;
 
 export const CreateCommentBody = zod.object({
   body: zod
     .string()
-    .min(1)
+    .min(createCommentBodyBodyMin)
     .max(createCommentBodyBodyMax)
     .describe("前後の空白は除いて保存する。空白のみは422。"),
 });
 
+export const createCommentResponseBodyMin = 1;
 export const createCommentResponseBodyMax = 5000;
 
 export const CreateCommentResponse = zod
@@ -62,7 +65,7 @@ export const CreateCommentResponse = zod
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     taskId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     authorId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    body: zod.string().min(1).max(createCommentResponseBodyMax),
+    body: zod.string().min(createCommentResponseBodyMin).max(createCommentResponseBodyMax),
     createdAt: zod.iso
       .datetime({ offset: true })
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),

@@ -118,7 +118,12 @@ export const listMyTasks = async (
 };
 
 export const getListMyTasksQueryKey = (params?: ListMyTasksParams) => {
-  return [`/api/me/tasks`, ...(params ? [params] : [])] as const;
+  const queryKey = [`/api/me/tasks`, ...(params ? [params] : [])] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listMyTasks>>,
+    ErrorType<UnauthorizedResponse | ValidationFailedResponse | InternalErrorResponse>
+  >;
 };
 
 export const getListMyTasksQueryOptions = <
@@ -142,7 +147,7 @@ export const getListMyTasksQueryOptions = <
     Awaited<ReturnType<typeof listMyTasks>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMyTasks>>, TError> };
 };
 
 export type ListMyTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listMyTasks>>>;
@@ -150,6 +155,13 @@ export type ListMyTasksQueryError = ErrorType<
   UnauthorizedResponse | ValidationFailedResponse | InternalErrorResponse
 >;
 
+/**
+ * 担当者がログイン中のユーザーのタスクだけを、所属するWorkspaceの範囲で返す。担当者を指定するパラメータはない。
+ * アーカイブ済みのProject・Roadmapのタスクは含めない。
+ * 並びは指定したsortとdirection、同値はid昇順で、ページをまたいでも重複・欠落しない。dueDateとstartDate未設定のタスクは常に末尾。
+ * summaryは検索・絞り込みの条件に影響されず、担当タスク全体から算出する。
+ * @summary ログイン中のユーザーが担当するタスク一覧（マイタスク）
+ */
 export function useListMyTasks<
   TData = Awaited<ReturnType<typeof listMyTasks>>,
   TError = ErrorType<UnauthorizedResponse | ValidationFailedResponse | InternalErrorResponse>,
@@ -168,7 +180,16 @@ export function useListMyTasks<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMyTasks>>, TError>;
+};
+/**
+ * 担当者がログイン中のユーザーのタスクだけを、所属するWorkspaceの範囲で返す。担当者を指定するパラメータはない。
+ * アーカイブ済みのProject・Roadmapのタスクは含めない。
+ * 並びは指定したsortとdirection、同値はid昇順で、ページをまたいでも重複・欠落しない。dueDateとstartDate未設定のタスクは常に末尾。
+ * summaryは検索・絞り込みの条件に影響されず、担当タスク全体から算出する。
+ * @summary ログイン中のユーザーが担当するタスク一覧（マイタスク）
+ */
 export function useListMyTasks<
   TData = Awaited<ReturnType<typeof listMyTasks>>,
   TError = ErrorType<UnauthorizedResponse | ValidationFailedResponse | InternalErrorResponse>,
@@ -187,22 +208,16 @@ export function useListMyTasks<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListMyTasks<
-  TData = Awaited<ReturnType<typeof listMyTasks>>,
-  TError = ErrorType<UnauthorizedResponse | ValidationFailedResponse | InternalErrorResponse>,
->(
-  params: ListMyTasksParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData>>;
-    request?: SecondParameter<typeof customFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMyTasks>>, TError>;
+};
 /**
+ * 担当者がログイン中のユーザーのタスクだけを、所属するWorkspaceの範囲で返す。担当者を指定するパラメータはない。
+ * アーカイブ済みのProject・Roadmapのタスクは含めない。
+ * 並びは指定したsortとdirection、同値はid昇順で、ページをまたいでも重複・欠落しない。dueDateとstartDate未設定のタスクは常に末尾。
+ * summaryは検索・絞り込みの条件に影響されず、担当タスク全体から算出する。
  * @summary ログイン中のユーザーが担当するタスク一覧（マイタスク）
  */
-
 export function useListMyTasks<
   TData = Awaited<ReturnType<typeof listMyTasks>>,
   TError = ErrorType<UnauthorizedResponse | ValidationFailedResponse | InternalErrorResponse>,
@@ -213,11 +228,33 @@ export function useListMyTasks<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMyTasks>>, TError>;
+};
+/**
+ * 担当者がログイン中のユーザーのタスクだけを、所属するWorkspaceの範囲で返す。担当者を指定するパラメータはない。
+ * アーカイブ済みのProject・Roadmapのタスクは含めない。
+ * 並びは指定したsortとdirection、同値はid昇順で、ページをまたいでも重複・欠落しない。dueDateとstartDate未設定のタスクは常に末尾。
+ * summaryは検索・絞り込みの条件に影響されず、担当タスク全体から算出する。
+ * @summary ログイン中のユーザーが担当するタスク一覧（マイタスク）
+ */
+export function useListMyTasks<
+  TData = Awaited<ReturnType<typeof listMyTasks>>,
+  TError = ErrorType<UnauthorizedResponse | ValidationFailedResponse | InternalErrorResponse>,
+>(
+  params: ListMyTasksParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMyTasks>>, TError>;
+} {
   const queryOptions = getListMyTasksQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listMyTasks>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
