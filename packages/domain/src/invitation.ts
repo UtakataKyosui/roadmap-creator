@@ -1,3 +1,7 @@
+import {
+  CreateInvitationBody,
+  createInvitationBodyEmailMax,
+} from "@roadmapper/api-contract/zod/invitations/invitations.zod";
 import type {
   InvitationRole,
   InvitationStatus,
@@ -32,3 +36,16 @@ export const canManageInvitations = (role: MembershipRole | undefined) =>
 
 // 招待URL（相対パス）を、共有できる絶対URLにする。
 export const absoluteInviteUrl = (path: string, origin: string) => new URL(path, origin).toString();
+
+// 招待先の入力の誤りを返す。問題がなければnull。
+export const validateInviteEmail = (input: string) => {
+  const email = input.trim();
+  if (!email) return "メールアドレスを入力してください";
+  if (email.length > createInvitationBodyEmailMax) {
+    return `メールアドレスは${createInvitationBodyEmailMax}文字以内で入力してください`;
+  }
+  if (!CreateInvitationBody.shape.email.safeParse(email).success) {
+    return "メールアドレスの形式が正しくありません（例：name@example.com）";
+  }
+  return null;
+};

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { Building2, ChevronRight, Pencil, Plus, Trash2, Users } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/error-message";
 import {
   getListProjectsQueryKey,
@@ -38,6 +38,7 @@ export function WorkspacesPage() {
   const inputId = useId();
   const errorId = useId();
   const hintId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const submit = async () => {
     if (create.isPending) return;
@@ -45,8 +46,11 @@ export function WorkspacesPage() {
     setCreatedName(null);
     if (!trimmed || name.length > 100) {
       setError(
-        !trimmed ? "ワークスペース名を入力してください。" : "100文字以内で入力してください。",
+        !trimmed
+          ? "ワークスペース名を入力してください。"
+          : "ワークスペース名は100文字以内で入力してください。",
       );
+      inputRef.current?.focus();
       return;
     }
     setError(null);
@@ -130,10 +134,10 @@ export function WorkspacesPage() {
               <div className="flex flex-wrap items-start gap-3">
                 <input
                   id={inputId}
+                  ref={inputRef}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   disabled={create.isPending}
-                  maxLength={100}
                   required
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? `${hintId} ${errorId}` : hintId}
@@ -335,6 +339,7 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [createdName, setCreatedName] = useState<string | null>(null);
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const create = useCreateProject();
   const queryClient = useQueryClient();
   return (
@@ -349,8 +354,11 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
             const trimmed = name.trim();
             if (!trimmed || name.length > 100) {
               setError(
-                !trimmed ? "プロジェクト名を入力してください。" : "100文字以内で入力してください。",
+                !trimmed
+                  ? "プロジェクト名を入力してください。"
+                  : "プロジェクト名は100文字以内で入力してください。",
               );
+              inputRef.current?.focus();
               return;
             }
             setError(null);
@@ -381,9 +389,9 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
           <div className="flex flex-wrap gap-2">
             <input
               id={id}
+              ref={inputRef}
               autoFocus
               value={name}
-              maxLength={100}
               disabled={create.isPending}
               onChange={(event) => setName(event.target.value)}
               aria-invalid={error ? true : undefined}

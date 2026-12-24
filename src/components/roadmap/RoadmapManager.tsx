@@ -9,7 +9,7 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Roadmap } from "@roadmapper/api-contract/models";
 import { invalidateRoadmaps } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
@@ -38,12 +38,19 @@ import { cn } from "@roadmapper/ui/lib/utils";
 type Scope = { workspaceId: string; projectId: string };
 
 // 保存失敗時は入力を保持し、検証エラーは項目に、それ以外はフォーム全体に表示する。
-const failureMessage = (error: unknown) => {
-  if (error instanceof ApiError && error.isValidationFailed) {
-    return error.details[0]?.message ?? apiErrorMessage(error);
-  }
-  return apiErrorMessage(error);
-};
+const serverMessage = (error: unknown, ...paths: string[]) =>
+  error instanceof ApiError && error.isValidationFailed
+    ? error.details.find((detail) => paths.includes(detail.path))?.message
+    : undefined;
+
+function FieldError({ id, children }: { id: string; children: string }) {
+  return (
+    <p id={id} role="alert" className="flex items-center gap-1 text-[13px] text-danger">
+      <CircleAlert aria-hidden className="size-3.5 shrink-0" />
+      {children}
+    </p>
+  );
+}
 
 function NameField({
   initial = "",
@@ -64,7 +71,8 @@ function NameField({
   hint?: string;
   submitLabel: string;
   pending: boolean;
-  error: string | null;
+  // 保存に失敗した原因。
+  error: unknown;
   onSubmit: (name: string, period: RoadmapPeriod) => void;
   onCancel?: () => void;
   // 競合したときだけ渡す。入力を最新の内容に置き換える。
@@ -76,10 +84,15 @@ function NameField({
     startDate: initialPeriod?.startDate ?? null,
     dueDate: initialPeriod?.dueDate ?? null,
   });
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<{ name?: string; period?: string }>({});
+  const nameRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
-  const errorId = useId();
-  const shown = localError ?? error;
+  const nameErrorId = useId();
+  const periodErrorId = useId();
+  const nameError = invalid.name ?? serverMessage(error, "/name");
+  const periodError = invalid.period ?? serverMessage(error, "/startDate", "/dueDate");
+  // 項目に結びつけられない失敗は、フォーム全体に出す。
+  const formError = error && !nameError && !periodError ? apiErrorMessage(error) : null;
 
   return (
     <form
@@ -91,8 +104,15 @@ function NameField({
         if (pending) return;
         const result = validateRoadmapName(value);
         const dateError = validateRoadmapPeriod(period);
-        setLocalError(result.ok ? dateError : result.message);
-        if (result.ok && !dateError) onSubmit(result.name, period);
+        setInvalid({
+          name: result.ok ? undefined : result.message,
+          period: dateError ?? undefined,
+        });
+        // 最初の不正な欄へフォーカスする。
+        if (!result.ok) nameRef.current?.focus();
+        else if (dateError)
+          event.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
+        else onSubmit(result.name, period);
       }}
     >
       <div
@@ -103,6 +123,7 @@ function NameField({
         </label>
         <input
           id={inputId}
+          ref={nameRef}
           value={value}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
@@ -111,12 +132,13 @@ function NameField({
               onCancel();
             }
           }}
-          aria-invalid={shown ? true : undefined}
-          aria-describedby={shown ? errorId : undefined}
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby={nameError ? nameErrorId : undefined}
           autoFocus={onCancel !== undefined}
           placeholder="例：TOEIC 800点を目指す"
           className={cn(fieldClass, "w-full")}
         />
+        {nameError && <FieldError id={nameErrorId}>{nameError}</FieldError>}
         {!onCancel && (
           <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="目標の例">
             {["TOEIC 800点を目指す", "基本情報技術者に合格する", "チームで英会話を身につける"].map(
@@ -139,15 +161,15 @@ function NameField({
             value={period}
             onChange={setPeriod}
             disabled={pending}
-            errorId={shown ? errorId : undefined}
+            errorId={periodError ? periodErrorId : undefined}
           />
         )}
-        {shown ? (
-          <p id={errorId} role="alert" className="flex items-center gap-1 text-[13px] text-danger">
-            <CircleAlert aria-hidden className="size-3.5 shrink-0" />
-            {shown}
-          </p>
+        {periodError && <FieldError id={periodErrorId}>{periodError}</FieldError>}
+        {formError ? (
+          <FieldError id={`${inputId}-failure`}>{formError}</FieldError>
         ) : (
+          !nameError &&
+          !periodError &&
           hint && <p className="text-[13px] text-muted-foreground">{hint}</p>
         )}
         {onReload && (
@@ -221,7 +243,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
           hint="Enterで保存、Escでキャンセル"
           submitLabel="保存"
           pending={update.isPending || reloading}
-          error={failure ? failureMessage(failure) : null}
+          error={failure}
           onReload={conflict ? () => void reload() : undefined}
           onCancel={() => {
             update.reset();
@@ -267,7 +289,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
           submitLabel="複製する"
           withPeriod={false}
           pending={duplicate.isPending}
-          error={duplicate.error ? failureMessage(duplicate.error) : null}
+          error={duplicate.error}
           onCancel={() => {
             duplicate.reset();
             setDuplicating(false);
@@ -403,7 +425,7 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
           label="達成したい目標"
           submitLabel="ロードマップを作成"
           pending={create.isPending}
-          error={create.error ? failureMessage(create.error) : null}
+          error={create.error}
           onSubmit={submitCreate}
         />
       </section>

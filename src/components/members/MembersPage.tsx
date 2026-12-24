@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Mail, RefreshCw, UserPlus, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Check, CircleAlert, Copy, Mail, RefreshCw, UserPlus, X } from "lucide-react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { apiErrorMessage } from "@/api/error-message";
 import {
   getListInvitationsQueryKey,
@@ -23,11 +23,12 @@ import {
   ROLE_LABEL,
   absoluteInviteUrl,
   canManageInvitations,
+  validateInviteEmail,
 } from "@roadmapper/domain/invitation";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
 
-// 招待に失敗した理由は、検証エラーならサーバーが返した文言を出し、それ以外はcodeで決めた文言を出す。
+// 招待に失敗した理由は、検証エラーならサーバーが返した理由（招待済みなど）を出し、それ以外はcodeで決めた文言を出す。
 const failureMessage = (error: unknown) =>
   error instanceof ApiError && error.isValidationFailed
     ? (error.details[0]?.message ?? apiErrorMessage(error))
@@ -116,12 +117,31 @@ function InviteForm({
   const create = useCreateInvitation();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>("member");
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const rejected =
+    create.error instanceof ApiError && create.error.isValidationFailed
+      ? create.error.details.find((detail) => detail.path === "/email")?.message
+      : undefined;
+  const emailError = invalid ?? rejected;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (create.isPending) return;
+    const message = validateInviteEmail(email);
+    setInvalid(message);
+    if (message) {
+      create.reset();
+      emailRef.current?.focus();
+      return;
+    }
     create.mutate(
       { workspaceId, data: { email: email.trim(), role } },
       {
+        onError: (error) => {
+          if (error instanceof ApiError && error.isValidationFailed) emailRef.current?.focus();
+        },
         onSuccess: async (response) => {
           if (response.status !== 201) return;
           setEmail("");
@@ -136,19 +156,37 @@ function InviteForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-semibold">メールアドレス</span>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-[13px] font-semibold">
+          メールアドレス
+        </label>
         <input
+          id={id}
+          ref={emailRef}
           type="email"
           required
           value={email}
-          maxLength={254}
           placeholder="name@example.com"
-          aria-invalid={create.isError}
+          aria-invalid={emailError ? true : undefined}
+          aria-describedby={emailError ? `${id}-error` : undefined}
           className={fieldClass}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setInvalid(null);
+            if (create.isError) create.reset();
+          }}
         />
-      </label>
+        {emailError && (
+          <p
+            id={`${id}-error`}
+            role="alert"
+            className="flex items-start gap-1 text-[13px] text-danger"
+          >
+            <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
+            {emailError}
+          </p>
+        )}
+      </div>
       <label className="flex flex-col gap-1.5">
         <span className="text-[13px] font-semibold">役割</span>
         <select
@@ -167,7 +205,7 @@ function InviteForm({
         <UserPlus aria-hidden />
         {create.isPending ? "招待中…" : "招待する"}
       </Button>
-      {create.isError && (
+      {create.isError && !rejected && (
         <div className="w-full">
           <Notice tone="error" role="alert">
             {failureMessage(create.error)}

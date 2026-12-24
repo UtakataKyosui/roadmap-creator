@@ -18,6 +18,7 @@ import { ApiError } from "@/api/http";
 import {
   initialTaskInput,
   isTaskInputChanged,
+  taskFieldError,
   taskInput,
   taskPatch,
   validateTaskInput,
@@ -322,11 +323,7 @@ function TaskForm({
         Object.fromEntries(
           result.error.issues.map((issue) => [
             String(issue.path[0]),
-            issue.path[0] === "title" && input.title.trim() === ""
-              ? "タイトルを入力してください"
-              : issue.path[0] === "dueDate"
-                ? "開始日以前にならない期限を入力してください"
-                : "入力内容と文字数を確認してください",
+            taskFieldError(String(issue.path[0]), input),
           ]),
         ),
       );
@@ -351,10 +348,10 @@ function TaskForm({
       if (error instanceof ApiError && error.isValidationFailed) {
         setErrors(
           Object.fromEntries(
-            error.details.map((detail) => [
-              detail.path.split("/")[1],
-              "入力内容を確認してください",
-            ]),
+            error.details.map((detail) => {
+              const key = detail.path.split("/")[1];
+              return [key, taskFieldError(key, input)];
+            }),
           ),
         );
       }

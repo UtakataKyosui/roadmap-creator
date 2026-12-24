@@ -1,3 +1,7 @@
+import {
+  createTaskBodyDescriptionMax,
+  createTaskBodyTitleMax,
+} from "@roadmapper/api-contract/zod/tasks/tasks.zod";
 import type { Task, TaskCreate, TaskStatus, TaskUpdate } from "@roadmapper/api-contract/models";
 import { CreateTaskInput } from "./validation";
 
@@ -48,3 +52,18 @@ export const taskPatch = (current: Task, input: TaskCreate): TaskUpdate => ({
 });
 
 export const validateTaskInput = (input: TaskCreate) => CreateTaskInput.safeParse(input);
+
+// 検証に失敗した項目に出す文言。上限がある項目は数値を示す。
+export const taskFieldError = (field: string, input: TaskCreate) => {
+  if (field === "title") {
+    if (input.title.trim() === "") return "タイトルを入力してください";
+    if (input.title.length > createTaskBodyTitleMax) {
+      return `タイトルは${createTaskBodyTitleMax}文字以内で入力してください`;
+    }
+  }
+  if (field === "description" && (input.description?.length ?? 0) > createTaskBodyDescriptionMax) {
+    return `説明は${createTaskBodyDescriptionMax}文字以内で入力してください`;
+  }
+  if (field === "dueDate") return "開始日以前にならない期限を入力してください";
+  return "入力内容を確認してください";
+};
