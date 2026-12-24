@@ -404,6 +404,86 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createLabel
+      summary: ラベルを作成する
+      description: メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
+      tags: [Labels]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LabelInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Label"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /workspaces/{workspaceId}/labels/{labelId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - $ref: "#/components/parameters/LabelId"
+    patch:
+      operationId: updateLabel
+      summary: ラベルの名前と色を変更する
+      description: |
+        メンバーなら誰でも実行できる。同じWorkspace内の重複は422。
+        ラベルにversionはなく、後から保存した内容が残る。付けているタスクのversionは進めない。
+      tags: [Labels]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LabelInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Label"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteLabel
+      summary: ラベルを削除する
+      description: メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
+      tags: [Labels]
+      responses:
+        "204":
+          description: No Content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /workspaces/{workspaceId}/projects:
     post:
       operationId: createProject
@@ -950,6 +1030,12 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    LabelId:
+      name: labelId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
     CommentId:
       name: commentId
       in: path
@@ -1187,6 +1273,17 @@ components:
           $ref: "#/components/schemas/Timestamp"
         updatedAt:
           $ref: "#/components/schemas/Timestamp"
+    LabelInput:
+      type: object
+      required: [name, color]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        color:
+          type: string
+          pattern: "^#[0-9A-Fa-f]{6}$"
     TaskStatus:
       type: string
       enum: [todo, in_progress, review, done]

@@ -18,7 +18,14 @@ export const useWorkspaceOptions = (workspaceId: string) => {
   const memberById = useMemo(() => new Map(members.map((m) => [m.user.id, m.user])), [members]);
   const labelById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
 
+  // 保存の直前に取り直して、削除されたラベルを送らないようにする。
+  const refetchLabels = async () => {
+    const { data } = await labelsQuery.refetch();
+    return data?.status === 200 ? new Set(data.data.map((label) => label.id)) : undefined;
+  };
+
   return {
+    refetchLabels,
     members,
     labels,
     memberById,

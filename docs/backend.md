@@ -55,7 +55,7 @@ pnpm dev          # http://localhost:3000
 | サービス（業務ロジック。DB を引数で受ける） | `src/server/roadmaps.ts`, `src/server/tasks.ts`          |
 | 共通処理（認可・エラー・ID・JSON 入出力）   | `src/server/access.ts`, `errors.ts`, `http.ts`, `ids.ts` |
 
-OpenAPI 契約のすべての操作を実装している。Workspace・メンバー・ラベル・プロジェクトの一覧は `src/server/workspaces.ts`、タスクの削除は `src/server/tasks.ts`（紐づくコメントとラベルの紐づけは外部キーの連鎖削除で消える）。
+OpenAPI 契約のすべての操作を実装している。Workspace・メンバー・ラベル・プロジェクトの一覧は `src/server/workspaces.ts`、ラベルの作成・変更・削除は `src/server/labels.ts`、タスクの削除は `src/server/tasks.ts`（紐づくコメントとラベルの紐づけは外部キーの連鎖削除で消える）。
 
 ### ワークスペースの作成
 
@@ -84,6 +84,17 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 ### ロードマップの複製
 
 `POST /api/workspaces/{workspaceId}/roadmaps/{roadmapId}/duplicate` は `name` を受け取り、同じプロジェクトに写しを作る。ロードマップの説明と、タスクのタイトル・説明・優先度・ラベルを写す。ステータスは全件 `todo` にし、担当者・日付・コメントは写さない。元の列をまたぐと `sort_order` が重複するため、全体の順（`sort_order`, `id`）で振り直す。タスク数によらず 1 つの batch（3 文）で書き、途中で失敗すると何も残らない。
+
+### ラベル
+
+`src/server/labels.ts`。学習内容を分けるための道具なので、作成・変更・削除は役割によらずメンバー全員ができる（メンバー以外は 403、他の Workspace のラベル ID は 404）。
+
+- `POST /api/workspaces/{workspaceId}/labels` と `PATCH .../labels/{labelId}` は `name`（1〜50文字、前後の空白は除く）と `color`（`#RRGGBB`）を受け取る。
+- 名前は Workspace 内で一意（大文字と小文字は区別する）。事前の検索はせず一意索引の違反を 422（`/name`）にするため、同時の作成・改名でも同じ応答になる。
+- ラベルに `version` はなく、後から保存した内容が残る。
+- `DELETE` はタスクとの紐づけ（`task_labels`）も外部キーの連鎖削除で消す。
+- 変更・削除はタスクの `version` を進めない。タスクの編集中の人と競合させないためで、編集画面は削除されたラベルを比較から除き、ラベルを送る直前に一覧を取り直して外す。
+- DB マイグレーションは不要。
 
 ### 学習メモ（コメント）
 

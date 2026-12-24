@@ -21,6 +21,7 @@ import {
   taskInput,
   taskPatch,
   validateTaskInput,
+  withKnownLabels,
 } from "@roadmapper/domain/task-editor";
 import {
   PRIORITY_LABEL,
@@ -31,6 +32,7 @@ import {
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
+import { LabelManager } from "./LabelManager";
 import { TaskComments } from "./TaskComments";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { fieldClass } from "@roadmapper/ui/lib/field";
@@ -279,9 +281,7 @@ function TaskForm({
   const [original] = useState(task);
   const [initial] = useState<TaskCreate>(() => (task ? taskInput(task) : initialTaskInput(status)));
   const [input, setInput] = useState(initial);
-  const dirty = isTaskInputChanged(initial, input);
-  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
-  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
+  const [labelDraft, setLabelDraft] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const submitting = useRef(false);
@@ -291,6 +291,15 @@ function TaskForm({
   const create = useCreateTask();
   const update = useUpdateTask();
   const options = useWorkspaceOptions(scope.workspaceId);
+  const known =
+    options.isPending || options.error
+      ? undefined
+      : new Set(options.labels.map((label) => label.id));
+  const dirty =
+    labelDraft ||
+    isTaskInputChanged(withKnownLabels(initial, known), withKnownLabels(input, known));
+  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
+  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
   const failure = create.error ?? update.error;
   const pending = create.isPending || update.isPending || reloading;
   useEffect(() => {
@@ -338,13 +347,17 @@ function TaskForm({
     setReloading(true);
     setErrors({});
     try {
-      if (original)
-        await update.mutateAsync({
-          ...scope,
-          taskId: original.id,
-          data: taskPatch(original, result.data),
-        });
-      else await create.mutateAsync({ ...scope, data: result.data });
+      let data = result.data;
+      let base = original;
+      // ラベルを送るときは一覧を取り直し、開いた後に削除されたものを外す。
+      if (original ? taskPatch(original, data).labelIds : data.labelIds?.length) {
+        const saved = await options.refetchLabels();
+        data = withKnownLabels(data, saved);
+        base = original && withKnownLabels(original, saved);
+      }
+      if (base)
+        await update.mutateAsync({ ...scope, taskId: base.id, data: taskPatch(base, data) });
+      else await create.mutateAsync({ ...scope, data });
       await invalidateTasks(client, scope.workspaceId, scope.roadmapId, original?.id);
       onClose();
     } catch (error) {
@@ -603,6 +616,17 @@ function TaskForm({
               )}
             </div>
             {message("labelIds")}
+            <LabelManager
+              workspaceId={scope.workspaceId}
+              labels={options.labels}
+              onDirty={setLabelDraft}
+              onCreated={(id) =>
+                setInput((current) => ({
+                  ...current,
+                  labelIds: [...(current.labelIds ?? []), id],
+                }))
+              }
+            />
           </fieldset>
         </fieldset>
       </div>

@@ -4,6 +4,7 @@ import {
   getListProjectsQueryKey,
   type listProjectsResponseSuccess,
 } from "./generated/endpoints/projects/projects";
+import { getListLabelsQueryKey } from "./generated/endpoints/labels/labels";
 import { getListCommentsQueryKey } from "./generated/endpoints/comments/comments";
 import {
   getGetRoadmapQueryKey,
@@ -130,6 +131,23 @@ export const invalidateComments = (
       queryKey: getListCommentsQueryKey(workspaceId, roadmapId, taskId),
     }),
     invalidateTasks(queryClient, workspaceId, roadmapId, taskId),
+  ]);
+
+// ラベルの作成・変更・削除の後に呼ぶ。カードの名前と色は、ラベルの一覧から引く。
+// 削除はタスクとの紐づけも消すため、Workspaceのタスクも取り直す。
+export const invalidateLabels = (
+  queryClient: QueryClient,
+  workspaceId: string,
+  { deleted = false } = {},
+) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: getListLabelsQueryKey(workspaceId) }),
+    deleted
+      ? queryClient.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            String(queryKey[0]).startsWith(`/api/workspaces/${workspaceId}/roadmaps/`),
+        })
+      : undefined,
   ]);
 
 // ログアウト時に呼ぶ。別ユーザーのキャッシュを残さない。
