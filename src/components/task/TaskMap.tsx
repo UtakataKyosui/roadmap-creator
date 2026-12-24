@@ -104,10 +104,11 @@ function MapNode({ data }: NodeProps<RoadmapNode>) {
       <h3>
         <button
           type="button"
-          className="nodrag nopan line-clamp-2 text-left text-[15px] leading-[1.45] font-semibold break-words hover:text-indigo"
+          className="nodrag nopan block w-full text-left text-[15px] leading-[1.45] font-semibold hover:text-indigo"
           onClick={() => openTask(task.id)}
         >
-          {task.title}
+          {/* Safariはbuttonに付けた行数の制限を無視するため、中の要素で省略する。 */}
+          <span className="line-clamp-2 break-words">{task.title}</span>
         </button>
       </h3>
       <div
