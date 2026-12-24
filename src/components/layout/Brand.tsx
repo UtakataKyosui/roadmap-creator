@@ -7,7 +7,7 @@ export function Brand() {
       <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-indigo text-white">
         <Sprout aria-hidden className="size-4" />
       </span>
-      Roadmap Studio
+      <span className="brand-name">Roadmap Studio</span>
     </span>
   );
 }

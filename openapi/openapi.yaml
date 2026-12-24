@@ -22,6 +22,8 @@ tags:
     description: Workspaceへのメンバー招待。招待の管理はowner/adminだけが行い、受諾は招待先本人が行う。
   - name: Me
     description: ログイン中のユーザー自身のプロフィール。
+  - name: Notifications
+    description: ログイン中のユーザー宛てのアプリ内通知と、その受け取り設定。
   - name: MyTasks
     description: ログイン中のユーザーが担当するタスク（マイタスク）。
 security:
@@ -154,6 +156,97 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/notifications:
+    get:
+      operationId: listNotifications
+      summary: ログイン中のユーザー宛ての通知一覧
+      description: |
+        新しい順に返す。所属していないWorkspaceの通知は返さず、未読数にも含めない。
+        続きがあるときはnextCursorを次の要求のcursorに指定する。
+      tags: [Notifications]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          description: 直前の応答のnextCursor。
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/notifications/{notificationId}/read:
+    parameters:
+      - $ref: "#/components/parameters/NotificationId"
+    post:
+      operationId: markNotificationRead
+      summary: 通知を既読にする
+      description: 自分宛ての通知だけを変更できる。他の人の通知は404。既読への再実行は204。
+      tags: [Notifications]
+      responses:
+        "204":
+          description: Read
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/notification-settings:
+    get:
+      operationId: getNotificationSettings
+      summary: 通知の受け取り設定
+      tags: [Notifications]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: updateNotificationSettings
+      summary: 通知の受け取り設定を保存する
+      description: 全Workspace共通。次の出来事から反映し、作成済みの通知は残る。
+      tags: [Notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationSettings"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettings"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
@@ -1080,6 +1173,12 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
     CommentId:
       name: commentId
       in: path
@@ -1161,6 +1260,74 @@ components:
           $ref: "#/components/schemas/Timestamp"
         updatedAt:
           $ref: "#/components/schemas/Timestamp"
+    NotificationType:
+      type: string
+      enum: [task_assigned, task_commented]
+      description: タスクの担当者に設定された / 担当するタスクに学習メモが投稿された。
+    Notification:
+      type: object
+      required:
+        [
+          id,
+          type,
+          actorName,
+          taskId,
+          taskTitle,
+          roadmapId,
+          roadmapName,
+          projectId,
+          workspaceId,
+          workspaceName,
+          readAt,
+          createdAt,
+        ]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        type:
+          $ref: "#/components/schemas/NotificationType"
+        actorName:
+          type: string
+        taskId:
+          $ref: "#/components/schemas/Id"
+        taskTitle:
+          type: string
+        roadmapId:
+          $ref: "#/components/schemas/Id"
+        roadmapName:
+          type: string
+        projectId:
+          $ref: "#/components/schemas/Id"
+        workspaceId:
+          $ref: "#/components/schemas/Id"
+        workspaceName:
+          type: string
+        readAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    NotificationPage:
+      type: object
+      required: [items, unreadCount, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+        unreadCount:
+          type: integer
+          minimum: 0
+        nextCursor:
+          type: [string, "null"]
+    NotificationSettings:
+      type: object
+      required: [taskAssigned, taskCommented]
+      properties:
+        taskAssigned:
+          type: boolean
+        taskCommented:
+          type: boolean
     ProfileUpdate:
       type: object
       required: [name]

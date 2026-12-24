@@ -23,6 +23,7 @@ import {
   type getRoadmapResponseSuccess,
   type listRoadmapsResponseSuccess,
 } from "./generated/endpoints/roadmaps/roadmaps";
+import { getListNotificationsQueryKey } from "./generated/endpoints/notifications/notifications";
 import { getListMyTasksQueryKey } from "./generated/endpoints/my-tasks/my-tasks";
 import { getGetTaskQueryKey, getListTasksQueryKey } from "./generated/endpoints/tasks/tasks";
 import {
@@ -116,6 +117,8 @@ export const removeWorkspaceCache = async (queryClient: QueryClient, workspaceId
   );
   queryClient.removeQueries({ queryKey: getListMyTasksQueryKey(), type: "inactive" });
   await Promise.all([
+    // 所属を失ったワークスペースの通知は返らないため、未読数も取り直す。
+    queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getListWorkspacesQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getListMyTasksQueryKey() }),
   ]);

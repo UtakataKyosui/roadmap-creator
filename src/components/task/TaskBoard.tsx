@@ -29,7 +29,18 @@ type Move = {
   control?: "up" | "down" | "status";
 };
 
-export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialToday: string }) {
+export function TaskBoard({
+  scope,
+  initialToday,
+  linkedTaskId,
+  onLinkedTaskClose,
+}: {
+  scope: TaskScope;
+  initialToday: string;
+  // URLで指定されたタスク。画面で別のタスクを開いていなければ、編集画面を開く。
+  linkedTaskId?: string;
+  onLinkedTaskClose?: () => void;
+}) {
   const client = useQueryClient();
   const queryOptions = roadmapTasksOptions(scope.workspaceId, scope.roadmapId);
   const query = useQuery(queryOptions);
@@ -42,6 +53,7 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
   const [announcement, setAnnouncement] = useState("");
   const locked = useRef(false);
   const today = useLocalToday(initialToday);
+  const opened = selection ?? (linkedTaskId ? { taskId: linkedTaskId } : null);
 
   const move = async (command: Move) => {
     if (locked.current) return;
@@ -301,8 +313,16 @@ export function TaskBoard({ scope, initialToday }: { scope: TaskScope; initialTo
           })}
         </div>
       </main>
-      {selection && (
-        <TaskEditor scope={scope} selection={selection} onClose={() => setSelection(null)} />
+      {opened && (
+        <TaskEditor
+          key={"taskId" in opened ? opened.taskId : "new"}
+          scope={scope}
+          selection={opened}
+          onClose={() => {
+            setSelection(null);
+            if (linkedTaskId) onLinkedTaskClose?.();
+          }}
+        />
       )}
     </>
   );
