@@ -164,6 +164,10 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 画面のサーバー描画で使うセッション取得（`src/server/session-user.ts`）は、401 を未ログインとして扱う。DB 障害などの想定外の失敗は原因をサーバーのログに残し、固定文言のエラーに置き換える。エラーの内容は HTML に書き出されるため、元の例外をそのまま投げない。
 
+### サーバー描画のエラー
+
+サーバー描画中に起きたエラーは、そのままでは`message`だけを持つ`Error`になってブラウザーへ渡り、文言と再試行の可否を判定できない。`src/start.ts`の`serializationAdapters`（`src/api/error-serialization.ts`）で型を保って渡す。変換した値はHTMLに書き出されるため、`ApiError`は`status`・`code`・`details`、通信と応答解析のエラーは種類だけを渡し、`message`・`cause`は渡さない。画面の判定に使うエラーの型を増やすときは、ここにも登録する。
+
 ### 送信元の検査とセキュリティヘッダー
 
 `src/start.ts` で、全リクエストに `src/server/request-guard.ts` のミドルウェアを通す。
