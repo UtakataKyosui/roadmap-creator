@@ -27,8 +27,19 @@ export const keepFocus = (find: () => HTMLElement | null) => {
 };
 
 // 保存の完了時に使う。待つ間に別の場所へ移っていたら、フォーカスを奪わない。
-export const keepFocusAfterSave = (find: () => HTMLElement | null) => {
+// 保存中も入力欄を無効にしないフォームは、保存とともに消える要素を form に渡す。
+export const keepFocusAfterSave = (
+  find: () => HTMLElement | null,
+  form: HTMLElement | null = null,
+) => {
   const active = document.activeElement;
-  // 保存中は元の入力欄が無効になり、フォーカスはbodyか無効な部品にある。
-  if (!active || active === document.body || active.matches(":disabled")) keepFocus(find);
+  // 入力欄を無効にするフォームでは、フォーカスはbodyか無効な部品にある。
+  if (
+    !active ||
+    active === document.body ||
+    active.matches(":disabled") ||
+    form?.contains(active)
+  ) {
+    keepFocus(find);
+  }
 };

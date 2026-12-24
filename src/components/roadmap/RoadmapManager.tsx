@@ -192,6 +192,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
   const failure = reloadError ?? update.error;
   const conflict = update.error instanceof ApiError && update.error.isVersionConflict;
   const editRef = useRef<HTMLButtonElement>(null);
+  const editorRef = useRef<HTMLLIElement>(null);
   const duplicateRef = useRef<HTMLButtonElement>(null);
   const closeEditor = () => {
     keepFocus(() => editRef.current);
@@ -220,7 +221,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
 
   if (original) {
     return (
-      <li className="bg-surface-sunken p-5">
+      <li ref={editorRef} className="bg-surface-sunken p-5">
         <NameField
           key={original.version}
           initial={original.name}
@@ -251,7 +252,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
                       response,
                     );
                   }
-                  keepFocusAfterSave(() => editRef.current);
+                  keepFocusAfterSave(() => editRef.current, editorRef.current);
                   setOriginal(null);
                 },
                 // 競合時は最新の状態を取得し直す。入力は保持される。
