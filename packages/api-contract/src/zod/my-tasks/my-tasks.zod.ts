@@ -19,8 +19,10 @@ export const listMyTasksQueryQMax = 200;
 export const listMyTasksQuerySortDefault = `dueDate`;
 export const listMyTasksQueryDirectionDefault = `asc`;
 export const listMyTasksQueryPageDefault = 1;
+export const listMyTasksQueryPageMin = 1;
 
 export const listMyTasksQueryPageSizeDefault = 20;
+export const listMyTasksQueryPageSizeMin = 1;
 export const listMyTasksQueryPageSizeMax = 100;
 
 export const ListMyTasksQueryParams = zod.object({
@@ -52,23 +54,33 @@ export const ListMyTasksQueryParams = zod.object({
   direction: zod.enum(["asc", "desc"]).default(listMyTasksQueryDirectionDefault),
   page: zod
     .int()
-    .min(1)
+    .min(listMyTasksQueryPageMin)
     .default(listMyTasksQueryPageDefault)
     .describe("1始まりのページ番号。条件を変えたら1に戻す。"),
   pageSize: zod
     .int()
-    .min(1)
+    .min(listMyTasksQueryPageSizeMin)
     .max(listMyTasksQueryPageSizeMax)
     .default(listMyTasksQueryPageSizeDefault),
 });
 
+export const listMyTasksResponseItemsItemTaskTitleMin = 1;
 export const listMyTasksResponseItemsItemTaskTitleMax = 200;
 
 export const listMyTasksResponseItemsItemTaskDescriptionMax = 10000;
 
+export const listMyTasksResponseItemsItemTaskSortOrderMin = 1;
+
 export const listMyTasksResponseItemsItemTaskCommentCountMin = 0;
 
+export const listMyTasksResponseItemsItemTaskVersionMin = 1;
+
+export const listMyTasksResponseItemsItemAssigneeNameMin = 1;
 export const listMyTasksResponseItemsItemAssigneeNameMax = 100;
+
+export const listMyTasksResponsePageMin = 1;
+
+export const listMyTasksResponsePageSizeMin = 1;
 
 export const listMyTasksResponseTotalCountMin = 0;
 
@@ -97,7 +109,10 @@ export const ListMyTasksResponse = zod.object({
             workspaceId: zod
               .uuid()
               .describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-            title: zod.string().min(1).max(listMyTasksResponseItemsItemTaskTitleMax),
+            title: zod
+              .string()
+              .min(listMyTasksResponseItemsItemTaskTitleMin)
+              .max(listMyTasksResponseItemsItemTaskTitleMax),
             description: zod
               .string()
               .max(listMyTasksResponseItemsItemTaskDescriptionMax)
@@ -127,7 +142,7 @@ export const ListMyTasksResponse = zod.object({
             ),
             sortOrder: zod
               .string()
-              .min(1)
+              .min(listMyTasksResponseItemsItemTaskSortOrderMin)
               .describe(
                 "同一Roadmap・同一status内の表示順を表す辞書順キー（fractional indexing）。サーバーが採番する。",
               ),
@@ -145,7 +160,7 @@ export const ListMyTasksResponse = zod.object({
               ),
             version: zod
               .int()
-              .min(1)
+              .min(listMyTasksResponseItemsItemTaskVersionMin)
               .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
           })
           .describe(
@@ -154,7 +169,10 @@ export const ListMyTasksResponse = zod.object({
         assignee: zod
           .object({
             id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-            name: zod.string().min(1).max(listMyTasksResponseItemsItemAssigneeNameMax),
+            name: zod
+              .string()
+              .min(listMyTasksResponseItemsItemAssigneeNameMin)
+              .max(listMyTasksResponseItemsItemAssigneeNameMax),
             email: zod.email(),
             avatarUrl: zod.url().nullish(),
             createdAt: zod.iso
@@ -178,8 +196,8 @@ export const ListMyTasksResponse = zod.object({
       })
       .describe("マイタスクの1行。Taskに、遷移と表示に必要な所属情報と担当者を添える。"),
   ),
-  page: zod.int().min(1),
-  pageSize: zod.int().min(1),
+  page: zod.int().min(listMyTasksResponsePageMin),
+  pageSize: zod.int().min(listMyTasksResponsePageSizeMin),
   totalCount: zod
     .int()
     .min(listMyTasksResponseTotalCountMin)

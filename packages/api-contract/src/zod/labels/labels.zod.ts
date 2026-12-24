@@ -14,6 +14,7 @@ export const ListLabelsParams = zod.object({
   workspaceId: zod.uuid(),
 });
 
+export const listLabelsResponseNameMin = 1;
 export const listLabelsResponseNameMax = 50;
 
 export const listLabelsResponseColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
@@ -22,7 +23,7 @@ export const ListLabelsResponseItem = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(listLabelsResponseNameMax),
+    name: zod.string().min(listLabelsResponseNameMin).max(listLabelsResponseNameMax),
     color: zod.string().regex(listLabelsResponseColorRegExp),
     createdAt: zod.iso
       .datetime({ offset: true })
@@ -44,15 +45,17 @@ export const CreateLabelParams = zod.object({
   workspaceId: zod.uuid(),
 });
 
+export const createLabelBodyNameMin = 1;
 export const createLabelBodyNameMax = 50;
 
 export const createLabelBodyColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
 
 export const CreateLabelBody = zod.object({
-  name: zod.string().min(1).max(createLabelBodyNameMax),
+  name: zod.string().min(createLabelBodyNameMin).max(createLabelBodyNameMax),
   color: zod.string().regex(createLabelBodyColorRegExp),
 });
 
+export const createLabelResponseNameMin = 1;
 export const createLabelResponseNameMax = 50;
 
 export const createLabelResponseColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
@@ -61,7 +64,7 @@ export const CreateLabelResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(createLabelResponseNameMax),
+    name: zod.string().min(createLabelResponseNameMin).max(createLabelResponseNameMax),
     color: zod.string().regex(createLabelResponseColorRegExp),
     createdAt: zod.iso
       .datetime({ offset: true })
@@ -84,15 +87,17 @@ export const UpdateLabelParams = zod.object({
   labelId: zod.uuid(),
 });
 
+export const updateLabelBodyNameMin = 1;
 export const updateLabelBodyNameMax = 50;
 
 export const updateLabelBodyColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
 
 export const UpdateLabelBody = zod.object({
-  name: zod.string().min(1).max(updateLabelBodyNameMax),
+  name: zod.string().min(updateLabelBodyNameMin).max(updateLabelBodyNameMax),
   color: zod.string().regex(updateLabelBodyColorRegExp),
 });
 
+export const updateLabelResponseNameMin = 1;
 export const updateLabelResponseNameMax = 50;
 
 export const updateLabelResponseColorRegExp = new RegExp("^#[0-9A-Fa-f]{6}$");
@@ -101,7 +106,7 @@ export const UpdateLabelResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(updateLabelResponseNameMax),
+    name: zod.string().min(updateLabelResponseNameMin).max(updateLabelResponseNameMax),
     color: zod.string().regex(updateLabelResponseColorRegExp),
     createdAt: zod.iso
       .datetime({ offset: true })

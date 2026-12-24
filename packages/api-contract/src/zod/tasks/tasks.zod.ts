@@ -21,6 +21,7 @@ export const listTasksQueryQMax = 200;
 export const listTasksQuerySortDefault = `sortOrder`;
 export const listTasksQueryDirectionDefault = `asc`;
 export const listTasksQueryLimitDefault = 100;
+export const listTasksQueryLimitMin = 1;
 export const listTasksQueryLimitMax = 200;
 
 export const ListTasksQueryParams = zod.object({
@@ -44,15 +45,24 @@ export const ListTasksQueryParams = zod.object({
     .enum(["sortOrder", "dueDate", "startDate", "priority", "createdAt"])
     .default(listTasksQuerySortDefault),
   direction: zod.enum(["asc", "desc"]).default(listTasksQueryDirectionDefault),
-  limit: zod.int().min(1).max(listTasksQueryLimitMax).default(listTasksQueryLimitDefault),
+  limit: zod
+    .int()
+    .min(listTasksQueryLimitMin)
+    .max(listTasksQueryLimitMax)
+    .default(listTasksQueryLimitDefault),
   cursor: zod.string().optional().describe("前回応答のnextCursor。"),
 });
 
+export const listTasksResponseItemsItemTitleMin = 1;
 export const listTasksResponseItemsItemTitleMax = 200;
 
 export const listTasksResponseItemsItemDescriptionMax = 10000;
 
+export const listTasksResponseItemsItemSortOrderMin = 1;
+
 export const listTasksResponseItemsItemCommentCountMin = 0;
+
+export const listTasksResponseItemsItemVersionMin = 1;
 
 export const ListTasksResponse = zod.object({
   items: zod.array(
@@ -61,7 +71,10 @@ export const ListTasksResponse = zod.object({
         id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
         roadmapId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
         workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-        title: zod.string().min(1).max(listTasksResponseItemsItemTitleMax),
+        title: zod
+          .string()
+          .min(listTasksResponseItemsItemTitleMin)
+          .max(listTasksResponseItemsItemTitleMax),
         description: zod.string().max(listTasksResponseItemsItemDescriptionMax).nullable(),
         status: zod
           .enum(["todo", "in_progress", "review", "done"])
@@ -88,7 +101,7 @@ export const ListTasksResponse = zod.object({
         ),
         sortOrder: zod
           .string()
-          .min(1)
+          .min(listTasksResponseItemsItemSortOrderMin)
           .describe(
             "同一Roadmap・同一status内の表示順を表す辞書順キー（fractional indexing）。サーバーが採番する。",
           ),
@@ -106,7 +119,7 @@ export const ListTasksResponse = zod.object({
           ),
         version: zod
           .int()
-          .min(1)
+          .min(listTasksResponseItemsItemVersionMin)
           .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
       })
       .describe(
@@ -124,6 +137,7 @@ export const CreateTaskParams = zod.object({
   roadmapId: zod.uuid(),
 });
 
+export const createTaskBodyTitleMin = 1;
 export const createTaskBodyTitleMax = 200;
 
 export const createTaskBodyDescriptionMax = 10000;
@@ -133,7 +147,7 @@ export const createTaskBodyPriorityDefault = `medium`;
 
 export const CreateTaskBody = zod
   .object({
-    title: zod.string().min(1).max(createTaskBodyTitleMax),
+    title: zod.string().min(createTaskBodyTitleMin).max(createTaskBodyTitleMax),
     description: zod.string().max(createTaskBodyDescriptionMax).nullish(),
     status: zod
       .enum(["todo", "in_progress", "review", "done"])
@@ -165,18 +179,23 @@ export const CreateTaskBody = zod
     "ID・作成者・監査日時・version・sortOrderは含まない。sortOrderは当該status列の末尾へサーバーが採番する。",
   );
 
+export const createTaskResponseTitleMin = 1;
 export const createTaskResponseTitleMax = 200;
 
 export const createTaskResponseDescriptionMax = 10000;
 
+export const createTaskResponseSortOrderMin = 1;
+
 export const createTaskResponseCommentCountMin = 0;
+
+export const createTaskResponseVersionMin = 1;
 
 export const CreateTaskResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     roadmapId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    title: zod.string().min(1).max(createTaskResponseTitleMax),
+    title: zod.string().min(createTaskResponseTitleMin).max(createTaskResponseTitleMax),
     description: zod.string().max(createTaskResponseDescriptionMax).nullable(),
     status: zod
       .enum(["todo", "in_progress", "review", "done"])
@@ -203,7 +222,7 @@ export const CreateTaskResponse = zod
     ),
     sortOrder: zod
       .string()
-      .min(1)
+      .min(createTaskResponseSortOrderMin)
       .describe(
         "同一Roadmap・同一status内の表示順を表す辞書順キー（fractional indexing）。サーバーが採番する。",
       ),
@@ -217,7 +236,7 @@ export const CreateTaskResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(createTaskResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe(
@@ -233,18 +252,23 @@ export const GetTaskParams = zod.object({
   taskId: zod.uuid(),
 });
 
+export const getTaskResponseTitleMin = 1;
 export const getTaskResponseTitleMax = 200;
 
 export const getTaskResponseDescriptionMax = 10000;
 
+export const getTaskResponseSortOrderMin = 1;
+
 export const getTaskResponseCommentCountMin = 0;
+
+export const getTaskResponseVersionMin = 1;
 
 export const GetTaskResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     roadmapId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    title: zod.string().min(1).max(getTaskResponseTitleMax),
+    title: zod.string().min(getTaskResponseTitleMin).max(getTaskResponseTitleMax),
     description: zod.string().max(getTaskResponseDescriptionMax).nullable(),
     status: zod
       .enum(["todo", "in_progress", "review", "done"])
@@ -271,7 +295,7 @@ export const GetTaskResponse = zod
     ),
     sortOrder: zod
       .string()
-      .min(1)
+      .min(getTaskResponseSortOrderMin)
       .describe(
         "同一Roadmap・同一status内の表示順を表す辞書順キー（fractional indexing）。サーバーが採番する。",
       ),
@@ -285,7 +309,7 @@ export const GetTaskResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(getTaskResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe(
@@ -301,6 +325,9 @@ export const UpdateTaskParams = zod.object({
   taskId: zod.uuid(),
 });
 
+export const updateTaskBodyVersionMin = 1;
+
+export const updateTaskBodyTitleMin = 1;
 export const updateTaskBodyTitleMax = 200;
 
 export const updateTaskBodyDescriptionMax = 10000;
@@ -309,9 +336,9 @@ export const UpdateTaskBody = zod
   .object({
     version: zod
       .int()
-      .min(1)
+      .min(updateTaskBodyVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
-    title: zod.string().min(1).max(updateTaskBodyTitleMax).optional(),
+    title: zod.string().min(updateTaskBodyTitleMin).max(updateTaskBodyTitleMax).optional(),
     description: zod.string().max(updateTaskBodyDescriptionMax).nullish(),
     status: zod
       .enum(["todo", "in_progress", "review", "done"])
@@ -357,18 +384,23 @@ export const UpdateTaskBody = zod
     "部分更新。未指定の項目は据え置き、nullは未設定化。versionが現在値と異なれば409を返す。\n列内の並べ替えと列間移動は、移動先の直前・直後のTask IDを送り、statusとsortOrderを1回で原子的に更新する。\n",
   );
 
+export const updateTaskResponseTitleMin = 1;
 export const updateTaskResponseTitleMax = 200;
 
 export const updateTaskResponseDescriptionMax = 10000;
 
+export const updateTaskResponseSortOrderMin = 1;
+
 export const updateTaskResponseCommentCountMin = 0;
+
+export const updateTaskResponseVersionMin = 1;
 
 export const UpdateTaskResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     roadmapId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    title: zod.string().min(1).max(updateTaskResponseTitleMax),
+    title: zod.string().min(updateTaskResponseTitleMin).max(updateTaskResponseTitleMax),
     description: zod.string().max(updateTaskResponseDescriptionMax).nullable(),
     status: zod
       .enum(["todo", "in_progress", "review", "done"])
@@ -395,7 +427,7 @@ export const UpdateTaskResponse = zod
     ),
     sortOrder: zod
       .string()
-      .min(1)
+      .min(updateTaskResponseSortOrderMin)
       .describe(
         "同一Roadmap・同一status内の表示順を表す辞書順キー（fractional indexing）。サーバーが採番する。",
       ),
@@ -409,7 +441,7 @@ export const UpdateTaskResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(updateTaskResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe(

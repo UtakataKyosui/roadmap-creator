@@ -11,14 +11,10 @@ import type { ListTasksSort } from "./listTasksSort";
 import type { TaskStatus } from "./taskStatus";
 
 export type ListTasksParams = {
-  /**
-   * 指定したステータスのみ返す。複数指定はOR。
-   */
+  /** 指定したステータスのみ返す。複数指定はOR。 */
   status?: TaskStatus[];
   assigneeId?: Id;
-  /**
-   * 指定したラベルのいずれかを持つタスクのみ返す。
-   */
+  /** 指定したラベルのいずれかを持つタスクのみ返す。 */
   labelId?: Id[];
   /**
    * タイトルと説明の部分一致検索。
@@ -32,8 +28,6 @@ export type ListTasksParams = {
    * @maximum 200
    */
   limit?: number;
-  /**
-   * 前回応答のnextCursor。
-   */
+  /** 前回応答のnextCursor。 */
   cursor?: string;
 };

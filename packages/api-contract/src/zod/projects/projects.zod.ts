@@ -15,18 +15,22 @@ export const CreateProjectParams = zod.object({
   workspaceId: zod.uuid(),
 });
 
+export const createProjectBodyNameMin = 1;
 export const createProjectBodyNameMax = 100;
 
 export const CreateProjectBody = zod.object({
-  name: zod.string().min(1).max(createProjectBodyNameMax),
+  name: zod.string().min(createProjectBodyNameMin).max(createProjectBodyNameMax),
 });
 
+export const createProjectResponseNameMin = 1;
 export const createProjectResponseNameMax = 100;
+
+export const createProjectResponseVersionMin = 1;
 
 export const CreateProjectResponse = zod.object({
   id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
   workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-  name: zod.string().min(1).max(createProjectResponseNameMax),
+  name: zod.string().min(createProjectResponseNameMin).max(createProjectResponseNameMax),
   archivedAt: zod
     .union([
       zod.iso
@@ -43,7 +47,7 @@ export const CreateProjectResponse = zod.object({
     .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
   version: zod
     .int()
-    .min(1)
+    .min(createProjectResponseVersionMin)
     .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
 });
 
@@ -54,12 +58,15 @@ export const ListProjectsParams = zod.object({
   workspaceId: zod.uuid(),
 });
 
+export const listProjectsResponseNameMin = 1;
 export const listProjectsResponseNameMax = 100;
+
+export const listProjectsResponseVersionMin = 1;
 
 export const ListProjectsResponseItem = zod.object({
   id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
   workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-  name: zod.string().min(1).max(listProjectsResponseNameMax),
+  name: zod.string().min(listProjectsResponseNameMin).max(listProjectsResponseNameMax),
   archivedAt: zod
     .union([
       zod.iso
@@ -76,7 +83,7 @@ export const ListProjectsResponseItem = zod.object({
     .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
   version: zod
     .int()
-    .min(1)
+    .min(listProjectsResponseVersionMin)
     .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
 });
 export const ListProjectsResponse = zod.array(ListProjectsResponseItem);
@@ -90,28 +97,34 @@ export const UpdateProjectParams = zod.object({
   projectId: zod.uuid(),
 });
 
+export const updateProjectBodyNameMin = 1;
 export const updateProjectBodyNameMax = 100;
+
+export const updateProjectBodyVersionMin = 1;
 
 export const UpdateProjectBody = zod
   .object({
-    name: zod.string().min(1).max(updateProjectBodyNameMax).optional(),
+    name: zod.string().min(updateProjectBodyNameMin).max(updateProjectBodyNameMax).optional(),
     archived: zod
       .boolean()
       .optional()
       .describe("trueでアーカイブ、falseで復元する。省略は据え置き。"),
     version: zod
       .int()
-      .min(1)
+      .min(updateProjectBodyVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("部分更新。未指定の項目は据え置く。versionが現在値と異なれば409を返す。");
 
+export const updateProjectResponseNameMin = 1;
 export const updateProjectResponseNameMax = 100;
+
+export const updateProjectResponseVersionMin = 1;
 
 export const UpdateProjectResponse = zod.object({
   id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
   workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-  name: zod.string().min(1).max(updateProjectResponseNameMax),
+  name: zod.string().min(updateProjectResponseNameMin).max(updateProjectResponseNameMax),
   archivedAt: zod
     .union([
       zod.iso
@@ -128,6 +141,6 @@ export const UpdateProjectResponse = zod.object({
     .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
   version: zod
     .int()
-    .min(1)
+    .min(updateProjectResponseVersionMin)
     .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
 });

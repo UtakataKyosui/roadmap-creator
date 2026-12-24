@@ -5,7 +5,7 @@
 
 ## 担当とバージョン
 
-Void 1.1.12 が Cloudflare Workers のアプリ、D1、binding、マイグレーション、配備履歴を管理する。
+Void 1.18.1 が Cloudflare Workers のアプリ、D1、binding、マイグレーション、配備履歴を管理する。
 `cf` で同じWorker・D1を重複管理しない。Cloudflare AccessのポリシーやGitHub Environmentは管理者が別途設定する。
 ローカルの同梱資料 `node_modules/void/docs/guide/deployment.md`、
 `integrations/cloudflare.md`、`reference/cli/deploy.md` と `vp run void deploy --help` でコマンドを確認した。

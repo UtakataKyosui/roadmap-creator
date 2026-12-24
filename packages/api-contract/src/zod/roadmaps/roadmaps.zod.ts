@@ -15,16 +15,19 @@ export const ListRoadmapsParams = zod.object({
   projectId: zod.uuid(),
 });
 
+export const listRoadmapsResponseNameMin = 1;
 export const listRoadmapsResponseNameMax = 100;
 
 export const listRoadmapsResponseDescriptionMax = 2000;
+
+export const listRoadmapsResponseVersionMin = 1;
 
 export const ListRoadmapsResponseItem = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     projectId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(listRoadmapsResponseNameMax),
+    name: zod.string().min(listRoadmapsResponseNameMin).max(listRoadmapsResponseNameMax),
     description: zod.string().max(listRoadmapsResponseDescriptionMax).nullish(),
     startDate: zod
       .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
@@ -53,7 +56,7 @@ export const ListRoadmapsResponseItem = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(listRoadmapsResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("Project配下のロードマップ。パンくずはWorkspace > Project > Roadmap > 画面の順。");
@@ -67,12 +70,13 @@ export const CreateRoadmapParams = zod.object({
   projectId: zod.uuid(),
 });
 
+export const createRoadmapBodyNameMin = 1;
 export const createRoadmapBodyNameMax = 100;
 
 export const createRoadmapBodyDescriptionMax = 2000;
 
 export const CreateRoadmapBody = zod.object({
-  name: zod.string().min(1).max(createRoadmapBodyNameMax),
+  name: zod.string().min(createRoadmapBodyNameMin).max(createRoadmapBodyNameMax),
   description: zod.string().max(createRoadmapBodyDescriptionMax).nullish(),
   startDate: zod
     .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
@@ -82,16 +86,19 @@ export const CreateRoadmapBody = zod.object({
     .optional(),
 });
 
+export const createRoadmapResponseNameMin = 1;
 export const createRoadmapResponseNameMax = 100;
 
 export const createRoadmapResponseDescriptionMax = 2000;
+
+export const createRoadmapResponseVersionMin = 1;
 
 export const CreateRoadmapResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     projectId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(createRoadmapResponseNameMax),
+    name: zod.string().min(createRoadmapResponseNameMin).max(createRoadmapResponseNameMax),
     description: zod.string().max(createRoadmapResponseDescriptionMax).nullish(),
     startDate: zod
       .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
@@ -120,7 +127,7 @@ export const CreateRoadmapResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(createRoadmapResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("Project配下のロードマップ。パンくずはWorkspace > Project > Roadmap > 画面の順。");
@@ -133,16 +140,19 @@ export const GetRoadmapParams = zod.object({
   roadmapId: zod.uuid(),
 });
 
+export const getRoadmapResponseNameMin = 1;
 export const getRoadmapResponseNameMax = 100;
 
 export const getRoadmapResponseDescriptionMax = 2000;
+
+export const getRoadmapResponseVersionMin = 1;
 
 export const GetRoadmapResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     projectId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(getRoadmapResponseNameMax),
+    name: zod.string().min(getRoadmapResponseNameMin).max(getRoadmapResponseNameMax),
     description: zod.string().max(getRoadmapResponseDescriptionMax).nullish(),
     startDate: zod
       .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
@@ -171,7 +181,7 @@ export const GetRoadmapResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(getRoadmapResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("Project配下のロードマップ。パンくずはWorkspace > Project > Roadmap > 画面の順。");
@@ -184,6 +194,9 @@ export const UpdateRoadmapParams = zod.object({
   roadmapId: zod.uuid(),
 });
 
+export const updateRoadmapBodyVersionMin = 1;
+
+export const updateRoadmapBodyNameMin = 1;
 export const updateRoadmapBodyNameMax = 100;
 
 export const updateRoadmapBodyDescriptionMax = 2000;
@@ -192,9 +205,9 @@ export const UpdateRoadmapBody = zod
   .object({
     version: zod
       .int()
-      .min(1)
+      .min(updateRoadmapBodyVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
-    name: zod.string().min(1).max(updateRoadmapBodyNameMax).optional(),
+    name: zod.string().min(updateRoadmapBodyNameMin).max(updateRoadmapBodyNameMax).optional(),
     description: zod.string().max(updateRoadmapBodyDescriptionMax).nullish(),
     startDate: zod
       .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
@@ -213,16 +226,19 @@ export const UpdateRoadmapBody = zod
     "部分更新。未指定の項目は据え置き、descriptionのnullは未設定化。versionが現在値と異なれば409を返す。",
   );
 
+export const updateRoadmapResponseNameMin = 1;
 export const updateRoadmapResponseNameMax = 100;
 
 export const updateRoadmapResponseDescriptionMax = 2000;
+
+export const updateRoadmapResponseVersionMin = 1;
 
 export const UpdateRoadmapResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     projectId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(updateRoadmapResponseNameMax),
+    name: zod.string().min(updateRoadmapResponseNameMin).max(updateRoadmapResponseNameMax),
     description: zod.string().max(updateRoadmapResponseDescriptionMax).nullish(),
     startDate: zod
       .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
@@ -251,7 +267,7 @@ export const UpdateRoadmapResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(updateRoadmapResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("Project配下のロードマップ。パンくずはWorkspace > Project > Roadmap > 画面の順。");
@@ -267,26 +283,30 @@ export const DuplicateRoadmapParams = zod.object({
   roadmapId: zod.uuid(),
 });
 
+export const duplicateRoadmapBodyNameMin = 1;
 export const duplicateRoadmapBodyNameMax = 100;
 
 export const DuplicateRoadmapBody = zod.object({
   name: zod
     .string()
-    .min(1)
+    .min(duplicateRoadmapBodyNameMin)
     .max(duplicateRoadmapBodyNameMax)
     .describe("複製先の名称。前後の空白は除いて保存する。空白のみは422。"),
 });
 
+export const duplicateRoadmapResponseNameMin = 1;
 export const duplicateRoadmapResponseNameMax = 100;
 
 export const duplicateRoadmapResponseDescriptionMax = 2000;
+
+export const duplicateRoadmapResponseVersionMin = 1;
 
 export const DuplicateRoadmapResponse = zod
   .object({
     id: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     projectId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
     workspaceId: zod.uuid().describe("サーバーが採番するUUID v7。クライアントは指定しない。"),
-    name: zod.string().min(1).max(duplicateRoadmapResponseNameMax),
+    name: zod.string().min(duplicateRoadmapResponseNameMin).max(duplicateRoadmapResponseNameMax),
     description: zod.string().max(duplicateRoadmapResponseDescriptionMax).nullish(),
     startDate: zod
       .union([zod.iso.date().describe("タイムゾーンを持たない日付（YYYY-MM-DD）。"), zod.null()])
@@ -315,7 +335,7 @@ export const DuplicateRoadmapResponse = zod
       .describe("UTCのRFC 3339 date-time。表示時のみ閲覧者のブラウザのタイムゾーンへ変換する。"),
     version: zod
       .int()
-      .min(1)
+      .min(duplicateRoadmapResponseVersionMin)
       .describe("更新競合検出用。作成時1、更新ごとに+1。更新要求で不一致なら409を返す。"),
   })
   .describe("Project配下のロードマップ。パンくずはWorkspace > Project > Roadmap > 画面の順。");

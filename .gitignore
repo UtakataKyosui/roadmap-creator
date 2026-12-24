@@ -29,6 +29,7 @@ yarn.lock
 # Void / Cloudflare
 .void-wrangler.jsonc
 .wrangler/
+.cloudflare/
 .void/*
 !.void/project.json
 

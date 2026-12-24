@@ -40,6 +40,41 @@ import type { ErrorType } from "../../../http";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
@@ -148,10 +183,21 @@ export const getListTasksQueryKey = (
   roadmapId: string,
   params?: ListTasksParams,
 ) => {
-  return [
+  const queryKey = [
     `/api/workspaces/${workspaceId}/roadmaps/${roadmapId}/tasks`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listTasks>>,
+    ErrorType<
+      | UnauthorizedResponse
+      | ForbiddenResponse
+      | NotFoundResponse
+      | ValidationFailedResponse
+      | InternalErrorResponse
+    >
+  >;
 };
 
 export const getListTasksQueryOptions = <
@@ -189,7 +235,7 @@ export const getListTasksQueryOptions = <
       roadmapId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTasks>>, TError>;
   };
 };
 
@@ -202,6 +248,10 @@ export type ListTasksQueryError = ErrorType<
   | InternalErrorResponse
 >;
 
+/**
+ * sort未指定ならsortOrder昇順（同値はid昇順）。ボードは列ごとにstatusで絞って取得する。
+ * @summary ロードマップのタスク一覧（ボード・タイムライン共通）
+ */
 export function useListTasks<
   TData = Awaited<ReturnType<typeof listTasks>>,
   TError = ErrorType<
@@ -228,7 +278,13 @@ export function useListTasks<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTasks>>, TError>;
+};
+/**
+ * sort未指定ならsortOrder昇順（同値はid昇順）。ボードは列ごとにstatusで絞って取得する。
+ * @summary ロードマップのタスク一覧（ボード・タイムライン共通）
+ */
 export function useListTasks<
   TData = Awaited<ReturnType<typeof listTasks>>,
   TError = ErrorType<
@@ -255,30 +311,13 @@ export function useListTasks<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useListTasks<
-  TData = Awaited<ReturnType<typeof listTasks>>,
-  TError = ErrorType<
-    | UnauthorizedResponse
-    | ForbiddenResponse
-    | NotFoundResponse
-    | ValidationFailedResponse
-    | InternalErrorResponse
-  >,
->(
-  workspaceId: string,
-  roadmapId: string,
-  params?: ListTasksParams,
-  options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>;
-    request?: SecondParameter<typeof customFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTasks>>, TError>;
+};
 /**
+ * sort未指定ならsortOrder昇順（同値はid昇順）。ボードは列ごとにstatusで絞って取得する。
  * @summary ロードマップのタスク一覧（ボード・タイムライン共通）
  */
-
 export function useListTasks<
   TData = Awaited<ReturnType<typeof listTasks>>,
   TError = ErrorType<
@@ -297,11 +336,38 @@ export function useListTasks<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTasks>>, TError>;
+};
+/**
+ * sort未指定ならsortOrder昇順（同値はid昇順）。ボードは列ごとにstatusで絞って取得する。
+ * @summary ロードマップのタスク一覧（ボード・タイムライン共通）
+ */
+export function useListTasks<
+  TData = Awaited<ReturnType<typeof listTasks>>,
+  TError = ErrorType<
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | ValidationFailedResponse
+    | InternalErrorResponse
+  >,
+>(
+  workspaceId: string,
+  roadmapId: string,
+  params?: ListTasksParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTasks>>, TError>;
+} {
   const queryOptions = getListTasksQueryOptions(workspaceId, roadmapId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTasks>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -363,29 +429,10 @@ export const createTask = async (
   taskCreate: TaskCreate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<createTaskResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<createTaskResponseSuccess>(getCreateTaskUrl(workspaceId, roadmapId), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(taskCreate),
   });
 };
@@ -449,9 +496,7 @@ export type CreateTaskMutationVariables = {
   data: TaskCreate;
 };
 
-/**
- * @summary タスクを作成する
- */
+/** @summary タスクを作成する */
 export const useCreateTask = <
   TError = ErrorType<
     | UnauthorizedResponse
@@ -537,7 +582,14 @@ export const getTask = async (
 };
 
 export const getGetTaskQueryKey = (workspaceId: string, roadmapId: string, taskId: string) => {
-  return [`/api/workspaces/${workspaceId}/roadmaps/${roadmapId}/tasks/${taskId}`] as const;
+  const queryKey = [
+    `/api/workspaces/${workspaceId}/roadmaps/${roadmapId}/tasks/${taskId}`,
+  ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getTask>>,
+    ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse>
+  >;
 };
 
 export const getGetTaskQueryOptions = <
@@ -573,7 +625,7 @@ export const getGetTaskQueryOptions = <
       taskId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof getTask>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTask>>, TError>;
   };
 };
 
@@ -582,6 +634,7 @@ export type GetTaskQueryError = ErrorType<
   UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
 >;
 
+/** @summary タスクを取得する */
 export function useGetTask<
   TData = Awaited<ReturnType<typeof getTask>>,
   TError = ErrorType<
@@ -604,7 +657,10 @@ export function useGetTask<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTask>>, TError>;
+};
+/** @summary タスクを取得する */
 export function useGetTask<
   TData = Awaited<ReturnType<typeof getTask>>,
   TError = ErrorType<
@@ -627,7 +683,10 @@ export function useGetTask<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTask>>, TError>;
+};
+/** @summary タスクを取得する */
 export function useGetTask<
   TData = Awaited<ReturnType<typeof getTask>>,
   TError = ErrorType<
@@ -642,11 +701,10 @@ export function useGetTask<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary タスクを取得する
- */
-
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTask>>, TError>;
+};
+/** @summary タスクを取得する */
 export function useGetTask<
   TData = Awaited<ReturnType<typeof getTask>>,
   TError = ErrorType<
@@ -661,11 +719,13 @@ export function useGetTask<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTask>>, TError>;
+} {
   const queryOptions = getGetTaskQueryOptions(workspaceId, roadmapId, taskId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTask>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -734,29 +794,10 @@ export const updateTask = async (
   taskUpdate: TaskUpdate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<updateTaskResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<updateTaskResponseSuccess>(getUpdateTaskUrl(workspaceId, roadmapId, taskId), {
     ...options,
     method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(taskUpdate),
   });
 };
@@ -823,9 +864,7 @@ export type UpdateTaskMutationVariables = {
   data: TaskUpdate;
 };
 
-/**
- * @summary タスクを更新する（詳細編集・ステータス変更・列内の並べ替え）
- */
+/** @summary タスクを更新する（詳細編集・ステータス変更・列内の並べ替え） */
 export const useUpdateTask = <
   TError = ErrorType<
     | UnauthorizedResponse
@@ -964,6 +1003,7 @@ export type DeleteTaskMutationVariables = {
 };
 
 /**
+ * 紐づくCommentも削除される。
  * @summary タスクを削除する
  */
 export const useDeleteTask = <

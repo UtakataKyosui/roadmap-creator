@@ -36,6 +36,41 @@ import type { ErrorType } from "../../../http";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
   for (const key of Object.keys(query)) {
@@ -106,7 +141,12 @@ export const listLabels = async (
 };
 
 export const getListLabelsQueryKey = (workspaceId: string) => {
-  return [`/api/workspaces/${workspaceId}/labels`] as const;
+  const queryKey = [`/api/workspaces/${workspaceId}/labels`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listLabels>>,
+    ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse>
+  >;
 };
 
 export const getListLabelsQueryOptions = <
@@ -134,7 +174,7 @@ export const getListLabelsQueryOptions = <
     enabled: workspaceId !== null && workspaceId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<Awaited<ReturnType<typeof listLabels>>, TError, TData> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listLabels>>, TError>;
   };
 };
 
@@ -143,6 +183,7 @@ export type ListLabelsQueryError = ErrorType<
   UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalErrorResponse
 >;
 
+/** @summary Workspaceのラベル一覧 */
 export function useListLabels<
   TData = Awaited<ReturnType<typeof listLabels>>,
   TError = ErrorType<
@@ -163,7 +204,10 @@ export function useListLabels<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listLabels>>, TError>;
+};
+/** @summary Workspaceのラベル一覧 */
 export function useListLabels<
   TData = Awaited<ReturnType<typeof listLabels>>,
   TError = ErrorType<
@@ -184,7 +228,10 @@ export function useListLabels<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listLabels>>, TError>;
+};
+/** @summary Workspaceのラベル一覧 */
 export function useListLabels<
   TData = Awaited<ReturnType<typeof listLabels>>,
   TError = ErrorType<
@@ -197,11 +244,10 @@ export function useListLabels<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Workspaceのラベル一覧
- */
-
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listLabels>>, TError>;
+};
+/** @summary Workspaceのラベル一覧 */
 export function useListLabels<
   TData = Awaited<ReturnType<typeof listLabels>>,
   TError = ErrorType<
@@ -214,11 +260,13 @@ export function useListLabels<
     request?: SecondParameter<typeof customFetch>;
   },
   queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listLabels>>, TError>;
+} {
   const queryOptions = getListLabelsQueryOptions(workspaceId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listLabels>>, TError>;
   };
 
   return withQueryKey(query, queryOptions.queryKey);
@@ -280,29 +328,10 @@ export const createLabel = async (
   labelInput: LabelInput,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<createLabelResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<createLabelResponseSuccess>(getCreateLabelUrl(workspaceId), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(labelInput),
   });
 };
@@ -363,6 +392,7 @@ export type CreateLabelMutationError = ErrorType<
 export type CreateLabelMutationVariables = { workspaceId: string; data: LabelInput };
 
 /**
+ * メンバーなら誰でも実行できる。名前は前後の空白を除いて保存し、同じWorkspace内の重複は422。
  * @summary ラベルを作成する
  */
 export const useCreateLabel = <
@@ -451,29 +481,10 @@ export const updateLabel = async (
   labelInput: LabelInput,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<updateLabelResponseSuccess> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<updateLabelResponseSuccess>(getUpdateLabelUrl(workspaceId, labelId), {
     ...options,
     method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
     body: JSON.stringify(labelInput),
   });
 };
@@ -538,6 +549,8 @@ export type UpdateLabelMutationVariables = {
 };
 
 /**
+ * メンバーなら誰でも実行できる。同じWorkspace内の重複は422。
+ * ラベルにversionはなく、後から保存した内容が残る。付けているタスクのversionは進めない。
  * @summary ラベルの名前と色を変更する
  */
 export const useUpdateLabel = <
@@ -672,6 +685,7 @@ export type DeleteLabelMutationError = ErrorType<
 export type DeleteLabelMutationVariables = { workspaceId: string; labelId: string };
 
 /**
+ * メンバーなら誰でも実行できる。タスクとの紐づけも消える。タスクのversionは進めない。
  * @summary ラベルを削除する
  */
 export const useDeleteLabel = <
