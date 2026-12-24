@@ -663,6 +663,7 @@ const NOT_WORKSPACE_WRITES = [
   "POST /api/auth/$", // 認証（Better Auth）
   "POST /api/workspaces", // 自分がownerになる新しいワークスペースの作成
   "POST /api/invitations/$token/accept", // 招待先本人の参加
+  "PATCH /api/me", // 自分の表示名の変更
 ];
 
 describe.each(
