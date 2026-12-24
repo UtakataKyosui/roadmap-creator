@@ -404,7 +404,13 @@ const cases: Record<string, () => Scenario | Promise<Scenario>> = {
     verify: async (json) => {
       const created = parseResponse(CreateTaskResponse, json);
       const [row] = await db.select().from(tasks).where(eq(tasks.id, created.id));
-      expect(row).toMatchObject({ workspaceId, roadmapId, createdBy: userId });
+      expect(row).toMatchObject({
+        workspaceId,
+        roadmapId,
+        title: "追加のタスク",
+        priority: "high",
+        createdBy: userId,
+      });
     },
   }),
   "GET /api/workspaces/$workspaceId/roadmaps/$roadmapId/tasks/$taskId": async () => {
