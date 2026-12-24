@@ -13,6 +13,7 @@ import { ArchivedProjectNotice, ArchivedRoadmapNotice } from "@/components/roadm
 import { GoalOverview } from "@/components/roadmap/GoalOverview";
 import { ReadOnlyNotice } from "@/components/state/ReadOnlyNotice";
 import { useReadOnly } from "@/hooks/use-my-role";
+import { useRoadmapTools } from "@/webmcp/use-roadmap-tools";
 import { buildBreadcrumb, type View } from "@roadmapper/domain/breadcrumb";
 import { isUuid } from "@roadmapper/domain/ids";
 
@@ -42,6 +43,7 @@ function RoadmapLayout() {
   const { roadmap } = Route.useLoaderData();
   const { workspace, project } = projectRoute.useLoaderData();
   const readOnly = useReadOnly(workspace.id);
+  useRoadmapTools(params);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const view = useRouterState({
     select: (state): View =>
