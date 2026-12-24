@@ -241,3 +241,5 @@ pnpm test
 ```
 
 サービス層のテストは、本番と同じ生成済みマイグレーションをメモリ上の SQLite（`node:sqlite`）に適用して実行する（`src/server/testing/test-db.ts`）。外部キーは有効で、`batch` は 1 つのトランザクションとして実行する。
+
+APIルートは `src/server/api-routes.test.ts` で契約を確かめる。`src/routes/api/` の各ルートの handler を `Request` で呼び、`void/db` はテスト用DBに置き換える。認証は実際のセッションCookieで検証し、各メソッドに正常系と未認証（401）のテストがある。ルートやメソッドを追加したら `cases` にも追加する（追加しないとテストが失敗する）。
