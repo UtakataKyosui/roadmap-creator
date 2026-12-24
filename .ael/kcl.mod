@@ -15,6 +15,7 @@ ignore = [
   "vitest.config.ts",
   "orval.config.ts",
   "void.config.ts",
+  "deploy/**",
   "scripts/**",
   "designs/**",
   "public/**",

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "source": {
+    "account_id": "a5fe722b1d3ed1cb2dd9665abafcd39e",
+    "name": "roadmapper-prod",
+    "compatibility_date": "2026-02-24",
+    "workers_dev": true,
+    "preview_urls": false,
+    "routes": [],
+    "assets": {
+      "binding": "ASSETS"
+    },
+    "observability": {
+      "enabled": true,
+      "logs": {
+        "enabled": true,
+        "invocation_logs": false
+      }
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "roadmapper-prod-db",
+        "database_id": "cb341d67-a281-4dff-aed5-f66d63594764",
+        "migrations_dir": "./db/migrations"
+      }
+    ]
+  },
+  "resolved": {
+    "account_id": "a5fe722b1d3ed1cb2dd9665abafcd39e",
+    "name": "roadmapper-prod",
+    "compatibility_date": "2026-02-24",
+    "workers_dev": true,
+    "preview_urls": false,
+    "routes": [],
+    "assets": {
+      "binding": "ASSETS"
+    },
+    "observability": {
+      "enabled": true,
+      "logs": {
+        "enabled": true,
+        "invocation_logs": false
+      }
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "roadmapper-prod-db",
+        "database_id": "cb341d67-a281-4dff-aed5-f66d63594764",
+        "migrations_dir": "./db/migrations"
+      }
+    ]
+  },
+  "text": "{\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"name\": \"roadmapper-prod\",\n  \"compatibility_date\": \"2026-02-24\",\n  \"workers_dev\": true,\n  \"preview_urls\": false,\n  \"routes\": [],\n  \"assets\": {\n    \"binding\": \"ASSETS\"\n  },\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": {\n      \"enabled\": true,\n      \"invocation_logs\": false\n    }\n  },\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"roadmapper-prod-db\",\n      \"database_id\": \"cb341d67-a281-4dff-aed5-f66d63594764\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ]\n}"
+}
