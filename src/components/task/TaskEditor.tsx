@@ -9,7 +9,16 @@ import {
   User,
   X,
 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { useCreateTask, useGetTask, useUpdateTask } from "@/api/generated/endpoints/tasks/tasks";
@@ -263,6 +272,16 @@ function TaskDetail({
   );
 }
 
+// 呼ぶと数が1増え、返した関数で戻る。1つでも残っていれば true。
+function useHeld() {
+  const [count, setCount] = useState(0);
+  const hold = useCallback(() => {
+    setCount((value) => value + 1);
+    return () => setCount((value) => value - 1);
+  }, []);
+  return [count > 0, hold] as const;
+}
+
 function TaskForm({
   scope,
   task,
@@ -281,7 +300,12 @@ function TaskForm({
   const [original] = useState(task);
   const [initial] = useState<TaskCreate>(() => (task ? taskInput(task) : initialTaskInput(status)));
   const [input, setInput] = useState(initial);
-  const [labelDraft, setLabelDraft] = useState(false);
+  const [labelDraft, holdLabelDraft] = useHeld();
+  const [labelRequest, holdLabelRequest] = useHeld();
+  // ラベルの入力が残っていて保存を止めた。残りがなくなれば案内も消す。
+  const [draftBlocked, setDraftBlocked] = useState(false);
+  const [labelPanelOpen, setLabelPanelOpen] = useState(false);
+  if (draftBlocked && !labelDraft) setDraftBlocked(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const submitting = useRef(false);
@@ -324,7 +348,20 @@ function TaskForm({
   const change = <K extends keyof TaskCreate>(key: K, value: TaskCreate[K]) =>
     setInput((current) => ({ ...current, [key]: value }));
   const submit = async () => {
-    if (submitting.current) return;
+    // 追加したラベルにチェックが入る前に保存しない。
+    if (submitting.current || labelRequest) return;
+    // 閉じると失われるため、追加・保存していないラベルの入力があれば保存しない。
+    if (labelDraft) {
+      // 閉じている欄を開いてからフォーカスを移すため、先に描画する。
+      flushSync(() => {
+        setDraftBlocked(true);
+        setLabelPanelOpen(true);
+      });
+      const draft = titleRef.current?.form?.querySelector<HTMLElement>("[data-label-draft]");
+      draft?.focus();
+      draft?.scrollIntoView({ block: "center" });
+      return;
+    }
     const result = validateTaskInput(input);
     if (!result.success) {
       setErrors(
@@ -619,7 +656,12 @@ function TaskForm({
             <LabelManager
               workspaceId={scope.workspaceId}
               labels={options.labels}
-              onDirty={setLabelDraft}
+              holdDraft={holdLabelDraft}
+              holdRequest={holdLabelRequest}
+              requesting={labelRequest}
+              blocked={draftBlocked}
+              open={labelPanelOpen}
+              onOpenChange={setLabelPanelOpen}
               onCreated={(id) =>
                 setInput((current) => ({
                   ...current,
@@ -637,8 +679,10 @@ function TaskForm({
         <Button
           type="submit"
           size="lg"
-          className="px-4"
+          className="px-4 aria-disabled:opacity-50"
           disabled={pending || options.isPending || !!options.error}
+          // disabledにするとフォーカスが外れるため、押せないことだけを伝えてsubmitで止める。
+          aria-disabled={labelRequest || undefined}
         >
           {pending ? "保存中…" : original ? "保存" : "作成"}
         </Button>

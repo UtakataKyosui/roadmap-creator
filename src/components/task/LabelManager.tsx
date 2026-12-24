@@ -21,20 +21,34 @@ const failureMessage = (error: unknown) =>
     ? (error.details[0]?.message ?? apiErrorMessage(error))
     : apiErrorMessage(error);
 
+// 呼ぶと数に加わり、返した関数で外れる。
+type Hold = () => () => void;
+
 // タスクの編集画面の中でラベルを作成・変更・削除する。タスクの保存とは独立して、すぐに反映する。
 export function LabelManager({
   workspaceId,
   labels,
   onCreated,
-  onDirty,
+  holdDraft,
+  holdRequest,
+  requesting,
+  blocked,
+  open,
+  onOpenChange,
 }: {
   workspaceId: string;
   labels: Label[];
   onCreated: (labelId: string) => void;
-  // 追加していない名前が残っているか。閉じる前の確認に使う。
-  onDirty: (dirty: boolean) => void;
+  // 追加していない名前や、保存していない変更がある間だけ呼ぶ。閉じる前の確認に使う。
+  holdDraft: Hold;
+  // 追加・変更の通信中に呼ぶ。その間はタスクを保存しない。
+  holdRequest: Hold;
+  requesting: boolean;
+  // 追加・保存していない入力があり、タスクの保存を止めた。
+  blocked: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const panelId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const create = useCreateLabelAndRefresh(workspaceId);
@@ -44,46 +58,55 @@ export function LabelManager({
         type="button"
         variant="ghost"
         size="sm"
-        className="-ml-2.5 text-muted-foreground"
+        className="-ml-2.5 text-muted-foreground aria-disabled:opacity-50"
         aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((value) => !value)}
+        aria-controls={panelId}
+        // 通信中に閉じると、失敗の理由が見えなくなる。
+        aria-disabled={requesting || undefined}
+        onClick={() => {
+          if (!requesting) onOpenChange(!open);
+        }}
       >
         <Tags aria-hidden />
         ラベルを作成・管理
       </Button>
-      {open && (
-        <div
-          id={panelId}
-          role="group"
-          aria-label="ラベルの作成と管理"
-          className="mt-1 space-y-2 rounded-sm border bg-surface-sunken p-3"
-        >
-          {labels.length > 0 && (
-            <ul className="divide-y">
-              {labels.map((label) => (
-                <LabelRow
-                  key={label.id}
-                  workspaceId={workspaceId}
-                  label={label}
-                  // 行が消えるため、追加の入力欄へフォーカスを移す。
-                  onDeleted={() => nameRef.current?.focus()}
-                />
-              ))}
-            </ul>
-          )}
-          <LabelForm
-            nameRef={nameRef}
-            nameLabel="新しいラベル名"
-            submitLabel="追加"
-            onDirty={onDirty}
-            onSubmit={async (data) => onCreated((await create(data)).id)}
-          />
-          <p className="text-xs text-subtle-foreground">
-            ラベルはワークスペースで共有します。追加・変更・削除はすぐに反映されます。
-          </p>
-        </div>
-      )}
+      {/* 閉じても入力途中の内容を残すため、外さずに隠す。 */}
+      <div
+        id={panelId}
+        hidden={!open}
+        role="group"
+        aria-label="ラベルの作成と管理"
+        className="mt-1 space-y-2 rounded-sm border bg-surface-sunken p-3"
+      >
+        {labels.length > 0 && (
+          <ul className="divide-y">
+            {labels.map((label) => (
+              <LabelRow
+                key={label.id}
+                workspaceId={workspaceId}
+                label={label}
+                holdDraft={holdDraft}
+                holdRequest={holdRequest}
+                blocked={blocked}
+                // 行が消えるため、追加の入力欄へフォーカスを移す。
+                onDeleted={() => nameRef.current?.focus()}
+              />
+            ))}
+          </ul>
+        )}
+        <LabelForm
+          nameRef={nameRef}
+          nameLabel="新しいラベル名"
+          submitLabel="追加"
+          holdDraft={holdDraft}
+          holdRequest={holdRequest}
+          blocked={blocked}
+          onSubmit={async (data) => onCreated((await create(data)).id)}
+        />
+        <p className="text-xs text-subtle-foreground">
+          ラベルはワークスペースで共有します。追加・変更・削除はすぐに反映されます。
+        </p>
+      </div>
     </div>
   );
 }
@@ -99,10 +122,16 @@ function useCreateLabelAndRefresh(workspaceId: string) {
 function LabelRow({
   workspaceId,
   label,
+  holdDraft,
+  holdRequest,
+  blocked,
   onDeleted,
 }: {
   workspaceId: string;
   label: Label;
+  holdDraft: Hold;
+  holdRequest: Hold;
+  blocked: boolean;
   onDeleted: () => void;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
@@ -139,6 +168,9 @@ function LabelRow({
           initial={label}
           nameLabel={`「${label.name}」の新しい名前`}
           submitLabel="保存"
+          holdDraft={holdDraft}
+          holdRequest={holdRequest}
+          blocked={blocked}
           onCancel={() => close(editRef)}
           onSubmit={async (data) => {
             await update.mutateAsync({ workspaceId, labelId: label.id, data });
@@ -244,7 +276,9 @@ function LabelForm({
   submitLabel,
   onSubmit,
   onCancel,
-  onDirty,
+  holdDraft,
+  holdRequest,
+  blocked,
 }: {
   initial?: LabelInput;
   nameRef?: React.RefObject<HTMLInputElement | null>;
@@ -252,7 +286,9 @@ function LabelForm({
   submitLabel: string;
   onSubmit: (input: LabelInput) => Promise<void>;
   onCancel?: () => void;
-  onDirty?: (dirty: boolean) => void;
+  holdDraft: Hold;
+  holdRequest: Hold;
+  blocked: boolean;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [color, setColor] = useState(initial?.color ?? DEFAULT_COLOR);
@@ -260,11 +296,19 @@ function LabelForm({
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const errorId = useId();
-  const dirty = !initial && name.trim() !== "";
-  useLayoutEffect(() => {
-    onDirty?.(dirty);
-    return () => onDirty?.(false);
-  }, [dirty, onDirty]);
+  // 編集は開いた時点の値と比べる。
+  const [start] = useState(initial);
+  const dirty = start
+    ? name.trim() !== start.name || color.toLowerCase() !== start.color.toLowerCase()
+    : name.trim() !== "";
+  useLayoutEffect(() => (dirty ? holdDraft() : undefined), [dirty, holdDraft]);
+  const noticeId = useId();
+  const notice =
+    blocked &&
+    dirty &&
+    (start
+      ? "タスクを保存する前に、このラベルを「保存」するか「やめる」を押してください。"
+      : "タスクを保存する前に、「追加」を押すか名前を消してください。");
 
   const submit = async () => {
     if (submitting.current) return;
@@ -276,12 +320,14 @@ function LabelForm({
     submitting.current = true;
     setPending(true);
     setError(null);
+    const release = holdRequest();
     try {
       await onSubmit({ name: trimmed, color });
       if (!initial) setName("");
     } catch (cause) {
       setError(failureMessage(cause));
     } finally {
+      release();
       submitting.current = false;
       setPending(false);
     }
@@ -310,7 +356,10 @@ function LabelForm({
           maxLength={50}
           readOnly={pending}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={
+            [error && errorId, notice && noticeId].filter(Boolean).join(" ") || undefined
+          }
+          data-label-draft={dirty || undefined}
           className={cn(fieldClass, "flex-1 basis-40")}
           value={name}
           onChange={(event) => {
@@ -321,7 +370,9 @@ function LabelForm({
         <input
           type="color"
           aria-label="ラベルの色"
-          className="h-10 w-12 cursor-pointer rounded-sm border border-input bg-surface p-1 pointer-coarse:h-11"
+          className="h-10 w-12 cursor-pointer rounded-sm border border-input bg-surface p-1 disabled:cursor-default disabled:opacity-50 pointer-coarse:h-11"
+          // 通信中に選んだ色は、行を閉じると失われる。
+          disabled={pending}
           value={color.toLowerCase()}
           onChange={(event) => setColor(event.target.value)}
         />
@@ -337,7 +388,17 @@ function LabelForm({
           {submitLabel}
         </Button>
         {onCancel && (
-          <Button type="button" variant="ghost" size="lg" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="aria-disabled:opacity-50"
+            aria-disabled={pending}
+            // 通信中に閉じて開き直すと、前の保存の完了で新しい入力が閉じる。
+            onClick={() => {
+              if (!submitting.current) onCancel();
+            }}
+          >
             やめる
           </Button>
         )}
@@ -345,6 +406,11 @@ function LabelForm({
       {error && (
         <p id={errorId} role="alert" className="mt-1.5 text-[13px] text-danger">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p id={noticeId} role="alert" className="mt-1.5 text-[13px] text-danger">
+          {notice}
         </p>
       )}
     </div>
