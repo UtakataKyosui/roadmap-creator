@@ -50,6 +50,19 @@ const status = (promise: Promise<unknown>) =>
   );
 
 describe("Workspace", () => {
+  test("一覧はmembershipsをuser_idの索引で引く", () => {
+    const { sql, params } = listWorkspaces(db, userId).toSQL();
+    const plan = sqlite
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(...(params as string[]))
+      .map((row) => (row as { detail: string }).detail);
+    expect(plan).toContainEqual(
+      expect.stringMatching(
+        /^SEARCH memberships USING .*INDEX memberships_user_idx \(user_id=\?\)/,
+      ),
+    );
+  });
+
   test.each(["workspace", "project"] as const)(
     "%sの名称を変更し、権限と更新競合を検証する",
     async (kind) => {
