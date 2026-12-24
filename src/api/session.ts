@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { resolveActorId } from "@/server/auth";
 import { database } from "@/server/database";
+import { sessionQueryKey } from "./cache";
 import { readSessionUser } from "@/server/session-user";
 
 export type { SessionUser } from "@/server/session-user";
@@ -9,8 +10,6 @@ export type { SessionUser } from "@/server/session-user";
 export const getSessionUser = createServerFn({ method: "GET" }).handler(() =>
   readSessionUser(database, resolveActorId),
 );
-
-export const sessionQueryKey = ["session"] as const;
 
 export const sessionQueryOptions = () => ({
   queryKey: sessionQueryKey,

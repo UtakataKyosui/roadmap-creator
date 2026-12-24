@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MyTasksRouteImport } from './routes/my-tasks'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
+import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as ApiWorkspacesRouteImport } from './routes/api/workspaces'
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
@@ -20,6 +21,7 @@ import { Route as ApiInvitationsTokenRouteImport } from './routes/api/invitation
 import { Route as ApiMeTasksRouteImport } from './routes/api/me.tasks'
 import { Route as ApiWorkspacesWorkspaceIdRouteImport } from './routes/api/workspaces.$workspaceId'
 import { Route as WWorkspaceIdMembersRouteImport } from './routes/w.$workspaceId.members'
+import { Route as WWorkspaceIdSettingsRouteImport } from './routes/w.$workspaceId.settings'
 import { Route as ApiInvitationsTokenAcceptRouteImport } from './routes/api/invitations.$token.accept'
 import { Route as ApiWorkspacesWorkspaceIdInvitationsRouteImport } from './routes/api/workspaces.$workspaceId.invitations'
 import { Route as ApiWorkspacesWorkspaceIdLabelsRouteImport } from './routes/api/workspaces.$workspaceId.labels'
@@ -63,6 +65,11 @@ const WorkspacesRoute = WorkspacesRouteImport.update({
   path: '/workspaces',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMeRoute = ApiMeRouteImport.update({
+  id: '/api/me',
+  path: '/api/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWorkspacesRoute = ApiWorkspacesRouteImport.update({
   id: '/api/workspaces',
   path: '/api/workspaces',
@@ -84,9 +91,9 @@ const ApiInvitationsTokenRoute = ApiInvitationsTokenRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMeTasksRoute = ApiMeTasksRouteImport.update({
-  id: '/api/me/tasks',
-  path: '/api/me/tasks',
-  getParentRoute: () => rootRouteImport,
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => ApiMeRoute,
 } as any)
 const ApiWorkspacesWorkspaceIdRoute =
   ApiWorkspacesWorkspaceIdRouteImport.update({
@@ -97,6 +104,11 @@ const ApiWorkspacesWorkspaceIdRoute =
 const WWorkspaceIdMembersRoute = WWorkspaceIdMembersRouteImport.update({
   id: '/w/$workspaceId/members',
   path: '/w/$workspaceId/members',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WWorkspaceIdSettingsRoute = WWorkspaceIdSettingsRouteImport.update({
+  id: '/w/$workspaceId/settings',
+  path: '/w/$workspaceId/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiInvitationsTokenAcceptRoute =
@@ -242,6 +254,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/my-tasks': typeof MyTasksRoute
   '/workspaces': typeof WorkspacesRoute
+  '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -249,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/api/me/tasks': typeof ApiMeTasksRoute
   '/api/workspaces/$workspaceId': typeof ApiWorkspacesWorkspaceIdRouteWithChildren
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
+  '/w/$workspaceId/settings': typeof WWorkspaceIdSettingsRoute
   '/api/invitations/$token/accept': typeof ApiInvitationsTokenAcceptRoute
   '/api/workspaces/$workspaceId/invitations': typeof ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren
   '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
@@ -277,6 +291,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/my-tasks': typeof MyTasksRoute
   '/workspaces': typeof WorkspacesRoute
+  '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -284,6 +299,7 @@ export interface FileRoutesByTo {
   '/api/me/tasks': typeof ApiMeTasksRoute
   '/api/workspaces/$workspaceId': typeof ApiWorkspacesWorkspaceIdRouteWithChildren
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
+  '/w/$workspaceId/settings': typeof WWorkspaceIdSettingsRoute
   '/api/invitations/$token/accept': typeof ApiInvitationsTokenAcceptRoute
   '/api/workspaces/$workspaceId/invitations': typeof ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren
   '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
@@ -312,6 +328,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/my-tasks': typeof MyTasksRoute
   '/workspaces': typeof WorkspacesRoute
+  '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -319,6 +336,7 @@ export interface FileRoutesById {
   '/api/me/tasks': typeof ApiMeTasksRoute
   '/api/workspaces/$workspaceId': typeof ApiWorkspacesWorkspaceIdRouteWithChildren
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
+  '/w/$workspaceId/settings': typeof WWorkspaceIdSettingsRoute
   '/api/invitations/$token/accept': typeof ApiInvitationsTokenAcceptRoute
   '/api/workspaces/$workspaceId/invitations': typeof ApiWorkspacesWorkspaceIdInvitationsRouteWithChildren
   '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
@@ -349,6 +367,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/my-tasks'
     | '/workspaces'
+    | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
     | '/api/auth/$'
@@ -356,6 +375,7 @@ export interface FileRouteTypes {
     | '/api/me/tasks'
     | '/api/workspaces/$workspaceId'
     | '/w/$workspaceId/members'
+    | '/w/$workspaceId/settings'
     | '/api/invitations/$token/accept'
     | '/api/workspaces/$workspaceId/invitations'
     | '/api/workspaces/$workspaceId/labels'
@@ -384,6 +404,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/my-tasks'
     | '/workspaces'
+    | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
     | '/api/auth/$'
@@ -391,6 +412,7 @@ export interface FileRouteTypes {
     | '/api/me/tasks'
     | '/api/workspaces/$workspaceId'
     | '/w/$workspaceId/members'
+    | '/w/$workspaceId/settings'
     | '/api/invitations/$token/accept'
     | '/api/workspaces/$workspaceId/invitations'
     | '/api/workspaces/$workspaceId/labels'
@@ -418,6 +440,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/my-tasks'
     | '/workspaces'
+    | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
     | '/api/auth/$'
@@ -425,6 +448,7 @@ export interface FileRouteTypes {
     | '/api/me/tasks'
     | '/api/workspaces/$workspaceId'
     | '/w/$workspaceId/members'
+    | '/w/$workspaceId/settings'
     | '/api/invitations/$token/accept'
     | '/api/workspaces/$workspaceId/invitations'
     | '/api/workspaces/$workspaceId/labels'
@@ -454,12 +478,13 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MyTasksRoute: typeof MyTasksRoute
   WorkspacesRoute: typeof WorkspacesRoute
+  ApiMeRoute: typeof ApiMeRouteWithChildren
   ApiWorkspacesRoute: typeof ApiWorkspacesRouteWithChildren
   InvitationsTokenRoute: typeof InvitationsTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiInvitationsTokenRoute: typeof ApiInvitationsTokenRouteWithChildren
-  ApiMeTasksRoute: typeof ApiMeTasksRoute
   WWorkspaceIdMembersRoute: typeof WWorkspaceIdMembersRoute
+  WWorkspaceIdSettingsRoute: typeof WWorkspaceIdSettingsRoute
   WWorkspaceIdPProjectIdRoute: typeof WWorkspaceIdPProjectIdRouteWithChildren
 }
 
@@ -493,6 +518,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/me': {
+      id: '/api/me'
+      path: '/api/me'
+      fullPath: '/api/me'
+      preLoaderRoute: typeof ApiMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/workspaces': {
       id: '/api/workspaces'
       path: '/api/workspaces'
@@ -523,10 +555,10 @@ declare module '@tanstack/react-router' {
     }
     '/api/me/tasks': {
       id: '/api/me/tasks'
-      path: '/api/me/tasks'
+      path: '/tasks'
       fullPath: '/api/me/tasks'
       preLoaderRoute: typeof ApiMeTasksRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ApiMeRoute
     }
     '/api/workspaces/$workspaceId': {
       id: '/api/workspaces/$workspaceId'
@@ -540,6 +572,13 @@ declare module '@tanstack/react-router' {
       path: '/w/$workspaceId/members'
       fullPath: '/w/$workspaceId/members'
       preLoaderRoute: typeof WWorkspaceIdMembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/w/$workspaceId/settings': {
+      id: '/w/$workspaceId/settings'
+      path: '/w/$workspaceId/settings'
+      fullPath: '/w/$workspaceId/settings'
+      preLoaderRoute: typeof WWorkspaceIdSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/invitations/$token/accept': {
@@ -698,6 +737,16 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface ApiMeRouteChildren {
+  ApiMeTasksRoute: typeof ApiMeTasksRoute
+}
+
+const ApiMeRouteChildren: ApiMeRouteChildren = {
+  ApiMeTasksRoute: ApiMeTasksRoute,
+}
+
+const ApiMeRouteWithChildren = ApiMeRoute._addFileChildren(ApiMeRouteChildren)
 
 interface ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteChildren {
   ApiWorkspacesWorkspaceIdInvitationsInvitationIdResendRoute: typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdResendRoute
@@ -929,12 +978,13 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MyTasksRoute: MyTasksRoute,
   WorkspacesRoute: WorkspacesRoute,
+  ApiMeRoute: ApiMeRouteWithChildren,
   ApiWorkspacesRoute: ApiWorkspacesRouteWithChildren,
   InvitationsTokenRoute: InvitationsTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiInvitationsTokenRoute: ApiInvitationsTokenRouteWithChildren,
-  ApiMeTasksRoute: ApiMeTasksRoute,
   WWorkspaceIdMembersRoute: WWorkspaceIdMembersRoute,
+  WWorkspaceIdSettingsRoute: WWorkspaceIdSettingsRoute,
   WWorkspaceIdPProjectIdRoute: WWorkspaceIdPProjectIdRouteWithChildren,
 }
 export const routeTree = rootRouteImport

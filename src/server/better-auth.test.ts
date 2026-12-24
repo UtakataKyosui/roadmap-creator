@@ -1,11 +1,12 @@
 import { testUtils } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vite-plus/test";
-import { authAccounts, authUsers, users } from "../../db/schema";
+import { describe, expect, it, test, vi } from "vite-plus/test";
+import { authAccounts, authSessions, authUsers, users } from "../../db/schema";
 import { devFixtures } from "../../db/dev-fixtures";
 import { createAuth } from "./better-auth";
 import { ensureAuthProfile } from "./auth-profile";
 import { isUuid } from "./ids";
+import { updateMe } from "./profile";
 import { createTestDb } from "./testing/test-db";
 
 const setup = (db = createTestDb().db) => {
@@ -113,6 +114,56 @@ describe("Better Auth", () => {
     await expect(createGoogleUser(auth, "taro@example.com")).rejects.toThrow();
     expect(await db.select().from(authUsers)).toHaveLength(0);
     expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  test("Googleで再ログインしても、アプリで編集した表示名を上書きしない", async () => {
+    const { db, auth } = setup();
+    // Googleのトークン交換だけを差し替え、コールバックから先は実際の処理を通す。
+    let googleName = "Googleの名前";
+    const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        access_token: "access",
+        token_type: "Bearer",
+        id_token: `${segment({ alg: "RS256" })}.${segment({
+          sub: "google-1",
+          email: "taro@example.com",
+          email_verified: true,
+          name: googleName,
+        })}.signature`,
+      }),
+    );
+    const signIn = async () => {
+      const start = await auth.api.signInSocial({
+        body: { provider: "google", callbackURL: "/" },
+        asResponse: true,
+      });
+      const { url } = (await start.json()) as { url: string };
+      const state = new URL(url).searchParams.get("state")!;
+      const cookie = start.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+      const callback = await auth.handler(
+        new Request(`http://localhost:3000/api/auth/callback/google?code=code&state=${state}`, {
+          headers: { cookie },
+        }),
+      );
+      expect(callback.headers.get("location")).toBe("/");
+    };
+
+    await signIn();
+    const [created] = await db.select().from(users);
+    expect(created.name).toBe("Googleの名前");
+    await updateMe(db, created.id, { name: "アプリの表示名" });
+
+    googleName = "Googleで変えた名前";
+    await signIn();
+    expect(await db.select().from(authSessions)).toHaveLength(2);
+    expect(await db.select().from(users)).toMatchObject([
+      { id: created.id, name: "アプリの表示名" },
+    ]);
+    vi.unstubAllGlobals();
   });
 
   describe("セッションの検証", () => {

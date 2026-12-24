@@ -1,5 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { Label, Workspace, Project, Roadmap } from "@roadmapper/api-contract/models";
+import type {
+  Label,
+  Member,
+  Project,
+  Roadmap,
+  User,
+  Workspace,
+} from "@roadmapper/api-contract/models";
+import { getGetMeQueryKey, type getMeResponseSuccess } from "./generated/endpoints/me/me";
 import {
   getListProjectsQueryKey,
   type listProjectsResponseSuccess,
@@ -52,6 +60,40 @@ export const cacheProjectName = async (queryClient: QueryClient, project: Projec
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: key }),
     queryClient.invalidateQueries({ queryKey: getListMyTasksQueryKey() }),
+  ]);
+};
+
+export const sessionQueryKey = ["session"] as const;
+
+// 表示名の変更の後に呼ぶ。ヘッダー（セッション）、プロフィール、全ワークスペースのメンバー一覧を
+// 先に書き換える。担当者やメモの投稿者の名前は、メンバー一覧から引いている。
+export const cacheProfile = async (queryClient: QueryClient, user: User) => {
+  const meKey = getGetMeQueryKey();
+  const members = {
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+      /^\/api\/workspaces\/[^/]+\/members$/.test(String(queryKey[0])),
+  };
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: meKey }),
+    queryClient.cancelQueries(members),
+  ]);
+  queryClient.setQueryData<getMeResponseSuccess>(meKey, (current) =>
+    current ? { ...current, data: user } : current,
+  );
+  queryClient.setQueryData<{ name: string } | null>(sessionQueryKey, (current) =>
+    current ? { ...current, name: user.name } : current,
+  );
+  queryClient.setQueriesData<{ data: Member[] }>(members, (current) =>
+    current
+      ? {
+          ...current,
+          data: current.data.map((item) => (item.user.id === user.id ? { ...item, user } : item)),
+        }
+      : current,
+  );
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: meKey }),
+    queryClient.invalidateQueries(members),
   ]);
 };
 
