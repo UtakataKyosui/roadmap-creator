@@ -6,7 +6,7 @@ import { assertIds, requirePermission } from "./access";
 import type { Db } from "./db";
 import { forbidden, notFound, parseInput, validationFailed } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
-import { logMailer, type Mailer } from "./mailer";
+import { emailMailer, logMailFailure, type Mailer } from "./mailer";
 
 export const INVITATION_EXPIRY_DAYS = 7;
 
@@ -93,22 +93,26 @@ const sendMail = async (
   email: string,
   token: string,
 ) => {
-  const [workspace] = await db
-    .select({ name: workspaces.name })
-    .from(workspaces)
-    .where(eq(workspaces.id, workspaceId));
-  const [inviter] = await db.select({ name: users.name }).from(users).where(eq(users.id, actorId));
   try {
+    const [workspace] = await db
+      .select({ name: workspaces.name })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId));
+    const [inviter] = await db
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.id, actorId));
     const sent = await mailer.sendInvitation({
       to: email,
       workspaceName: workspace?.name ?? "",
       invitedByName: inviter?.name ?? "",
       invitePath: inviteUrlFor(token),
+      expiryDays: INVITATION_EXPIRY_DAYS,
     });
     return sent !== false;
   } catch (error) {
     // 送信に失敗しても招待は有効。inviteUrlを共有して受諾できる。
-    console.error("Failed to send invitation mail", error);
+    logMailFailure(error);
     return false;
   }
 };
@@ -134,7 +138,7 @@ export const createInvitation = async (
   actorId: string,
   workspaceId: string,
   body: unknown,
-  { mailer = logMailer, now = new Date() }: Deps = {},
+  { mailer = emailMailer, now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId);
   await requirePermission(db, workspaceId, actorId, "manage");
@@ -217,7 +221,7 @@ export const resendInvitation = async (
   actorId: string,
   workspaceId: string,
   invitationId: string,
-  { mailer = logMailer, now = new Date() }: Deps = {},
+  { mailer = emailMailer, now = new Date() }: Deps = {},
 ) => {
   assertIds(workspaceId, invitationId);
   await requirePermission(db, workspaceId, actorId, "manage");

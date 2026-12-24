@@ -34,6 +34,20 @@ export function identity(lock) {
   return config;
 }
 
+// `void email setup` はsend_emailと差出人をlockにだけ書く。レビュー済みのemail.fromから
+// 同じ値を補い、lockと照合できるようにする。
+export function withEmail({ cloudflare, email }) {
+  const from = email?.from;
+  if (!from) return cloudflare;
+  if ((cloudflare.vars?.__VOID_EMAIL_FROM ?? from) !== from)
+    throw new Error("cloudflare.vars.__VOID_EMAIL_FROM must match email.from");
+  return {
+    ...cloudflare,
+    vars: { ...cloudflare.vars, __VOID_EMAIL_FROM: from },
+    send_email: cloudflare.send_email ?? [{ name: "SEND_EMAIL" }],
+  };
+}
+
 export function assertSeparate(target, other) {
   if (target.account_id !== other.account_id) return;
   if (target.name === other.name) throw new Error("Environments must use separate Workers");

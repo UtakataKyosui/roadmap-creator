@@ -4,7 +4,6 @@ import { authUsers, users } from "../../db/schema";
 import { devFixtures } from "../../db/dev-fixtures";
 import { resolveActorId } from "./auth";
 import { AuthNotConfiguredError, getAuth } from "./better-auth";
-import { logMailer } from "./mailer";
 import { createTestDb } from "./testing/test-db";
 
 // 開発ビルドに限る動作と、既定の引数（本番と同じ呼び方）のセッション利用を確かめる。
@@ -66,33 +65,5 @@ describe("セッションの利用", () => {
     expect(await db.select().from(users).where(eq(users.id, id))).toMatchObject([
       { name: "Taro", email: "taro@example.com" },
     ]);
-  });
-});
-
-describe("ログだけのMailer", () => {
-  const mail = {
-    to: "other@example.com",
-    workspaceName: "開発用",
-    invitedByName: "開発ユーザー",
-    invitePath: "/invitations/secret-token",
-  };
-
-  const logged = async (dev: boolean) => {
-    vi.stubEnv("DEV", dev);
-    const spies = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
-      vi.spyOn(console, level).mockImplementation(() => {}),
-    );
-    expect(await logMailer.sendInvitation(mail)).toBe(false);
-    return JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
-  };
-
-  test("開発ビルドは招待URLをログに出す", async () => {
-    expect(await logged(true)).toContain(mail.invitePath);
-  });
-
-  test("本番ビルドは招待URLも宛先もログに出さない", async () => {
-    const output = await logged(false);
-    expect(output).not.toContain("secret-token");
-    expect(output).not.toContain(mail.to);
   });
 });

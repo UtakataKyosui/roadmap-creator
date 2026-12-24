@@ -8,6 +8,8 @@ export default defineConfig({
     workers_dev: true,
     preview_urls: false,
     routes: [],
+    // vp devのメールをローカルの受信箱へ入れる経路に使う。なければsendEmailは送信手段なしで失敗する。
+    assets: { binding: "ASSETS" },
     // 過去のログはWorkers Logsで見る。招待URLのトークンがURLに含まれるため、
     // リクエストURLを記録するinvocation logsは出さない（docs/deployment.md）。
     observability: { enabled: true, logs: { enabled: true, invocation_logs: false } },

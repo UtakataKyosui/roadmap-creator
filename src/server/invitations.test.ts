@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { parseResponse } from "@roadmapper/domain/validation";
+import { createEmailTestHarness } from "void/email/testing";
 import {
   CreateInvitationResponse,
   GetInvitationPreviewResponse,
@@ -9,12 +10,12 @@ import {
   acceptInvitation,
   createInvitation,
   getInvitationPreview,
+  INVITATION_EXPIRY_DAYS,
   listInvitations,
   resendInvitation,
   revokeInvitation,
 } from "./invitations";
 import type { InvitationMail, Mailer } from "./mailer";
-import { logMailer } from "./mailer";
 import { listWorkspaceMembers } from "./workspaces";
 import { createTestDb, otherUserId, otherWorkspaceId, seedTestDb } from "./testing/test-db";
 
@@ -66,26 +67,36 @@ describe("招待の作成", () => {
     );
   });
 
-  test("ログ出力のみのMailerは未送信を返し、URLで共有できる", async () => {
-    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+  test.each([
+    ["送信に成功", true],
+    ["送信手段がなく失敗", false],
+  ])("既定のMailerは、作成と再送の%sをemailSentで返す", async (_, delivered) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const inbox = delivered ? createEmailTestHarness() : undefined;
     try {
       const issued = await createInvitation(
         db,
         userId,
         workspaceId,
         { email: "other@example.com" },
-        { mailer: logMailer, now },
+        { now },
       );
-      expect(issued.emailSent).toBe(false);
-      expect(
-        (
-          await resendInvitation(db, userId, workspaceId, issued.invitation.id, {
-            mailer: logMailer,
-            now,
-          })
-        ).emailSent,
-      ).toBe(false);
+      expect(issued.emailSent).toBe(delivered);
+      const resent = await resendInvitation(db, userId, workspaceId, issued.invitation.id, { now });
+      expect(resent.emailSent).toBe(delivered);
+      // 再送のメールには、新しいトークンのURLが入る。
+      if (inbox) {
+        expect(inbox.messages.map((m) => m.to[0]?.email)).toEqual([
+          "other@example.com",
+          "other@example.com",
+        ]);
+        expect(inbox.messages[1]?.text).toContain(resent.inviteUrl);
+        expect(inbox.messages[1]?.text).not.toContain(issued.inviteUrl);
+        expect(inbox.messages[1]?.text).toContain(`${INVITATION_EXPIRY_DAYS}日間`);
+      }
+      expect(JSON.stringify(log.mock.calls)).not.toContain(tokenOf(resent.inviteUrl));
     } finally {
+      inbox?.dispose();
       log.mockRestore();
     }
   });
@@ -150,10 +161,10 @@ describe("招待の作成", () => {
   });
 
   test("メール送信に失敗しても招待は作られ、inviteUrlで共有できる", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing: Mailer = {
-      sendInvitation: async () => {
-        throw new Error("smtp down");
+      sendInvitation: async (mail) => {
+        throw new Error(`smtp down: ${mail.to} ${mail.invitePath}`, { cause: mail });
       },
     };
     const issued = await createInvitation(
@@ -165,6 +176,11 @@ describe("招待の作成", () => {
     );
     expect(issued.emailSent).toBe(false);
     expect((await listInvitations(db, userId, workspaceId, { now }))[0]?.status).toBe("pending");
+    const output = JSON.stringify(log.mock.calls);
+    expect(output).toContain("smtp down");
+    expect(output).not.toContain("a@example.com");
+    expect(output).not.toContain(tokenOf(issued.inviteUrl));
+    log.mockRestore();
   });
 
   test("不正なメールアドレス、既存メンバー、招待中の重複は422で理由を返す", async () => {

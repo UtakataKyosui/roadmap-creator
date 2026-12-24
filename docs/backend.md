@@ -187,7 +187,7 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 ### 通知（`/me/notifications`・`/me/notification-settings`）
 
-アプリ内通知だけを扱う。メールは送らない（送信事業者は未定）。
+アプリ内通知だけを扱う。通知のメールは送らない（送るメールは[招待メール](#招待メール)だけ）。
 
 | 種類             | 作る出来事                                     | 受け取る人 |
 | ---------------- | ---------------------------------------------- | ---------- |
@@ -234,7 +234,17 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 ### 招待メール
 
-送信は `Mailer`（`src/server/mailer.ts`）で差し替える。現在の `logMailer` は送信せず、開発ビルドに限り宛先と招待 URL をサーバーのログ（`[mail] ...`）に出す（招待 URL は秘密のため、本番のログには出さない）。ローカルでは、このログの URL か、招待作成の応答の `inviteUrl` を開いて受諾を確認する。メール送信に失敗、または送信を省略した場合も招待は作られ、応答の `emailSent` が `false` になる。`logMailer` は開発・本番ともに未送信として扱う。
+招待の作成と再送で、招待先へメールを送る。事業者は Cloudflare Email で、Void 組み込みの `void/email` の `sendEmail` を使う（`src/server/mailer.ts` の `emailMailer`。`Mailer` で差し替えられる）。件名と本文（text と HTML）には、招待した人とワークスペースの名前、受諾 URL（`API_ORIGIN` + `/invitations/<token>`）、有効期限、招待先の Google アカウントでログインすること、心当たりがなければ無視してよいことを書く。名前は改行と制御文字を除いて 100 文字までにし、HTML ではエスケープする。
+
+| 実行環境 | 送り方                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 本番     | Worker の `SEND_EMAIL` binding。差出人は `void.config.ts` の `email.from`（[配備の設定](./deployment.md#招待メールの設定)） |
+| `vp dev` | 外へは送らず、ローカルの受信箱に入る。起動ログの `Email inbox:` の URL で開く（差出人は仮の `no-reply@dev.invalid`）        |
+| テスト   | `void/email/testing` の `createEmailTestHarness` で受け取る                                                                 |
+
+ローカルの受信箱を使うため、ルートの `void.config.ts` に `cloudflare.assets.binding: "ASSETS"` を置いている。これがないと `vp dev` でも送信に失敗する。
+
+binding がない、差出人が未設定、送信が拒否されたなどで送れなくても招待は作られ、応答の `emailSent` が `false` になる。画面の招待 URL を共有すれば受諾できる。`emailSent` が `true` でも、事業者が受け付けたことを示すだけで、相手に届いたことは確認しない。ログには `招待メールを送信できませんでした` とエラーの code・message だけを出し、message の中の宛先と招待 URL は伏せる。`idempotencyKey` は Cloudflare の binding では送信が失敗するため指定しない。
 
 ### 招待の画面
 
