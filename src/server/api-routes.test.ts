@@ -10,6 +10,8 @@ import {
   invitations,
   labels,
   memberships,
+  notificationSettings,
+  notifications,
   projects,
   roadmaps,
   tasks,
@@ -34,6 +36,11 @@ import {
   ListLabelsResponse,
   UpdateLabelResponse,
 } from "@roadmapper/api-contract/zod/labels/labels.zod";
+import {
+  GetNotificationSettingsResponse,
+  ListNotificationsResponse,
+  UpdateNotificationSettingsResponse,
+} from "@roadmapper/api-contract/zod/notifications/notifications.zod";
 import { GetMeResponse, UpdateMeResponse } from "@roadmapper/api-contract/zod/me/me.zod";
 import { ListMyTasksResponse } from "@roadmapper/api-contract/zod/my-tasks/my-tasks.zod";
 import {
@@ -170,6 +177,22 @@ const invited = async () => {
 const invitationRow = async (id: string) =>
   (await db.select().from(invitations).where(eq(invitations.id, id)))[0];
 
+// 別の利用者の操作で、ログイン中のユーザーに通知を1件作る。
+const notifyMe = async () => {
+  const task = await newTask();
+  await db.insert(notifications).values({
+    id: "0190a000-0000-7000-8000-0000000000aa",
+    userId,
+    type: "task_assigned",
+    workspaceId,
+    taskId: task.id,
+    actorId: otherUserId,
+    eventKey: "assigned",
+    createdAt: new Date().toISOString(),
+  });
+  return "0190a000-0000-7000-8000-0000000000aa";
+};
+
 const addMember = (role: "owner" | "admin" | "member" | "viewer") =>
   db.insert(memberships).values({
     id: uuidv7(),
@@ -240,6 +263,46 @@ const cases: Record<string, () => Scenario | Promise<Scenario>> = {
       expect(parseResponse(UpdateMeResponse, json)).toMatchObject({ name: "新しい表示名" });
       expect(await db.select().from(users).where(eq(users.id, userId))).toMatchObject([
         { name: "新しい表示名" },
+      ]);
+    },
+  }),
+  "GET /api/me/notifications": async () => {
+    const id = await notifyMe();
+    return {
+      query: "limit=1",
+      status: 200,
+      verify: (json) =>
+        expect(parseResponse(ListNotificationsResponse, json)).toMatchObject({
+          unreadCount: 1,
+          items: [{ id, type: "task_assigned" }],
+        }),
+    };
+  },
+  "POST /api/me/notifications/$notificationId/read": async () => {
+    const id = await notifyMe();
+    return {
+      params: { notificationId: id },
+      status: 204,
+      verify: async () => expect((await db.select().from(notifications))[0].readAt).not.toBeNull(),
+    };
+  },
+  "GET /api/me/notification-settings": () => ({
+    status: 200,
+    verify: (json) =>
+      expect(parseResponse(GetNotificationSettingsResponse, json)).toEqual({
+        taskAssigned: true,
+        taskCommented: true,
+      }),
+  }),
+  "PUT /api/me/notification-settings": () => ({
+    body: { taskAssigned: false, taskCommented: true },
+    status: 200,
+    verify: async (json) => {
+      expect(parseResponse(UpdateNotificationSettingsResponse, json)).toMatchObject({
+        taskAssigned: false,
+      });
+      expect(await db.select().from(notificationSettings)).toMatchObject([
+        { userId, taskAssigned: false, taskCommented: true },
       ]);
     },
   }),
@@ -664,6 +727,8 @@ const NOT_WORKSPACE_WRITES = [
   "POST /api/workspaces", // 自分がownerになる新しいワークスペースの作成
   "POST /api/invitations/$token/accept", // 招待先本人の参加
   "PATCH /api/me", // 自分の表示名の変更
+  "POST /api/me/notifications/$notificationId/read", // 自分宛ての通知の既読
+  "PUT /api/me/notification-settings", // 自分の通知の受け取り設定
 ];
 
 describe.each(

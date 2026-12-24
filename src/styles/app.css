@@ -352,6 +352,15 @@
   }
 }
 @media (max-width: 359px) {
+  /* ベルと利用者の表示を1段に収めるため、ヘッダーの製品名は読み上げだけにする。 */
+  .header-brand .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .goal-tabs {
     gap: 6px;
   }

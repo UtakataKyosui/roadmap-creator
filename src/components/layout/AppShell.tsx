@@ -1,5 +1,6 @@
 import { Link, useRouteContext, useRouter, useRouterState } from "@tanstack/react-router";
 import {
+  Bell,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState, type ReactNode } from "react";
 import { signOut as signOutSession } from "@/api/auth-client";
 import { clearUserCache } from "@/api/cache";
+import { useListNotifications } from "@/api/generated/endpoints/notifications/notifications";
 import { useListRoadmaps } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { useListWorkspaces } from "@/api/generated/endpoints/workspaces/workspaces";
 import { useListProjects } from "@/api/generated/endpoints/projects/projects";
@@ -149,7 +151,8 @@ export function AppHeader({
             </span>
           )}
         </nav>
-        <div className="header-account">
+        <div className="header-account flex items-center gap-2">
+          <NotificationBell />
           <UserMenu workspace={selectedWorkspace} project={selectedProject} />
         </div>
       </div>
@@ -191,6 +194,30 @@ export function AppHeader({
         />
       </div>
     </header>
+  );
+}
+
+// 通知一覧への導線と未読数。画面を移るたびに、古くなっていれば取り直す。
+function NotificationBell() {
+  const unread = useListNotifications().data?.data.unreadCount ?? 0;
+  return (
+    <Link
+      to="/notifications"
+      className="relative flex size-10 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-indigo pointer-coarse:size-11"
+      activeProps={{ className: "text-indigo" }}
+      aria-label={unread ? `通知（未読${unread}件）` : "通知"}
+      title="通知"
+    >
+      <Bell aria-hidden className="size-4" />
+      {unread > 0 && (
+        <span
+          aria-hidden
+          className="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-danger px-1 text-center text-[11px] leading-4 font-semibold text-white"
+        >
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
   );
 }
 

@@ -12,12 +12,15 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MyTasksRouteImport } from './routes/my-tasks'
+import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as ApiWorkspacesRouteImport } from './routes/api/workspaces'
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiInvitationsTokenRouteImport } from './routes/api/invitations.$token'
+import { Route as ApiMeNotificationSettingsRouteImport } from './routes/api/me.notification-settings'
+import { Route as ApiMeNotificationsRouteImport } from './routes/api/me.notifications'
 import { Route as ApiMeTasksRouteImport } from './routes/api/me.tasks'
 import { Route as ApiWorkspacesWorkspaceIdRouteImport } from './routes/api/workspaces.$workspaceId'
 import { Route as WWorkspaceIdMembersRouteImport } from './routes/w.$workspaceId.members'
@@ -28,6 +31,7 @@ import { Route as ApiWorkspacesWorkspaceIdLabelsRouteImport } from './routes/api
 import { Route as ApiWorkspacesWorkspaceIdMembersRouteImport } from './routes/api/workspaces.$workspaceId.members'
 import { Route as ApiWorkspacesWorkspaceIdProjectsRouteImport } from './routes/api/workspaces.$workspaceId.projects'
 import { Route as WWorkspaceIdPProjectIdRouteImport } from './routes/w.$workspaceId.p.$projectId'
+import { Route as ApiMeNotificationsNotificationIdReadRouteImport } from './routes/api/me.notifications.$notificationId.read'
 import { Route as ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteImport } from './routes/api/workspaces.$workspaceId.invitations.$invitationId'
 import { Route as ApiWorkspacesWorkspaceIdLabelsLabelIdRouteImport } from './routes/api/workspaces.$workspaceId.labels.$labelId'
 import { Route as ApiWorkspacesWorkspaceIdMembersUserIdRouteImport } from './routes/api/workspaces.$workspaceId.members.$userId'
@@ -61,6 +65,11 @@ const MyTasksRoute = MyTasksRouteImport.update({
   path: '/my-tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkspacesRoute = WorkspacesRouteImport.update({
   id: '/workspaces',
   path: '/workspaces',
@@ -90,6 +99,17 @@ const ApiInvitationsTokenRoute = ApiInvitationsTokenRouteImport.update({
   id: '/api/invitations/$token',
   path: '/api/invitations/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMeNotificationSettingsRoute =
+  ApiMeNotificationSettingsRouteImport.update({
+    id: '/notification-settings',
+    path: '/notification-settings',
+    getParentRoute: () => ApiMeRoute,
+  } as any)
+const ApiMeNotificationsRoute = ApiMeNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => ApiMeRoute,
 } as any)
 const ApiMeTasksRoute = ApiMeTasksRouteImport.update({
   id: '/tasks',
@@ -147,6 +167,12 @@ const WWorkspaceIdPProjectIdRoute = WWorkspaceIdPProjectIdRouteImport.update({
   path: '/w/$workspaceId/p/$projectId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMeNotificationsNotificationIdReadRoute =
+  ApiMeNotificationsNotificationIdReadRouteImport.update({
+    id: '/$notificationId/read',
+    path: '/$notificationId/read',
+    getParentRoute: () => ApiMeNotificationsRoute,
+  } as any)
 const ApiWorkspacesWorkspaceIdInvitationsInvitationIdRoute =
   ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteImport.update({
     id: '/$invitationId',
@@ -260,12 +286,15 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/my-tasks': typeof MyTasksRoute
+  '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
+  '/api/me/notification-settings': typeof ApiMeNotificationSettingsRoute
+  '/api/me/notifications': typeof ApiMeNotificationsRouteWithChildren
   '/api/me/tasks': typeof ApiMeTasksRoute
   '/api/workspaces/$workspaceId': typeof ApiWorkspacesWorkspaceIdRouteWithChildren
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
@@ -276,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/api/workspaces/$workspaceId/members': typeof ApiWorkspacesWorkspaceIdMembersRouteWithChildren
   '/api/workspaces/$workspaceId/projects': typeof ApiWorkspacesWorkspaceIdProjectsRouteWithChildren
   '/w/$workspaceId/p/$projectId': typeof WWorkspaceIdPProjectIdRouteWithChildren
+  '/api/me/notifications/$notificationId/read': typeof ApiMeNotificationsNotificationIdReadRoute
   '/api/workspaces/$workspaceId/invitations/$invitationId': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteWithChildren
   '/api/workspaces/$workspaceId/labels/$labelId': typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRoute
   '/api/workspaces/$workspaceId/members/$userId': typeof ApiWorkspacesWorkspaceIdMembersUserIdRoute
@@ -298,12 +328,15 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/my-tasks': typeof MyTasksRoute
+  '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
+  '/api/me/notification-settings': typeof ApiMeNotificationSettingsRoute
+  '/api/me/notifications': typeof ApiMeNotificationsRouteWithChildren
   '/api/me/tasks': typeof ApiMeTasksRoute
   '/api/workspaces/$workspaceId': typeof ApiWorkspacesWorkspaceIdRouteWithChildren
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
@@ -313,6 +346,7 @@ export interface FileRoutesByTo {
   '/api/workspaces/$workspaceId/labels': typeof ApiWorkspacesWorkspaceIdLabelsRouteWithChildren
   '/api/workspaces/$workspaceId/members': typeof ApiWorkspacesWorkspaceIdMembersRouteWithChildren
   '/api/workspaces/$workspaceId/projects': typeof ApiWorkspacesWorkspaceIdProjectsRouteWithChildren
+  '/api/me/notifications/$notificationId/read': typeof ApiMeNotificationsNotificationIdReadRoute
   '/api/workspaces/$workspaceId/invitations/$invitationId': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteWithChildren
   '/api/workspaces/$workspaceId/labels/$labelId': typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRoute
   '/api/workspaces/$workspaceId/members/$userId': typeof ApiWorkspacesWorkspaceIdMembersUserIdRoute
@@ -336,12 +370,15 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/my-tasks': typeof MyTasksRoute
+  '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
+  '/api/me/notification-settings': typeof ApiMeNotificationSettingsRoute
+  '/api/me/notifications': typeof ApiMeNotificationsRouteWithChildren
   '/api/me/tasks': typeof ApiMeTasksRoute
   '/api/workspaces/$workspaceId': typeof ApiWorkspacesWorkspaceIdRouteWithChildren
   '/w/$workspaceId/members': typeof WWorkspaceIdMembersRoute
@@ -352,6 +389,7 @@ export interface FileRoutesById {
   '/api/workspaces/$workspaceId/members': typeof ApiWorkspacesWorkspaceIdMembersRouteWithChildren
   '/api/workspaces/$workspaceId/projects': typeof ApiWorkspacesWorkspaceIdProjectsRouteWithChildren
   '/w/$workspaceId/p/$projectId': typeof WWorkspaceIdPProjectIdRouteWithChildren
+  '/api/me/notifications/$notificationId/read': typeof ApiMeNotificationsNotificationIdReadRoute
   '/api/workspaces/$workspaceId/invitations/$invitationId': typeof ApiWorkspacesWorkspaceIdInvitationsInvitationIdRouteWithChildren
   '/api/workspaces/$workspaceId/labels/$labelId': typeof ApiWorkspacesWorkspaceIdLabelsLabelIdRoute
   '/api/workspaces/$workspaceId/members/$userId': typeof ApiWorkspacesWorkspaceIdMembersUserIdRoute
@@ -376,12 +414,15 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/my-tasks'
+    | '/notifications'
     | '/workspaces'
     | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
     | '/api/auth/$'
     | '/api/invitations/$token'
+    | '/api/me/notification-settings'
+    | '/api/me/notifications'
     | '/api/me/tasks'
     | '/api/workspaces/$workspaceId'
     | '/w/$workspaceId/members'
@@ -392,6 +433,7 @@ export interface FileRouteTypes {
     | '/api/workspaces/$workspaceId/members'
     | '/api/workspaces/$workspaceId/projects'
     | '/w/$workspaceId/p/$projectId'
+    | '/api/me/notifications/$notificationId/read'
     | '/api/workspaces/$workspaceId/invitations/$invitationId'
     | '/api/workspaces/$workspaceId/labels/$labelId'
     | '/api/workspaces/$workspaceId/members/$userId'
@@ -414,12 +456,15 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/my-tasks'
+    | '/notifications'
     | '/workspaces'
     | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
     | '/api/auth/$'
     | '/api/invitations/$token'
+    | '/api/me/notification-settings'
+    | '/api/me/notifications'
     | '/api/me/tasks'
     | '/api/workspaces/$workspaceId'
     | '/w/$workspaceId/members'
@@ -429,6 +474,7 @@ export interface FileRouteTypes {
     | '/api/workspaces/$workspaceId/labels'
     | '/api/workspaces/$workspaceId/members'
     | '/api/workspaces/$workspaceId/projects'
+    | '/api/me/notifications/$notificationId/read'
     | '/api/workspaces/$workspaceId/invitations/$invitationId'
     | '/api/workspaces/$workspaceId/labels/$labelId'
     | '/api/workspaces/$workspaceId/members/$userId'
@@ -451,12 +497,15 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/my-tasks'
+    | '/notifications'
     | '/workspaces'
     | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
     | '/api/auth/$'
     | '/api/invitations/$token'
+    | '/api/me/notification-settings'
+    | '/api/me/notifications'
     | '/api/me/tasks'
     | '/api/workspaces/$workspaceId'
     | '/w/$workspaceId/members'
@@ -467,6 +516,7 @@ export interface FileRouteTypes {
     | '/api/workspaces/$workspaceId/members'
     | '/api/workspaces/$workspaceId/projects'
     | '/w/$workspaceId/p/$projectId'
+    | '/api/me/notifications/$notificationId/read'
     | '/api/workspaces/$workspaceId/invitations/$invitationId'
     | '/api/workspaces/$workspaceId/labels/$labelId'
     | '/api/workspaces/$workspaceId/members/$userId'
@@ -490,6 +540,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
   MyTasksRoute: typeof MyTasksRoute
+  NotificationsRoute: typeof NotificationsRoute
   WorkspacesRoute: typeof WorkspacesRoute
   ApiMeRoute: typeof ApiMeRouteWithChildren
   ApiWorkspacesRoute: typeof ApiWorkspacesRouteWithChildren
@@ -522,6 +573,13 @@ declare module '@tanstack/react-router' {
       path: '/my-tasks'
       fullPath: '/my-tasks'
       preLoaderRoute: typeof MyTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspaces': {
@@ -565,6 +623,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/invitations/$token'
       preLoaderRoute: typeof ApiInvitationsTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/me/notification-settings': {
+      id: '/api/me/notification-settings'
+      path: '/notification-settings'
+      fullPath: '/api/me/notification-settings'
+      preLoaderRoute: typeof ApiMeNotificationSettingsRouteImport
+      parentRoute: typeof ApiMeRoute
+    }
+    '/api/me/notifications': {
+      id: '/api/me/notifications'
+      path: '/notifications'
+      fullPath: '/api/me/notifications'
+      preLoaderRoute: typeof ApiMeNotificationsRouteImport
+      parentRoute: typeof ApiMeRoute
     }
     '/api/me/tasks': {
       id: '/api/me/tasks'
@@ -635,6 +707,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/w/$workspaceId/p/$projectId'
       preLoaderRoute: typeof WWorkspaceIdPProjectIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/me/notifications/$notificationId/read': {
+      id: '/api/me/notifications/$notificationId/read'
+      path: '/$notificationId/read'
+      fullPath: '/api/me/notifications/$notificationId/read'
+      preLoaderRoute: typeof ApiMeNotificationsNotificationIdReadRouteImport
+      parentRoute: typeof ApiMeNotificationsRoute
     }
     '/api/workspaces/$workspaceId/invitations/$invitationId': {
       id: '/api/workspaces/$workspaceId/invitations/$invitationId'
@@ -758,11 +837,27 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiMeNotificationsRouteChildren {
+  ApiMeNotificationsNotificationIdReadRoute: typeof ApiMeNotificationsNotificationIdReadRoute
+}
+
+const ApiMeNotificationsRouteChildren: ApiMeNotificationsRouteChildren = {
+  ApiMeNotificationsNotificationIdReadRoute:
+    ApiMeNotificationsNotificationIdReadRoute,
+}
+
+const ApiMeNotificationsRouteWithChildren =
+  ApiMeNotificationsRoute._addFileChildren(ApiMeNotificationsRouteChildren)
+
 interface ApiMeRouteChildren {
+  ApiMeNotificationSettingsRoute: typeof ApiMeNotificationSettingsRoute
+  ApiMeNotificationsRoute: typeof ApiMeNotificationsRouteWithChildren
   ApiMeTasksRoute: typeof ApiMeTasksRoute
 }
 
 const ApiMeRouteChildren: ApiMeRouteChildren = {
+  ApiMeNotificationSettingsRoute: ApiMeNotificationSettingsRoute,
+  ApiMeNotificationsRoute: ApiMeNotificationsRouteWithChildren,
   ApiMeTasksRoute: ApiMeTasksRoute,
 }
 
@@ -1013,6 +1108,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
   MyTasksRoute: MyTasksRoute,
+  NotificationsRoute: NotificationsRoute,
   WorkspacesRoute: WorkspacesRoute,
   ApiMeRoute: ApiMeRouteWithChildren,
   ApiWorkspacesRoute: ApiWorkspacesRouteWithChildren,

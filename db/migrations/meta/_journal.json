@@ -43,6 +43,13 @@
       "when": 1798080764884,
       "tag": "20261224025244_parallel_deadpool",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798098517566,
+      "tag": "20261224074837_pretty_starfox",
+      "breakpoints": true
     }
   ]
 }

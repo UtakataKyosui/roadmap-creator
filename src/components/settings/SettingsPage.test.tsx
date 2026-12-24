@@ -8,7 +8,7 @@ import { cacheProfile, sessionQueryKey } from "@/api/cache";
 import { getListWorkspaceMembersQueryKey } from "@/api/generated/endpoints/workspaces/workspaces";
 import { createTestDb, otherUserId, seedTestDb } from "@/server/testing/test-db";
 import { connectApi, devUser, renderPage } from "@/testing/ui-harness";
-import { memberships, users, workspaces } from "../../../db/schema";
+import { memberships, notificationSettings, users, workspaces } from "../../../db/schema";
 import { devFixtures } from "../../../db/dev-fixtures";
 import { SettingsPage } from "./SettingsPage";
 
@@ -123,6 +123,69 @@ describe("設定画面", () => {
         `/w/${workspaceId}/members`,
       );
     }
+  });
+
+  test("通知の受け取りを保存すると概要に反映し、開き直しても保たれる", async () => {
+    await open();
+    await screen.findByText("2種類とも受け取る");
+    await click("通知設定を管理");
+    await userEvent.click(screen.getByRole("checkbox", { name: "タスクの担当者に設定されたとき" }));
+    await click("保存");
+
+    await screen.findByText("通知設定を保存しました。");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("通知設定を管理"));
+    expect(section("通知").getByText("学習メモの投稿だけ受け取る")).toBeDefined();
+    expect(await db.select().from(notificationSettings)).toMatchObject([
+      { userId, taskAssigned: false, taskCommented: true },
+    ]);
+    unmount?.();
+    await open();
+    await screen.findByText("学習メモの投稿だけ受け取る");
+  });
+
+  test("通知設定の保存に失敗したら選択を残し、もう一度保存できる", async () => {
+    await open();
+    await click("通知設定を管理");
+    const checkbox = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "担当するタスクに学習メモが投稿されたとき",
+      });
+    await userEvent.click(checkbox());
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+      init.method === "PUT" ? Promise.reject(new TypeError("offline")) : send(input, init),
+    );
+    await click("保存");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("保存できませんでした");
+    expect(checkbox().checked).toBe(false);
+    vi.stubGlobal("fetch", send);
+    await click("保存");
+    await screen.findByText("担当者になったときだけ受け取る");
+  });
+
+  test("通知設定の保存中は選択を変えられず、送った内容と表示が一致する", async () => {
+    await open();
+    await click("通知設定を管理");
+    const send = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      if (init.method === "PUT") await gate;
+      return send(input, init);
+    });
+    await click("保存");
+    await screen.findByRole("button", { name: "保存中…" });
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "タスクの担当者に設定されたとき",
+    });
+    await userEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
+    expect(checkbox.getAttribute("aria-disabled")).toBe("true");
+
+    release();
+    await screen.findByText("2種類とも受け取る");
+    vi.stubGlobal("fetch", send);
   });
 
   test("memberにはワークスペース名の編集を出さない", async () => {

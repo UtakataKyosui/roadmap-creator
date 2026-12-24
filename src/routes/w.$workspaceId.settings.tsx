@@ -1,12 +1,13 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { getListWorkspacesQueryOptions } from "@/api/generated/endpoints/workspaces/workspaces";
 import { getGetMeQueryOptions } from "@/api/generated/endpoints/me/me";
+import { getGetNotificationSettingsQueryOptions } from "@/api/generated/endpoints/notifications/notifications";
 import { getListProjectsQueryOptions } from "@/api/generated/endpoints/projects/projects";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { parseMembersSearch, pickReturnProject } from "@roadmapper/domain/members-search";
 import { isUuid } from "@roadmapper/domain/ids";
 
-// プロフィールと、ワークスペースの基本情報の確認・編集。
+// プロフィール・通知設定と、ワークスペースの基本情報の確認・編集。
 export const Route = createFileRoute("/w/$workspaceId/settings")({
   // 検索条件は、メンバー画面と同じく戻り先のプロジェクトだけ。
   validateSearch: parseMembersSearch,
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/w/$workspaceId/settings")({
     const [projects] = await Promise.all([
       queryClient.ensureQueryData(getListProjectsQueryOptions(workspace.id)).catch(() => undefined),
       queryClient.prefetchQuery(getGetMeQueryOptions()),
+      queryClient.prefetchQuery(getGetNotificationSettingsQueryOptions()),
     ]);
     const project =
       projects?.status === 200 ? pickReturnProject(projects.data, deps.projectId) : undefined;

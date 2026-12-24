@@ -232,6 +232,52 @@ export const comments = sqliteTable(
   (t) => [index("comments_task_idx").on(t.taskId)],
 );
 
+// アプリ内通知。出来事を起こした操作と同じbatchで作る（src/server/notifications.ts）。
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type", { enum: ["task_assigned", "task_commented"] }).notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    taskId: text("task_id").notNull(),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // 出来事を識別するキー。同じ出来事を同じ利用者に重ねて通知しない。
+    eventKey: text("event_key").notNull(),
+    readAt: text("read_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("notifications_user_event_unique").on(t.userId, t.eventKey),
+    // 一覧は新しい順（id はUUID v7）。未読数は未読の行だけを数える。
+    index("notifications_user_idx").on(t.userId, t.id),
+    index("notifications_unread_idx")
+      .on(t.userId, t.workspaceId)
+      .where(sql`${t.readAt} is null`),
+    index("notifications_task_idx").on(t.taskId),
+    index("notifications_actor_idx").on(t.actorId),
+    // タスク（とその親）の削除で通知も消える。
+    foreignKey({
+      columns: [t.taskId, t.workspaceId],
+      foreignColumns: [tasks.id, tasks.workspaceId],
+    }).onDelete("cascade"),
+  ],
+);
+
+// 利用者ごとの通知の受け取り。全ワークスペース共通で、行がなければすべて有効。
+export const notificationSettings = sqliteTable("notification_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  taskAssigned: integer("task_assigned", { mode: "boolean" }).notNull().default(true),
+  taskCommented: integer("task_commented", { mode: "boolean" }).notNull().default(true),
+  updatedAt: text("updated_at").notNull(),
+});
+
 // 以下はBetter Authが管理する認証テーブル。アプリのusersとは別に持ち、日時はBetter Authが扱うDate（ミリ秒）で保存する。
 // アプリのusersには、同じIDでプロフィールを作る（src/server/auth.ts）。
 const authTimestamps = {

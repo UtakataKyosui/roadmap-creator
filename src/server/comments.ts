@@ -5,6 +5,7 @@ import { assertIds, requirePermission } from "./access";
 import type { Db } from "./db";
 import { forbidden, notFound, parseInput, validationFailed } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
+import { notifyTask } from "./notifications";
 import { getTask } from "./tasks";
 
 type TaskPath = { workspaceId: string; roadmapId: string; taskId: string };
@@ -33,17 +34,27 @@ export const createComment = async (db: Db, actorId: string, path: TaskPath, inp
   // OpenAPIのminLengthは空白のみを許すため、サーバー側で拒否する。
   if (body === "") throw validationFailed([{ path: "/body", message: "メモを入力してください" }]);
   const now = nowIso();
-  const [created] = await db
-    .insert(comments)
-    .values({
-      id: uuidv7(),
+  const id = uuidv7();
+  const [[created]] = await db.batch([
+    db
+      .insert(comments)
+      .values({
+        id,
+        taskId: path.taskId,
+        authorId: actorId,
+        body,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(),
+    // 担当者へ知らせる。
+    notifyTask(db, {
+      type: "task_commented",
+      actorId,
       taskId: path.taskId,
-      authorId: actorId,
-      body,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
+      eventKey: `comment:${id}`,
+    }),
+  ]);
   return created;
 };
 

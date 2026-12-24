@@ -1,8 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { Pencil, Users } from "lucide-react";
+import { Bell, Pencil, Users } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { cacheProfile, cacheWorkspaceName } from "@/api/cache";
+import { apiErrorMessage } from "@/api/error-message";
+import {
+  getGetNotificationSettingsQueryKey,
+  useGetNotificationSettings,
+  useUpdateNotificationSettings,
+} from "@/api/generated/endpoints/notifications/notifications";
 import { useGetMe, useUpdateMe } from "@/api/generated/endpoints/me/me";
 import {
   getListWorkspacesQueryKey,
@@ -10,7 +16,8 @@ import {
   useListWorkspaces,
   useUpdateWorkspace,
 } from "@/api/generated/endpoints/workspaces/workspaces";
-import type { Workspace } from "@roadmapper/api-contract/models";
+import type { NotificationSettings, Workspace } from "@roadmapper/api-contract/models";
+import { notificationSummary } from "@roadmapper/domain/notification";
 import { can } from "@roadmapper/domain/permissions";
 import { AppHeader, PageHeader } from "@/components/layout/AppShell";
 import { ErrorState, LoadingState, RefetchNotice } from "@/components/state/StateViews";
@@ -61,6 +68,7 @@ export function SettingsPage({
               canEdit={can(role, "manage")}
               roleKnown={!!role}
             />
+            <NotificationSection />
             <Section title="メンバー">
               {members.isPending ? (
                 <LoadingState label="メンバーを読み込み中…" />
@@ -127,8 +135,9 @@ function useEditor() {
       keepFocus(() => editRef.current);
       setEditing(false);
     },
-    done: () => {
-      keepFocusAfterSave(() => editRef.current);
+    // 保存ボタンを無効にしないフォームは、閉じると消える要素として form を渡す。
+    done: (form: HTMLElement | null = null) => {
+      keepFocusAfterSave(() => editRef.current, form);
       setSaved(true);
       setEditing(false);
     },
@@ -189,6 +198,133 @@ function ProfileSection() {
       )}
       <Saved show={editor.saved} message="表示名を保存しました。" />
     </Section>
+  );
+}
+
+const NOTIFICATION_OPTIONS = [
+  { key: "taskAssigned", label: "タスクの担当者に設定されたとき" },
+  { key: "taskCommented", label: "担当するタスクに学習メモが投稿されたとき" },
+] as const;
+
+function NotificationSection() {
+  const settings = useGetNotificationSettings();
+  const editor = useEditor();
+  const current = settings.data?.data;
+
+  return (
+    <Section title="通知">
+      {settings.isError && current && (
+        <RefetchNotice error={settings.error} onRetry={() => void settings.refetch()} />
+      )}
+      {settings.isPending ? (
+        <LoadingState label="通知設定を読み込み中…" />
+      ) : !current ? (
+        <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
+      ) : editor.editing ? (
+        <NotificationForm initial={current} onCancel={editor.cancel} onSaved={editor.done} />
+      ) : (
+        <Row>
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="text-sm font-semibold">{notificationSummary(current)}</p>
+            <p className="text-[13px] text-muted-foreground">
+              アプリ内の通知です。メールは送りません。設定はすべてのワークスペースに共通です。
+            </p>
+          </div>
+          <Button ref={editor.editRef} variant="outline" size="lg" onClick={editor.open}>
+            <Bell aria-hidden />
+            通知設定を管理
+          </Button>
+        </Row>
+      )}
+      <Saved show={editor.saved} message="通知設定を保存しました。" />
+    </Section>
+  );
+}
+
+function NotificationForm({
+  initial,
+  onCancel,
+  onSaved,
+}: {
+  initial: NotificationSettings;
+  onCancel: () => void;
+  onSaved: (form: HTMLElement | null) => void;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [value, setValue] = useState(initial);
+  const update = useUpdateNotificationSettings();
+  const queryClient = useQueryClient();
+  return (
+    <form
+      ref={formRef}
+      className="space-y-3"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !update.isPending) onCancel();
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (update.isPending) return;
+        update.mutate(
+          { data: value },
+          {
+            onSuccess: async (response) => {
+              const key = getGetNotificationSettingsQueryKey();
+              await queryClient.cancelQueries({ queryKey: key });
+              queryClient.setQueryData(key, response);
+              onSaved(formRef.current);
+            },
+          },
+        );
+      }}
+    >
+      <fieldset>
+        <legend className="mb-1 text-[13px] font-semibold">受け取る通知</legend>
+        {NOTIFICATION_OPTIONS.map(({ key, label }, index) => (
+          <label
+            key={key}
+            className="flex min-h-10 items-center gap-2 text-sm pointer-coarse:min-h-11"
+          >
+            <input
+              type="checkbox"
+              autoFocus={index === 0}
+              checked={value[key]}
+              // 送信中の変更は保存されないため、受け付けない。
+              aria-disabled={update.isPending}
+              onChange={(event) => {
+                if (!update.isPending) setValue({ ...value, [key]: event.target.checked });
+              }}
+              className="size-4 shrink-0 accent-indigo aria-disabled:opacity-50"
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <p className="text-[13px] text-muted-foreground">
+        次の出来事から反映します。届いた通知は残ります。
+      </p>
+      {update.error && (
+        <p role="alert" className="text-[13px] text-danger">
+          保存できませんでした。{apiErrorMessage(update.error)}「保存」でもう一度試せます。
+        </p>
+      )}
+      {/* 送信中もフォーカスを失わないように、disabledにはしない。 */}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="lg" aria-disabled={update.isPending}>
+          {update.isPending ? "保存中…" : "保存"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          aria-disabled={update.isPending}
+          onClick={() => {
+            if (!update.isPending) onCancel();
+          }}
+        >
+          キャンセル
+        </Button>
+      </div>
+    </form>
   );
 }
 

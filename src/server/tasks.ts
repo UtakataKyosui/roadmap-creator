@@ -21,6 +21,7 @@ import { assertIds, findRoadmap, requireMember, requirePermission } from "./acce
 import type { Db } from "./db";
 import { notFound, parseInput, toPointer, validationFailed, versionConflict } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
+import { notifyTask } from "./notifications";
 
 // D1は1文あたりの束縛パラメータが100個までなので、IN句に渡す件数を抑える。
 const MAX_LABELS = 50;
@@ -405,6 +406,17 @@ export const createTask = async (
         ...labelIds.map((labelId) =>
           db.insert(taskLabels).values({ taskId: id, labelId, workspaceId }),
         ),
+        ...(input.assigneeId
+          ? [
+              notifyTask(db, {
+                type: "task_assigned",
+                actorId,
+                taskId: id,
+                recipientId: input.assigneeId,
+                eventKey: `assigned:${id}:1`,
+              }),
+            ]
+          : []),
       ]);
     });
   await rejectLostReferences(db, workspaceId, { assigneeId: input.assigneeId, labelIds }, write);
@@ -471,8 +483,22 @@ export const updateTask = async (
               ),
             ];
 
-      if (relabel.length === 0) return update;
-      const statements = [...relabel, update] as unknown as [
+      // 担当者が替わるときだけ通知する。更新の前に、同じversionと今の担当者で判定する。
+      const notify: BatchItem<"sqlite">[] = input.assigneeId
+        ? [
+            notifyTask(db, {
+              type: "task_assigned",
+              actorId,
+              taskId,
+              recipientId: input.assigneeId,
+              eventKey: `assigned:${taskId}:${input.version + 1}`,
+              when: sql`${tasks.version} = ${input.version} and ${tasks.assigneeId} is not ${input.assigneeId}`,
+            }),
+          ]
+        : [];
+
+      if (relabel.length === 0 && notify.length === 0) return update;
+      const statements = [...relabel, ...notify, update] as unknown as [
         BatchItem<"sqlite">,
         ...BatchItem<"sqlite">[],
       ];

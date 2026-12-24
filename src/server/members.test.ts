@@ -25,6 +25,12 @@ let db: ReturnType<typeof createTestDb>["db"];
 let sqlite: ReturnType<typeof createTestDb>["sqlite"];
 // 読み取りと書き込みの間に、別の操作を一度だけ割り込ませる。
 let interrupt: { before: RegExp; run: () => unknown } | undefined;
+const interruptBefore = async (sqls: string[]) => {
+  if (!interrupt || !sqls.some((sql) => interrupt?.before.test(sql))) return;
+  const { run } = interrupt;
+  interrupt = undefined;
+  await run();
+};
 
 const join = (memberId: string, role: MembershipRole) =>
   sqlite
@@ -36,12 +42,8 @@ const join = (memberId: string, role: MembershipRole) =>
 beforeEach(() => {
   interrupt = undefined;
   ({ db, sqlite } = createTestDb({
-    beforeQuery: async (sql) => {
-      if (!interrupt?.before.test(sql)) return;
-      const { run } = interrupt;
-      interrupt = undefined;
-      await run();
-    },
+    beforeQuery: (sql) => interruptBefore([sql]),
+    beforeBatch: interruptBefore,
   }));
   seedTestDb(sqlite);
   for (const [id, email] of [
