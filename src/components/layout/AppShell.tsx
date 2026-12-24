@@ -45,7 +45,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="app-shell flex h-dvh flex-col">
       <AppHeader trail={trail} workspace={workspace} project={project} roadmap={roadmap} />
       <div className="app-content flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {children}
