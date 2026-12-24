@@ -130,6 +130,7 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 - 入力は Orval が生成した Zod スキーマ（`packages/api-contract/src/zod`）と `packages/domain/src/validation.ts` の横断検証で検証する。
 - 検証エラーは 422 `validation_failed`。`details[].path` は JSON ポインタ（例 `/dueDate`）。
+- `details[].message` は画面に出ることがあるため日本語にする（`parseInput` が Zod の日本語の文言を使う）。入力欄の文言は画面側で決めて上限の数値を示し、欄に `aria-invalid`・`aria-describedby` で結びつけて、最初の不正な欄へフォーカスする。
 - 存在しない ID と UUID でない ID は 404、Workspace のメンバーでなければ 403、想定外の例外は内部情報を含まない 500 `internal`。
 
 ### 更新競合

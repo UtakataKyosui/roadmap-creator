@@ -102,7 +102,10 @@ export function TaskComments({
           if (create.isPending) return;
           const result = validateComment(draft);
           setInvalid(result.ok ? null : result.message);
-          if (!result.ok) return;
+          if (!result.ok) {
+            inputRef.current?.focus();
+            return;
+          }
           create.mutate(
             { ...path, data: { body: result.body } },
             {

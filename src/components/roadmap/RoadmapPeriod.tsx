@@ -112,7 +112,10 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
         if (update.isPending) return;
         const invalid = validateRoadmapPeriod(value);
         setError(invalid);
-        if (invalid) return;
+        if (invalid) {
+          event.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
+          return;
+        }
         update.mutate(
           { workspaceId: roadmap.workspaceId, roadmapId: roadmap.id, data: { version, ...value } },
           {

@@ -59,6 +59,13 @@ const memberCount = (user: string) =>
   ).n;
 
 describe("招待の作成", () => {
+  test("入力の検証の理由は日本語で返す", async () => {
+    expect(await reasons(invite("abc"))).toEqual(["無効なメールアドレス"]);
+    expect(await reasons(invite(`${"a".repeat(250)}@example.com`))).toContainEqual(
+      expect.stringContaining("254文字以下"),
+    );
+  });
+
   test("ログ出力のみのMailerは未送信を返し、URLで共有できる", async () => {
     const log = vi.spyOn(console, "info").mockImplementation(() => {});
     try {

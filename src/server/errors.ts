@@ -1,4 +1,5 @@
 import type { ZodType, output } from "zod";
+import { ja } from "zod/locales";
 import { Data, Effect } from "effect";
 import type { ErrorCode, ErrorDetail } from "@roadmapper/api-contract/models";
 
@@ -54,8 +55,11 @@ export const fieldError = (path: string, message: string): ErrorDetail => ({
   message,
 });
 
+// 検証の文言は画面にも出るため、日本語にする（refineで指定した文言はそのまま）。
+const { localeError } = ja();
+
 export const parseInput = <S extends ZodType>(schema: S, data: unknown): output<S> => {
-  const result = schema.safeParse(data);
+  const result = schema.safeParse(data, { error: localeError });
   if (!result.success) {
     throw validationFailed(
       result.error.issues.map((issue) => ({

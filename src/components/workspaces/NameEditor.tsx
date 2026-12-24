@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/error-message";
 import { ApiError } from "@/api/http";
 import { Button } from "@roadmapper/ui/components/ui/button";
@@ -24,6 +24,7 @@ export function NameEditor({
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <form
       className="w-full space-y-2"
@@ -34,6 +35,7 @@ export function NameEditor({
         const trimmed = name.trim();
         if (!trimmed || name.length > 100) {
           setError(!trimmed ? "名称を入力してください" : "名称は100文字以内で入力してください");
+          inputRef.current?.focus();
           return;
         }
         setPending(true);
@@ -56,10 +58,10 @@ export function NameEditor({
       <div className="flex flex-wrap gap-2">
         <input
           id={id}
+          ref={inputRef}
           value={name}
           autoFocus
           disabled={pending}
-          maxLength={100}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape" && !pending) onCancel();
