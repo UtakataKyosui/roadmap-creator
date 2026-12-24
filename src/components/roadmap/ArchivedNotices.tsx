@@ -12,12 +12,13 @@ export function ArchivedProjectNotice({ project: initial }: { project: Project }
   const canRestore = useCanArchiveProject(project.workspaceId);
   const update = useArchiveProject(project.workspaceId);
   if (!project.archivedAt) {
-    // ここで復元したら成功を知らせる。その後に別の場所で変わっていたら、古い結果は出さない。
+    // ここでの復元の結果を知らせる。先に別の人が復元していたら、競合を伝える。
+    // 成功の後に別の場所で変わっていたら、古い結果は出さない。
     const restored = update.data?.data;
     return (
       <ArchiveResult
         done={restored?.version === project.version ? restored : undefined}
-        error={null}
+        error={update.error}
       />
     );
   }
@@ -44,12 +45,13 @@ export function ArchivedRoadmapNotice({ roadmap: initial }: { roadmap: Roadmap }
   const roadmap = useGetRoadmap(initial.workspaceId, initial.id).data?.data ?? initial;
   const update = useArchiveRoadmap(roadmap.workspaceId, roadmap.projectId);
   if (!roadmap.archivedAt) {
-    // ここで復元したら成功を知らせる。その後に別の場所で変わっていたら、古い結果は出さない。
+    // ここでの復元の結果を知らせる。先に別の人が復元していたら、競合を伝える。
+    // 成功の後に別の場所で変わっていたら、古い結果は出さない。
     const restored = update.data?.data;
     return (
       <ArchiveResult
         done={restored?.version === roadmap.version ? restored : undefined}
-        error={null}
+        error={update.error}
       />
     );
   }
