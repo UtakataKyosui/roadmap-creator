@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Tags, Trash2 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { cacheLabel, invalidateLabels } from "@/api/cache";
+import { cacheLabel, invalidateLabels, removeCachedLabel } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
   useCreateLabel,
@@ -146,7 +146,14 @@ function LabelRow({
     },
   });
   const remove = useDeleteLabel({
-    mutation: { onSettled: () => invalidateLabels(client, workspaceId, { deleted: true }) },
+    mutation: {
+      onSuccess: async () => {
+        await removeCachedLabel(client, workspaceId, label.id);
+        // 再取得を待つ間にフォーカスを失わないよう、行が消える前に移す。
+        onDeleted();
+      },
+      onSettled: () => invalidateLabels(client, workspaceId, { deleted: true }),
+    },
   });
   const editRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
@@ -263,9 +270,7 @@ function LabelRow({
               if (remove.isPending) return;
               const release = holdRequest();
               try {
-                // 行は再取得で消える。mutateのコールバックは呼ばれないことがあるため、待って移す。
                 await remove.mutateAsync({ workspaceId, labelId: label.id });
-                onDeleted();
               } catch {
                 // 理由は remove.error で表示する。
               } finally {
