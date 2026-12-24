@@ -9,7 +9,7 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Roadmap } from "@roadmapper/api-contract/models";
 import { invalidateRoadmaps } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
@@ -27,6 +27,7 @@ import { Button } from "@roadmapper/ui/components/ui/button";
 import {
   duplicateRoadmapName,
   roadmapPeriodLabel,
+  validateRoadmapDescription,
   validateRoadmapName,
   validateRoadmapPeriod,
   type RoadmapPeriod,
@@ -47,6 +48,7 @@ const failureMessage = (error: unknown) => {
 
 function NameField({
   initial = "",
+  initialDescription,
   initialPeriod,
   label,
   hint,
@@ -56,29 +58,35 @@ function NameField({
   onSubmit,
   onCancel,
   onReload,
-  withPeriod = true,
+  withDetails = true,
 }: {
   initial?: string;
+  initialDescription?: string | null;
   initialPeriod?: Partial<RoadmapPeriod>;
   label?: string;
   hint?: string;
   submitLabel: string;
   pending: boolean;
   error: string | null;
-  onSubmit: (name: string, period: RoadmapPeriod) => void;
+  onSubmit: (name: string, details: RoadmapPeriod & { description: string | null }) => void;
   onCancel?: () => void;
   // 競合したときだけ渡す。入力を最新の内容に置き換える。
   onReload?: () => void;
-  withPeriod?: boolean;
+  // 説明と期間の欄。複製では名称だけを入力する。
+  withDetails?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const [period, setPeriod] = useState<RoadmapPeriod>({
     startDate: initialPeriod?.startDate ?? null,
     dueDate: initialPeriod?.dueDate ?? null,
   });
+  const [description, setDescription] = useState(initialDescription ?? "");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [descriptionError, setDescriptionError] = useState<string | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const inputId = useId();
   const errorId = useId();
+  const descriptionId = useId();
   const shown = localError ?? error;
 
   return (
@@ -91,8 +99,13 @@ function NameField({
         if (pending) return;
         const result = validateRoadmapName(value);
         const dateError = validateRoadmapPeriod(period);
+        const described = validateRoadmapDescription(description);
         setLocalError(result.ok ? dateError : result.message);
-        if (result.ok && !dateError) onSubmit(result.name, period);
+        setDescriptionError(described.ok ? null : described.message);
+        if (!described.ok) descriptionRef.current?.focus();
+        else if (result.ok && !dateError) {
+          onSubmit(result.name, { ...period, description: described.description });
+        }
       }}
     >
       <div
@@ -134,13 +147,47 @@ function NameField({
             )}
           </div>
         )}
-        {withPeriod && (
-          <PeriodFields
-            value={period}
-            onChange={setPeriod}
-            disabled={pending}
-            errorId={shown ? errorId : undefined}
-          />
+        {withDetails && (
+          <>
+            <label htmlFor={descriptionId} className="mt-1.5 text-[13px] font-semibold">
+              説明（任意）
+            </label>
+            <textarea
+              id={descriptionId}
+              ref={descriptionRef}
+              rows={4}
+              value={description}
+              disabled={pending}
+              onChange={(event) => {
+                setDescriptionError(null);
+                setDescription(event.target.value);
+              }}
+              aria-invalid={descriptionError ? true : undefined}
+              aria-describedby={`${descriptionId}-${descriptionError ? "error" : "hint"}`}
+              placeholder="例：目標の狙いや、使う教材"
+              className={cn(fieldClass, "h-auto w-full py-2.5 leading-normal")}
+            />
+            {descriptionError ? (
+              <p
+                id={`${descriptionId}-error`}
+                role="alert"
+                className="flex items-center gap-1 text-[13px] text-danger"
+              >
+                <CircleAlert aria-hidden className="size-3.5 shrink-0" />
+                {descriptionError}
+              </p>
+            ) : (
+              <p id={`${descriptionId}-hint`} className="text-xs text-muted-foreground">
+                2000文字まで。改行もそのまま表示します。
+              </p>
+            )}
+            <PeriodFields
+              value={period}
+              onChange={setPeriod}
+              disabled={pending}
+              errorId={shown ? errorId : undefined}
+            />
+          </>
         )}
         {shown ? (
           <p id={errorId} role="alert" className="flex items-center gap-1 text-[13px] text-danger">
@@ -217,8 +264,9 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
         <NameField
           key={original.version}
           initial={original.name}
+          initialDescription={original.description}
           initialPeriod={original}
-          hint="Enterで保存、Escでキャンセル"
+          hint="名称の欄はEnterで保存、Escでキャンセル"
           submitLabel="保存"
           pending={update.isPending || reloading}
           error={failure ? failureMessage(failure) : null}
@@ -228,13 +276,13 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
             setReloadError(null);
             setOriginal(null);
           }}
-          onSubmit={(name, period) => {
+          onSubmit={(name, details) => {
             setReloadError(null);
             update.mutate(
               {
                 workspaceId: scope.workspaceId,
                 roadmapId: roadmap.id,
-                data: { version: original.version, name, ...period },
+                data: { version: original.version, name, ...details },
               },
               {
                 onSuccess: (response) => {
@@ -265,7 +313,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
           label={`「${roadmap.name}」を複製`}
           hint="学習ステップの内容と順序を写し、すべて未着手から始めます。担当者・日付・学習メモは写しません。"
           submitLabel="複製する"
-          withPeriod={false}
+          withDetails={false}
           pending={duplicate.isPending}
           error={duplicate.error ? failureMessage(duplicate.error) : null}
           onCancel={() => {
@@ -312,7 +360,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
         variant="ghost"
         size="icon"
         className="relative text-muted-foreground"
-        aria-label={`「${roadmap.name}」の名称と期間を編集`}
+        aria-label={`「${roadmap.name}」の名称・説明・期間を編集`}
         onClick={() => setOriginal(roadmap)}
       >
         <Pencil />
@@ -348,8 +396,8 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
   const listId = useId();
   const createId = useId();
 
-  const submitCreate = (name: string, period: RoadmapPeriod) =>
-    create.mutate({ workspaceId, projectId, data: { name, ...period } });
+  const submitCreate = (name: string, details: RoadmapPeriod & { description: string | null }) =>
+    create.mutate({ workspaceId, projectId, data: { name, ...details } });
 
   if (roadmaps.isPending) return <LoadingState />;
   if (!roadmaps.data)

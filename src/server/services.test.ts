@@ -207,6 +207,31 @@ describe("ロードマップ", () => {
     ).toBe(422);
   });
 
+  test("説明は改行を保って保存・消去でき、2000字を超えると項目のエラーになる", async () => {
+    const description = "狙い\n\n教材: 参考書";
+    const created = await createRoadmap(db, userId, workspaceId, projectId, {
+      name: "説明つき",
+      description,
+    });
+    expect(created.description).toBe(description);
+    const cleared = await updateRoadmap(db, userId, workspaceId, created.id, {
+      version: 1,
+      description: null,
+    });
+    expect(cleared.description).toBeNull();
+    const long = "あ".repeat(2001);
+    expect(
+      await details(
+        createRoadmap(db, userId, workspaceId, projectId, { name: "長い", description: long }),
+      ),
+    ).toEqual(["/description"]);
+    expect(
+      await details(
+        updateRoadmap(db, userId, workspaceId, created.id, { version: 2, description: long }),
+      ),
+    ).toEqual(["/description"]);
+  });
+
   test("存在しないIDは404、UUIDでないIDも404", async () => {
     expect(await status(getRoadmap(db, userId, workspaceId, missingId))).toBe(404);
     expect(await status(getRoadmap(db, userId, workspaceId, "abc"))).toBe(404);
