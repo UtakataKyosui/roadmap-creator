@@ -306,13 +306,20 @@ describe("招待の取消・再送と別の操作の競合", () => {
   });
 
   test("別の取消が先に入った取消は成功する（冪等）", async () => {
-    let first = "";
-    const issued = await interleave(async ({ invitation }) => {
-      await revoke(invitation.id);
-      first = stored().revoked_at!;
-    });
-    await revoke(issued.invitation.id);
-    expect(stored().revoked_at).toBe(first);
+    // revokedAtは実時計で決まり、外側の取消は割り込みの前に時刻を決めている。
+    // 割り込む取消の時刻をずらし、外側の取消による上書きを必ず検出する。
+    const first = new Date(now.getTime() + 1000);
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    try {
+      const issued = await interleave(async ({ invitation }) => {
+        vi.setSystemTime(first);
+        await revoke(invitation.id);
+      });
+      await revoke(issued.invitation.id);
+      expect(stored().revoked_at).toBe(first.toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
