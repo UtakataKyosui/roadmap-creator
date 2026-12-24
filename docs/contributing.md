@@ -74,6 +74,7 @@ https://github.com/UtakataKyosui/roadmap-creator/compare/main...YOUR_BRANCH?expa
 ## 検証結果を残す
 
 - 基本確認は `vp check` と `vp run test --run`。このプロジェクトの `test` スクリプトは専用の `vitest.config.ts` を使用する。
+- `db/schema.ts` を変えた場合は `vp run db:generate` でマイグレーションを生成してコミットする（`vp run db:check` が作り忘れを検出する）。
 - API契約を変えた場合は `vp run api:lint` と `vp run api:check` も実行する。生成物を直接編集せず、OpenAPIから再生成する。
 - コマンドの成否と手動確認の環境・結果をPRに記載する。失敗や未実施の場合は理由と残作業を記載する。
 - 文書だけの変更でも、相対リンク・サンプル・手順の整合性を確認する。
