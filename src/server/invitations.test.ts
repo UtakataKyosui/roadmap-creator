@@ -16,7 +16,7 @@ import {
 import type { InvitationMail, Mailer } from "./mailer";
 import { logMailer } from "./mailer";
 import { listWorkspaceMembers } from "./workspaces";
-import { createTestDb, otherUserId, seedTestDb } from "./testing/test-db";
+import { createTestDb, otherUserId, otherWorkspaceId, seedTestDb } from "./testing/test-db";
 
 const { userId, workspaceId } = devFixtures;
 const now = new Date("2026-06-10T00:00:00.000Z");
@@ -235,15 +235,71 @@ describe("招待の再送と取消", () => {
     ).toBe(422);
     expect(memberCount(otherUserId)).toBe(0);
   });
+});
 
-  test("別Workspaceの招待IDは404", async () => {
-    const issued = await invite();
-    expect(
-      await status(
-        revokeInvitation(db, userId, "0190a000-0000-7000-8000-000000000012", issued.invitation.id),
-      ),
-    ).toBe(403);
+describe("招待の認可と所属範囲", () => {
+  const memberId = "0190a000-0000-7000-8000-000000000003";
+  let ownId: string;
+  let foreignId: string;
+
+  beforeEach(async () => {
+    sqlite
+      .prepare("INSERT INTO users (id,name,email,created_at,updated_at) VALUES (?,?,?,?,?)")
+      .run(memberId, "メンバー", "member@example.test", "t", "t");
+    sqlite
+      .prepare(
+        "INSERT INTO memberships (id,workspace_id,user_id,role,created_at,updated_at) VALUES ('0190a000-0000-7000-8000-0000000000c1',?,?,'member','t','t')",
+      )
+      .run(workspaceId, memberId);
+    ownId = (await invite("own@example.com")).invitation.id;
+    foreignId = (
+      await createInvitation(
+        db,
+        otherUserId,
+        otherWorkspaceId,
+        { email: "foreign@example.com" },
+        { mailer, now },
+      )
+    ).invitation.id;
+    sent = [];
   });
+
+  const rows = () => sqlite.prepare("SELECT * FROM invitations ORDER BY id").all();
+
+  const operations: [string, (actor: string, invitationId: string) => Promise<unknown>][] = [
+    ["一覧", (actor) => listInvitations(db, actor, workspaceId, { now })],
+    [
+      "作成",
+      (actor) =>
+        createInvitation(db, actor, workspaceId, { email: "new@example.com" }, { mailer, now }),
+    ],
+    ["再送", (actor, id) => resendInvitation(db, actor, workspaceId, id, { mailer, now })],
+    ["取消", (actor, id) => revokeInvitation(db, actor, workspaceId, id, { now })],
+  ];
+
+  test.each(operations)("%s: 非メンバーとmemberは403で、何も変わらない", async (_, run) => {
+    const before = rows();
+    expect(await status(run(otherUserId, ownId))).toBe(403);
+    expect(await status(run(memberId, ownId))).toBe(403);
+    expect(rows()).toEqual(before);
+    expect(sent).toHaveLength(0);
+  });
+
+  test("一覧に他のWorkspaceの招待は含まれない", async () => {
+    expect((await listInvitations(db, userId, workspaceId, { now })).map((i) => i.id)).toEqual([
+      ownId,
+    ]);
+  });
+
+  test.each(operations.slice(2))(
+    "%s: 他のWorkspaceの招待IDは404で、何も変わらない",
+    async (_, run) => {
+      const before = rows();
+      expect(await status(run(userId, foreignId))).toBe(404);
+      expect(rows()).toEqual(before);
+      expect(sent).toHaveLength(0);
+    },
+  );
 });
 
 describe("招待の取消・再送と別の操作の競合", () => {
