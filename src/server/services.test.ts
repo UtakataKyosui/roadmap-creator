@@ -883,6 +883,123 @@ describe("タスクの削除", () => {
   });
 });
 
+describe("認可と所属範囲", () => {
+  const memberId = "0190a000-0000-7000-8000-000000000003";
+  const body = { name: "x" };
+  type Ids = { workspaceId: string; projectId: string; roadmapId: string; taskId: string };
+  let own: Ids;
+  let foreign: Ids;
+
+  beforeEach(async () => {
+    const now = "2026-01-01T00:00:00.000Z";
+    sqlite
+      .prepare("INSERT INTO users (id,name,email,created_at,updated_at) VALUES (?,?,?,?,?)")
+      .run(memberId, "メンバー", "member@example.test", now, now);
+    sqlite
+      .prepare(
+        "INSERT INTO memberships (id,workspace_id,user_id,role,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+      )
+      .run("0190a000-0000-7000-8000-0000000000c1", workspaceId, memberId, "member", now, now);
+    own = { workspaceId, projectId, roadmapId, taskId: (await makeTask({ title: "自分" })).id };
+    const roadmap = (await createRoadmap(
+      db,
+      otherUserId,
+      otherWorkspaceId,
+      otherWorkspaceProjectId,
+      body,
+    ))!;
+    const task = await createTask(db, otherUserId, otherWorkspaceId, roadmap.id, { title: "他" });
+    foreign = {
+      workspaceId: otherWorkspaceId,
+      projectId: otherWorkspaceProjectId,
+      roadmapId: roadmap.id,
+      taskId: task.id,
+    };
+  });
+
+  const snapshot = () =>
+    ["roadmaps", "tasks", "task_labels"].map((table) =>
+      sqlite.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all(),
+    );
+
+  // [名前, 操作, 他のWorkspaceのIDに差し替えて試すパスの項目]
+  const operations: [string, (actor: string, ids: Ids) => Promise<unknown>, (keyof Ids)[][]][] = [
+    [
+      "ロードマップの一覧",
+      (a, i) => listRoadmaps(db, a, i.workspaceId, i.projectId),
+      [["projectId"]],
+    ],
+    [
+      "ロードマップの作成",
+      (a, i) => createRoadmap(db, a, i.workspaceId, i.projectId, body),
+      [["projectId"]],
+    ],
+    [
+      "ロードマップの取得",
+      (a, i) => getRoadmap(db, a, i.workspaceId, i.roadmapId),
+      [["roadmapId"]],
+    ],
+    [
+      "ロードマップの更新",
+      (a, i) => updateRoadmap(db, a, i.workspaceId, i.roadmapId, { version: 1, name: "y" }),
+      [["roadmapId"]],
+    ],
+    [
+      "ロードマップの複製",
+      (a, i) => duplicateRoadmap(db, a, i.workspaceId, i.roadmapId, body),
+      [["roadmapId"]],
+    ],
+    [
+      "タスクの一覧",
+      (a, i) => listTasks(db, a, i.workspaceId, i.roadmapId, new URLSearchParams()),
+      [["roadmapId"]],
+    ],
+    [
+      "タスクの作成",
+      (a, i) => createTask(db, a, i.workspaceId, i.roadmapId, { title: "y" }),
+      [["roadmapId"]],
+    ],
+    [
+      "タスクの取得",
+      (a, i) => getTask(db, a, i.workspaceId, i.roadmapId, i.taskId),
+      [["taskId"], ["roadmapId", "taskId"]],
+    ],
+    [
+      "タスクの更新",
+      (a, i) => updateTask(db, a, i.workspaceId, i.roadmapId, i.taskId, { version: 1, title: "y" }),
+      [["taskId"], ["roadmapId", "taskId"]],
+    ],
+    [
+      "タスクの削除",
+      (a, i) => deleteTask(db, a, i.workspaceId, i.roadmapId, i.taskId),
+      [["taskId"], ["roadmapId", "taskId"]],
+    ],
+  ];
+
+  test.each(operations)("%s: 非メンバーは403で、何も変わらない", async (_, run) => {
+    const before = snapshot();
+    expect(await status(run(otherUserId, own))).toBe(403);
+    expect(snapshot()).toEqual(before);
+  });
+
+  test.each(operations)("%s: memberは実行できる", async (_, run) => {
+    expect(await status(run(memberId, own))).toBe(200);
+  });
+
+  test.each(operations)(
+    "%s: 自分のWorkspaceと他のWorkspaceのIDの組み合わせは404で、何も変わらない",
+    async (_, run, swaps) => {
+      const before = snapshot();
+      for (const keys of swaps) {
+        const ids = { ...own };
+        for (const key of keys) ids[key] = foreign[key];
+        expect(await status(run(userId, ids))).toBe(404);
+      }
+      expect(snapshot()).toEqual(before);
+    },
+  );
+});
+
 describe("DBの失敗", () => {
   test("DBが失敗したら500で、内部の詳細を返さない", async () => {
     const failing = createTestDb({ failOn: /from "tasks"/i });
