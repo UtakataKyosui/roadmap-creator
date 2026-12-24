@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Pencil } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, useRef } from "react";
 import { invalidateRoadmaps } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { ApiError } from "@/api/http";
@@ -17,6 +17,7 @@ import {
   type RoadmapPeriod,
 } from "@roadmapper/domain/roadmap";
 import { fieldClass } from "@roadmapper/ui/lib/field";
+import { keepFocus } from "@/lib/keep-focus";
 
 export function PeriodFields({
   value,
@@ -71,6 +72,11 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
   const errorId = useId();
   const update = useUpdateRoadmap();
   const queryClient = useQueryClient();
+  const openRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    keepFocus(() => openRef.current);
+    setEditing(false);
+  };
 
   if (!editing)
     return (
@@ -78,6 +84,7 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
         <CalendarDays aria-hidden className="size-4" />
         <span>{roadmapPeriodLabel(roadmap)}</span>
         <Button
+          ref={openRef}
           variant="ghost"
           size="sm"
           onClick={() => {
@@ -114,7 +121,7 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
                 getGetRoadmapQueryKey(roadmap.workspaceId, roadmap.id),
                 response,
               );
-              setEditing(false);
+              close();
             },
             onError: (cause) => setError(apiErrorMessage(cause)),
             onSettled: () =>
@@ -138,13 +145,7 @@ export function RoadmapPeriodEditor({ roadmap: initial }: { roadmap: Roadmap }) 
         <Button type="submit" size="sm" disabled={update.isPending}>
           {update.isPending ? "保存中…" : "期間を保存"}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={update.isPending}
-          onClick={() => setEditing(false)}
-        >
+        <Button type="button" variant="ghost" size="sm" disabled={update.isPending} onClick={close}>
           キャンセル
         </Button>
         {update.error instanceof ApiError && update.error.isVersionConflict && (

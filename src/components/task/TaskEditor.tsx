@@ -30,6 +30,7 @@ import {
   progressPercent,
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
+import { keepFocus } from "@/lib/keep-focus";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { TaskComments } from "./TaskComments";
 import { Button } from "@roadmapper/ui/components/ui/button";
@@ -39,12 +40,16 @@ import { cn } from "@roadmapper/ui/lib/utils";
 export type TaskScope = { workspaceId: string; roadmapId: string };
 export type EditorSelection = { taskId: string } | { status: TaskStatus };
 
+const taskTitle = (id: string | null | undefined) =>
+  id ? document.querySelector<HTMLElement>(`[data-task-title="${id}"]`) : null;
+
 function Modal({
   title,
   children,
   onClose,
   busy,
   confirm,
+  returnFocus,
 }: {
   title: string;
   children: ReactNode;
@@ -52,16 +57,24 @@ function Modal({
   onClose: () => void;
   busy: boolean;
   confirm: ReactNode;
+  // 閉じた後のフォーカス先。起動した部品を受け取る。
+  returnFocus: (trigger: HTMLElement | null) => HTMLElement | null;
 }) {
+  const returnRef = useRef(returnFocus);
+  useLayoutEffect(() => {
+    returnRef.current = returnFocus;
+  });
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current!;
-    const trigger = document.activeElement;
+    const active = document.activeElement;
+    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
     dialog.showModal();
     return () => {
       dialog.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+      // 保存後の再描画は閉じた後に届き、起動した部品が作り直されることがある。
+      keepFocus(() => returnRef.current(trigger));
     };
   }, []);
   // 保存中は入力欄が無効になりフォーカスがdialogの外へ外れるため、documentでEscapeを止める。
@@ -153,6 +166,10 @@ export function TaskEditor({
   // 確認の間に投稿が終わるなど、失う入力がなくなれば確認も消す。
   const confirming = asked && dirty;
   const focused = useRef<Element | null>(null);
+  // 開いている、または追加したタスク。起動した部品がなくなったら、このタスクのタイトルへ戻す。
+  const taskId = useRef("taskId" in selection ? selection.taskId : null);
+  const returnFocus = (trigger: HTMLElement | null) =>
+    trigger?.isConnected ? trigger : taskTitle(taskId.current);
   // Escape・閉じる・キャンセルの共通処理。確認中のEscapeは編集に戻る。
   const requestClose = () => {
     if (confirming) setAsked(false);
@@ -167,11 +184,18 @@ export function TaskEditor({
     if (focused.current instanceof HTMLElement) focused.current.focus();
     focused.current = null;
   }, [confirming]);
-  const form = { scope, onClose, onCancel: requestClose, onBusy: setBusy, onDirty: setFormDirty };
+  const form = {
+    scope,
+    onClose,
+    onCancel: requestClose,
+    onBusy: setBusy,
+    onDirty: setFormDirty,
+  };
   return (
     <Modal
       title={"taskId" in selection ? "学習ステップを編集" : "学習ステップを追加"}
       busy={busy}
+      returnFocus={returnFocus}
       onClose={requestClose}
       confirm={
         confirming ? <DiscardConfirm onKeep={() => setAsked(false)} onDiscard={onClose} /> : null
@@ -180,7 +204,13 @@ export function TaskEditor({
       {"taskId" in selection ? (
         <TaskDetail {...form} taskId={selection.taskId} draft={draft} onDraft={setDraft} />
       ) : (
-        <TaskForm {...form} status={selection.status} />
+        <TaskForm
+          {...form}
+          status={selection.status}
+          onCreated={(id) => {
+            taskId.current = id;
+          }}
+        />
       )}
     </Modal>
   );
@@ -270,10 +300,12 @@ function TaskForm({
   onBusy,
   onDirty,
   onReload,
+  onCreated,
 }: FormProps & {
   task?: Task;
   status?: TaskStatus;
   onReload?: () => Promise<void>;
+  onCreated?: (taskId: string) => void;
 }) {
   // 再取得でフォームを自動的に置き換えず、編集開始時のversionと値を保持する。
   const [original] = useState(task);
@@ -344,7 +376,7 @@ function TaskForm({
           taskId: original.id,
           data: taskPatch(original, result.data),
         });
-      else await create.mutateAsync({ ...scope, data: result.data });
+      else onCreated?.((await create.mutateAsync({ ...scope, data: result.data })).data.id);
       await invalidateTasks(client, scope.workspaceId, scope.roadmapId, original?.id);
       onClose();
     } catch (error) {

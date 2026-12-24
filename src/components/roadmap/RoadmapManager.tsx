@@ -9,8 +9,9 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Roadmap } from "@roadmapper/api-contract/models";
+import { keepFocus } from "@/lib/keep-focus";
 import { invalidateRoadmaps } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
@@ -190,6 +191,12 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
   const duplicate = useDuplicateRoadmap({ mutation: useOpenNewRoadmap(scope) });
   const failure = reloadError ?? update.error;
   const conflict = update.error instanceof ApiError && update.error.isVersionConflict;
+  const editRef = useRef<HTMLButtonElement>(null);
+  const duplicateRef = useRef<HTMLButtonElement>(null);
+  const closeEditor = () => {
+    keepFocus(() => editRef.current);
+    setOriginal(null);
+  };
 
   const reload = async () => {
     setReloading(true);
@@ -226,7 +233,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
           onCancel={() => {
             update.reset();
             setReloadError(null);
-            setOriginal(null);
+            closeEditor();
           }}
           onSubmit={(name, period) => {
             setReloadError(null);
@@ -244,7 +251,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
                       response,
                     );
                   }
-                  setOriginal(null);
+                  closeEditor();
                 },
                 // 競合時は最新の状態を取得し直す。入力は保持される。
                 onSettled: () =>
@@ -270,6 +277,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
           error={duplicate.error ? failureMessage(duplicate.error) : null}
           onCancel={() => {
             duplicate.reset();
+            keepFocus(() => duplicateRef.current);
             setDuplicating(false);
           }}
           onSubmit={(name) =>
@@ -300,6 +308,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
         </p>
       </div>
       <Button
+        ref={duplicateRef}
         variant="ghost"
         size="icon"
         className="relative text-muted-foreground"
@@ -309,6 +318,7 @@ function RoadmapRow({ roadmap, scope }: { roadmap: Roadmap; scope: Scope }) {
         <Copy />
       </Button>
       <Button
+        ref={editRef}
         variant="ghost"
         size="icon"
         className="relative text-muted-foreground"
