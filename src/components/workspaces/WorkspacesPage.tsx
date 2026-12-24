@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { Archive, Building2, ChevronRight, Pencil, Plus, Trash2, Users } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/error-message";
 import {
   getListProjectsQueryKey,
@@ -28,6 +28,7 @@ import { Button, buttonVariants } from "@roadmapper/ui/components/ui/button";
 import { fieldClass } from "@roadmapper/ui/lib/field";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { cacheProjectName, cacheWorkspaceName, removeWorkspaceCache } from "@/api/cache";
+import { keepFocus, keepFocusAfterSave } from "@/lib/keep-focus";
 import { NameEditor } from "./NameEditor";
 
 export function WorkspacesPage() {
@@ -187,6 +188,12 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
   const [confirming, setConfirming] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const confirmationId = useId();
+  const editRef = useRef<HTMLButtonElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const closeEditor = () => {
+    keepFocus(() => editRef.current);
+    setEditing(false);
+  };
   const activeProjects = projects.data?.data.filter((project) => !project.archivedAt) ?? [];
   const archivedProjects = projects.data?.data.filter((project) => project.archivedAt) ?? [];
   const archive = useArchiveProject(workspace.id);
@@ -203,13 +210,14 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
           <NameEditor
             initial={workspace}
             label="ワークスペース名"
-            onCancel={() => setEditing(false)}
+            onCancel={closeEditor}
             onRefresh={() =>
               queryClient.invalidateQueries({ queryKey: getListWorkspacesQueryKey() })
             }
             onSave={async (data) => {
               const result = await update.mutateAsync({ workspaceId: workspace.id, data });
               await cacheWorkspaceName(queryClient, result.data);
+              keepFocusAfterSave(() => editRef.current);
               setEditing(false);
               void router.invalidate();
             }}
@@ -219,6 +227,7 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
             <h3 className="min-w-0 text-base font-bold break-words">{workspace.name}</h3>
             {manager && (
               <Button
+                ref={editRef}
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`ワークスペース「${workspace.name}」の名称を編集`}
@@ -241,6 +250,7 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
           </Link>
           {owner && (
             <Button
+              ref={deleteRef}
               variant="ghost"
               size="sm"
               className="text-danger"
@@ -352,6 +362,7 @@ function WorkspaceCard({ workspace, onDeleted }: { workspace: Workspace; onDelet
               variant="outline"
               disabled={remove.isPending}
               onClick={() => {
+                keepFocus(() => deleteRef.current);
                 setConfirming(false);
                 setConfirmation("");
               }}
@@ -373,6 +384,11 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
   const id = useId();
   const create = useCreateProject();
   const queryClient = useQueryClient();
+  const openRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    keepFocus(() => openRef.current);
+    setOpen(false);
+  };
   return (
     <div className="border-t pt-3">
       {open ? (
@@ -405,6 +421,7 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
               void queryClient.invalidateQueries({ queryKey: key });
               setName("");
               setCreatedName(result.data.name);
+              keepFocusAfterSave(() => openRef.current);
               setOpen(false);
             } catch (cause) {
               setError(apiErrorMessage(cause));
@@ -434,7 +451,7 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
               variant="ghost"
               size="lg"
               disabled={create.isPending}
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               キャンセル
             </Button>
@@ -447,6 +464,7 @@ function ProjectCreator({ workspaceId }: { workspaceId: string }) {
         </form>
       ) : (
         <Button
+          ref={openRef}
           variant="ghost"
           size="sm"
           className="-ml-2.5 text-muted-foreground"
@@ -485,13 +503,18 @@ function ProjectName({
   const queryClient = useQueryClient();
   const router = useRouter();
   const projects = useListProjects(project.workspaceId);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const closeEditor = () => {
+    keepFocus(() => editRef.current);
+    setEditing(false);
+  };
   return (
     <li className={editing ? "py-3" : "relative flex items-center gap-1 py-1"}>
       {editing && canEdit ? (
         <NameEditor
           initial={project}
           label="プロジェクト名"
-          onCancel={() => setEditing(false)}
+          onCancel={closeEditor}
           onRefresh={() => projects.refetch()}
           onSave={async (data) => {
             const result = await update.mutateAsync({
@@ -500,6 +523,7 @@ function ProjectName({
               data,
             });
             await cacheProjectName(queryClient, result.data);
+            keepFocusAfterSave(() => editRef.current);
             setEditing(false);
             void router.invalidate();
           }}
@@ -516,6 +540,7 @@ function ProjectName({
           </Link>
           {canEdit && (
             <Button
+              ref={editRef}
               variant="ghost"
               size="icon-sm"
               aria-label={`プロジェクト「${project.name}」の名称を編集`}

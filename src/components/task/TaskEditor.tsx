@@ -18,7 +18,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
 import { invalidateTasks } from "@/api/cache";
@@ -48,6 +47,7 @@ import {
   progressPercent,
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
+import { keepFocus } from "@/lib/keep-focus";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { LabelManager } from "./LabelManager";
 import { TaskComments } from "./TaskComments";
@@ -58,13 +58,16 @@ import { cn } from "@roadmapper/ui/lib/utils";
 export type TaskScope = { workspaceId: string; roadmapId: string };
 export type EditorSelection = { taskId: string } | { status: TaskStatus };
 
+const taskTitle = (id: string | null | undefined) =>
+  id ? document.querySelector<HTMLElement>(`[data-task-title="${id}"]`) : null;
+
 function Modal({
   title,
   children,
   onClose,
   busy,
   confirm,
-  focusAfterClose,
+  returnFocus,
 }: {
   title: string;
   children: ReactNode;
@@ -72,23 +75,26 @@ function Modal({
   onClose: () => void;
   busy: boolean;
   confirm: ReactNode;
-  // 起動した部品と別の場所へ戻すときだけ、フォーカス先を返す関数を入れる。
-  focusAfterClose: RefObject<(() => HTMLElement | null) | null>;
+  // 閉じた後のフォーカス先。起動した部品を受け取る。
+  returnFocus: (trigger: HTMLElement | null) => HTMLElement | null;
 }) {
+  const returnRef = useRef(returnFocus);
+  useLayoutEffect(() => {
+    returnRef.current = returnFocus;
+  });
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current!;
-    const trigger = document.activeElement;
+    const active = document.activeElement;
+    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
     dialog.showModal();
     return () => {
       dialog.close();
-      const target =
-        focusAfterClose.current?.() ??
-        (trigger instanceof HTMLElement && trigger.isConnected ? trigger : null);
-      target?.focus();
+      // 保存後の再描画は閉じた後に届き、起動した部品が作り直されることがある。
+      keepFocus(() => returnRef.current(trigger));
     };
-  }, [focusAfterClose]);
+  }, []);
   // 保存中は入力欄が無効になりフォーカスがdialogの外へ外れるため、documentでEscapeを止める。
   useEffect(() => {
     if (!busy) return;
@@ -285,6 +291,15 @@ export function TaskEditor({
   const confirming = asked && dirty;
   const asking = confirming || deleting !== null;
   const focused = useRef<Element | null>(null);
+  // 開いている、または追加したタスク。起動した部品がなくなったら、このタスクのタイトルへ戻す。
+  const taskId = useRef("taskId" in selection ? selection.taskId : null);
+  const returnFocus = (trigger: HTMLElement | null) => {
+    // 削除したときは、起動した部品ではなく隣のタスクへ移す。
+    if (focusAfterClose.current) return focusAfterClose.current();
+    if (trigger?.isConnected) return trigger;
+    // 一覧の再取得に失敗するとタイトルもなくなるため、最後は追加ボタンへ戻す。
+    return taskTitle(taskId.current) ?? document.querySelector<HTMLElement>("[data-add-task]");
+  };
   // Escape・閉じる・キャンセルの共通処理。確認中のEscapeは編集に戻る。
   const requestClose = () => {
     if (deleting) setDeleting(null);
@@ -315,8 +330,8 @@ export function TaskEditor({
     <Modal
       title={"taskId" in selection ? "学習ステップを編集" : "学習ステップを追加"}
       busy={busy}
+      returnFocus={returnFocus}
       onClose={requestClose}
-      focusAfterClose={focusAfterClose}
       confirm={
         deleting ? (
           <DeleteConfirm
@@ -338,7 +353,13 @@ export function TaskEditor({
       {"taskId" in selection ? (
         <TaskDetail {...form} taskId={selection.taskId} draft={draft} onDraft={setDraft} />
       ) : (
-        <TaskForm {...form} status={selection.status} />
+        <TaskForm
+          {...form}
+          status={selection.status}
+          onCreated={(id) => {
+            taskId.current = id;
+          }}
+        />
       )}
     </Modal>
   );
@@ -441,10 +462,12 @@ function TaskForm({
   onDirty,
   onDelete,
   onReload,
+  onCreated,
 }: FormProps & {
   task?: Task;
   status?: TaskStatus;
   onReload?: () => Promise<void>;
+  onCreated?: (taskId: string) => void;
 }) {
   // 再取得でフォームを自動的に置き換えず、編集開始時のversionと値を保持する。
   const [original] = useState(task);
@@ -544,7 +567,7 @@ function TaskForm({
       }
       if (base)
         await update.mutateAsync({ ...scope, taskId: base.id, data: taskPatch(base, data) });
-      else await create.mutateAsync({ ...scope, data });
+      else onCreated?.((await create.mutateAsync({ ...scope, data })).data.id);
       await invalidateTasks(client, scope.workspaceId, scope.roadmapId, original?.id);
       onClose();
     } catch (error) {

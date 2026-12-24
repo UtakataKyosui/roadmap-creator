@@ -119,6 +119,7 @@ function InviteForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (create.isPending || !email.trim()) return;
     create.mutate(
       { workspaceId, data: { email: email.trim(), role } },
       {
@@ -163,7 +164,13 @@ function InviteForm({
           ))}
         </select>
       </label>
-      <Button type="submit" size="lg" disabled={create.isPending || !email.trim()}>
+      {/* 送信後もフォーカスを失わないように、disabledにはしない。 */}
+      <Button
+        type="submit"
+        size="lg"
+        className="aria-disabled:opacity-50"
+        aria-disabled={create.isPending || !email.trim()}
+      >
         <UserPlus aria-hidden />
         {create.isPending ? "招待中…" : "招待する"}
       </Button>
@@ -293,8 +300,11 @@ function InvitationList({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={resend.isPending}
-                  onClick={() => act(invitation, "resend")}
+                  className="aria-disabled:opacity-50"
+                  aria-disabled={resend.isPending}
+                  onClick={() => {
+                    if (!resend.isPending) act(invitation, "resend");
+                  }}
                 >
                   <RefreshCw aria-hidden />
                   再送
