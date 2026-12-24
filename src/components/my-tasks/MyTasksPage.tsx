@@ -69,7 +69,7 @@ export function MyTasksPage({
   }, [page, lastPage, navigate, search]);
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="app-shell flex h-dvh flex-col">
       <AppHeader trail={["マイタスク"]} workspace={workspace} project={project} />
       <main className="safe-inline relative flex min-h-0 flex-1 flex-col overflow-auto">
         <div className="page-column">
