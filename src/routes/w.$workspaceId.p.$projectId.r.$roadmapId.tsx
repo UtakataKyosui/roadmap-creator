@@ -11,6 +11,7 @@ import { ApiError } from "@/api/http";
 import { AppShell } from "@/components/layout/AppShell";
 import { ArchivedProjectNotice, ArchivedRoadmapNotice } from "@/components/roadmap/ArchivedNotices";
 import { GoalOverview } from "@/components/roadmap/GoalOverview";
+import { useRoadmapTools } from "@/webmcp/use-roadmap-tools";
 import { buildBreadcrumb, type View } from "@roadmapper/domain/breadcrumb";
 import { isUuid } from "@roadmapper/domain/ids";
 
@@ -39,6 +40,7 @@ function RoadmapLayout() {
   const params = Route.useParams();
   const { roadmap } = Route.useLoaderData();
   const { workspace, project } = projectRoute.useLoaderData();
+  useRoadmapTools(params);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const view = useRouterState({
     select: (state): View =>

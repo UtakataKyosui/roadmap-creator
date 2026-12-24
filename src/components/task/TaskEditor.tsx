@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
   CircleAlert,
@@ -23,13 +23,9 @@ import { flushSync } from "react-dom";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
-import {
-  useCreateTask,
-  useDeleteTask,
-  useGetTask,
-  useUpdateTask,
-} from "@/api/generated/endpoints/tasks/tasks";
-import type { Task, TaskCreate, TaskStatus } from "@roadmapper/api-contract/models";
+import { useDeleteTask, useGetTask } from "@/api/generated/endpoints/tasks/tasks";
+import { createTaskOperation, updateTaskOperation } from "@/api/task-operations";
+import type { Task, TaskCreate, TaskStatus, TaskUpdate } from "@roadmapper/api-contract/models";
 import { ApiError } from "@/api/http";
 import {
   initialTaskInput,
@@ -49,6 +45,7 @@ import {
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { keepFocus } from "@/lib/keep-focus";
+import { selectTask } from "@/webmcp/screen-state";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { LabelManager } from "./LabelManager";
 import { TaskComments } from "./TaskComments";
@@ -294,6 +291,11 @@ export function TaskEditor({
   const focused = useRef<Element | null>(null);
   // 開いている、または追加したタスク。起動した部品がなくなったら、このタスクのタイトルへ戻す。
   const taskId = useRef("taskId" in selection ? selection.taskId : null);
+  // WebMCPの get_current_context が返す、選択中のタスク。
+  const selectedTaskId = "taskId" in selection ? selection.taskId : null;
+  useEffect(() => {
+    if (selectedTaskId) return selectTask(selectedTaskId);
+  }, [selectedTaskId]);
   const returnFocus = (trigger: HTMLElement | null) => {
     // 削除したときは、起動した部品ではなく隣のタスクへ移す。
     if (focusAfterClose.current) return focusAfterClose.current();
@@ -486,8 +488,13 @@ function TaskForm({
   const formId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
   const client = useQueryClient();
-  const create = useCreateTask();
-  const update = useUpdateTask();
+  const create = useMutation({
+    mutationFn: (data: TaskCreate) => createTaskOperation(client, scope, data),
+  });
+  const update = useMutation({
+    mutationFn: ({ current, data }: { current: Task; data: TaskUpdate }) =>
+      updateTaskOperation(client, scope, current, data),
+  });
   const options = useWorkspaceOptions(scope.workspaceId);
   const known =
     options.isPending || options.error
@@ -563,10 +570,8 @@ function TaskForm({
         data = withKnownLabels(data, saved);
         base = original && withKnownLabels(original, saved);
       }
-      if (base)
-        await update.mutateAsync({ ...scope, taskId: base.id, data: taskPatch(base, data) });
-      else onCreated?.((await create.mutateAsync({ ...scope, data })).data.id);
-      await invalidateTasks(client, scope.workspaceId, scope.roadmapId, original?.id);
+      if (base) await update.mutateAsync({ current: base, data: taskPatch(base, data) });
+      else onCreated?.((await create.mutateAsync(data)).id);
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.isValidationFailed) {
