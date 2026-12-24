@@ -6,6 +6,7 @@ import {
   LayoutList,
   ListChecks,
   LogOut,
+  Settings,
   Building2,
   Users,
 } from "lucide-react";
@@ -149,7 +150,7 @@ export function AppHeader({
           )}
         </nav>
         <div className="header-account">
-          <UserMenu />
+          <UserMenu workspace={selectedWorkspace} project={selectedProject} />
         </div>
       </div>
       <div className="header-context">
@@ -194,7 +195,7 @@ export function AppHeader({
 }
 
 // ログイン中の利用者とログアウト。ログアウト後は利用者のキャッシュを破棄してログイン画面へ戻る。
-function UserMenu() {
+function UserMenu({ workspace, project }: { workspace?: Named; project?: Named }) {
   const { user } = useRouteContext({ from: "__root__" });
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -225,8 +226,29 @@ function UserMenu() {
           ログアウトできませんでした
         </span>
       )}
-      <Avatar user={user} />
-      <span className="hidden max-w-32 truncate text-[13px] lg:inline">{user.name}</span>
+      {workspace ? (
+        // 狭い画面のナビゲーションは4項目で埋まるため、設定は利用者の表示から開く。
+        <Link
+          to="/w/$workspaceId/settings"
+          params={{ workspaceId: workspace.id }}
+          search={{ projectId: project?.id }}
+          className="flex min-h-10 items-center gap-2 rounded-sm text-muted-foreground transition-colors hover:text-indigo pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          activeProps={{ className: "text-indigo" }}
+          aria-label={`設定（${user.name}）`}
+          title="設定"
+        >
+          <Avatar user={user} />
+          <span className="hidden max-w-32 truncate text-[13px] text-foreground lg:inline">
+            {user.name}
+          </span>
+          <Settings aria-hidden className="size-4 shrink-0" />
+        </Link>
+      ) : (
+        <>
+          <Avatar user={user} />
+          <span className="hidden max-w-32 truncate text-[13px] lg:inline">{user.name}</span>
+        </>
+      )}
       <Button
         variant="ghost"
         size="sm"

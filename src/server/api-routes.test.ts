@@ -13,6 +13,7 @@ import {
   projects,
   roadmaps,
   tasks,
+  users,
   workspaces,
 } from "../../db/schema";
 import { devFixtures } from "../../db/dev-fixtures";
@@ -33,6 +34,7 @@ import {
   ListLabelsResponse,
   UpdateLabelResponse,
 } from "@roadmapper/api-contract/zod/labels/labels.zod";
+import { GetMeResponse, UpdateMeResponse } from "@roadmapper/api-contract/zod/me/me.zod";
 import { ListMyTasksResponse } from "@roadmapper/api-contract/zod/my-tasks/my-tasks.zod";
 import {
   CreateProjectResponse,
@@ -223,6 +225,24 @@ const cases: Record<string, () => Scenario | Promise<Scenario>> = {
     },
   }),
 
+  "GET /api/me": () => ({
+    status: 200,
+    verify: (json) =>
+      expect(parseResponse(GetMeResponse, json)).toMatchObject({
+        id: userId,
+        name: "開発ユーザー",
+      }),
+  }),
+  "PATCH /api/me": () => ({
+    body: { name: "  新しい表示名  " },
+    status: 200,
+    verify: async (json) => {
+      expect(parseResponse(UpdateMeResponse, json)).toMatchObject({ name: "新しい表示名" });
+      expect(await db.select().from(users).where(eq(users.id, userId))).toMatchObject([
+        { name: "新しい表示名" },
+      ]);
+    },
+  }),
   "GET /api/me/tasks": async () => {
     const mine = await newTask("担当の調査", { assigneeId: userId });
     await newTask("担当の設計", { assigneeId: userId });
@@ -643,6 +663,7 @@ const NOT_WORKSPACE_WRITES = [
   "POST /api/auth/$", // 認証（Better Auth）
   "POST /api/workspaces", // 自分がownerになる新しいワークスペースの作成
   "POST /api/invitations/$token/accept", // 招待先本人の参加
+  "PATCH /api/me", // 自分の表示名の変更
 ];
 
 describe.each(

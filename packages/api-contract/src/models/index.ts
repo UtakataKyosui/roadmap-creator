@@ -45,6 +45,7 @@ export * from "./myTaskSummary";
 export * from "./notFoundError";
 export * from "./notFoundErrorCode";
 export * from "./notFoundResponse";
+export * from "./profileUpdate";
 export * from "./project";
 export * from "./projectCreate";
 export * from "./projectUpdate";

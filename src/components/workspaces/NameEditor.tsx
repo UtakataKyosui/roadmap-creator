@@ -33,7 +33,7 @@ export function NameEditor({
         event.preventDefault();
         if (pending) return;
         const trimmed = name.trim();
-        if (!trimmed || name.length > 100) {
+        if (!trimmed || trimmed.length > 100) {
           setError(!trimmed ? "名称を入力してください" : "名称は100文字以内で入力してください");
           inputRef.current?.focus();
           return;
