@@ -27,6 +27,7 @@ export * from "./invitationPreview";
 export * from "./invitationRole";
 export * from "./invitationStatus";
 export * from "./label";
+export * from "./labelInput";
 export * from "./listMyTasksDirection";
 export * from "./listMyTasksParams";
 export * from "./listMyTasksSort";

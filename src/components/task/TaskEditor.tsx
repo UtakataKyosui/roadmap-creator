@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -19,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { roadmapTasksOptions } from "@/api/roadmap-tasks";
@@ -36,6 +38,7 @@ import {
   taskInput,
   taskPatch,
   validateTaskInput,
+  withKnownLabels,
 } from "@roadmapper/domain/task-editor";
 import {
   PRIORITY_LABEL,
@@ -46,6 +49,7 @@ import {
 } from "@roadmapper/domain/task";
 import { useWorkspaceOptions } from "@/hooks/use-workspace-options";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
+import { LabelManager } from "./LabelManager";
 import { TaskComments } from "./TaskComments";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { fieldClass } from "@roadmapper/ui/lib/field";
@@ -417,6 +421,16 @@ function TaskDetail({
   );
 }
 
+// 呼ぶと数が1増え、返した関数で戻る。1つでも残っていれば true。
+function useHeld() {
+  const [count, setCount] = useState(0);
+  const hold = useCallback(() => {
+    setCount((value) => value + 1);
+    return () => setCount((value) => value - 1);
+  }, []);
+  return [count > 0, hold] as const;
+}
+
 function TaskForm({
   scope,
   task,
@@ -436,9 +450,12 @@ function TaskForm({
   const [original] = useState(task);
   const [initial] = useState<TaskCreate>(() => (task ? taskInput(task) : initialTaskInput(status)));
   const [input, setInput] = useState(initial);
-  const dirty = isTaskInputChanged(initial, input);
-  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
-  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
+  const [labelDraft, holdLabelDraft] = useHeld();
+  const [labelRequest, holdLabelRequest] = useHeld();
+  // ラベルの入力が残っていて保存を止めた。残りがなくなれば案内も消す。
+  const [draftBlocked, setDraftBlocked] = useState(false);
+  const [labelPanelOpen, setLabelPanelOpen] = useState(false);
+  if (draftBlocked && !labelDraft) setDraftBlocked(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [reloading, setReloading] = useState(false);
   const submitting = useRef(false);
@@ -448,6 +465,15 @@ function TaskForm({
   const create = useCreateTask();
   const update = useUpdateTask();
   const options = useWorkspaceOptions(scope.workspaceId);
+  const known =
+    options.isPending || options.error
+      ? undefined
+      : new Set(options.labels.map((label) => label.id));
+  const dirty =
+    labelDraft ||
+    isTaskInputChanged(withKnownLabels(initial, known), withKnownLabels(input, known));
+  // 入力の直後にEscapeを押しても破棄を確認できるように、描画を待たずに伝える。
+  useLayoutEffect(() => onDirty(dirty), [dirty, onDirty]);
   const failure = create.error ?? update.error;
   const pending = create.isPending || update.isPending || reloading;
   useEffect(() => {
@@ -472,7 +498,20 @@ function TaskForm({
   const change = <K extends keyof TaskCreate>(key: K, value: TaskCreate[K]) =>
     setInput((current) => ({ ...current, [key]: value }));
   const submit = async () => {
-    if (submitting.current) return;
+    // 追加したラベルにチェックが入る前に保存しない。
+    if (submitting.current || labelRequest) return;
+    // 閉じると失われるため、追加・保存していないラベルの入力があれば保存しない。
+    if (labelDraft) {
+      // 閉じている欄を開いてからフォーカスを移すため、先に描画する。
+      flushSync(() => {
+        setDraftBlocked(true);
+        setLabelPanelOpen(true);
+      });
+      const draft = titleRef.current?.form?.querySelector<HTMLElement>("[data-label-draft]");
+      draft?.focus();
+      draft?.scrollIntoView({ block: "center" });
+      return;
+    }
     const result = validateTaskInput(input);
     if (!result.success) {
       setErrors(
@@ -495,13 +534,17 @@ function TaskForm({
     setReloading(true);
     setErrors({});
     try {
-      if (original)
-        await update.mutateAsync({
-          ...scope,
-          taskId: original.id,
-          data: taskPatch(original, result.data),
-        });
-      else await create.mutateAsync({ ...scope, data: result.data });
+      let data = result.data;
+      let base = original;
+      // ラベルを送るときは一覧を取り直し、開いた後に削除されたものを外す。
+      if (original ? taskPatch(original, data).labelIds : data.labelIds?.length) {
+        const saved = await options.refetchLabels();
+        data = withKnownLabels(data, saved);
+        base = original && withKnownLabels(original, saved);
+      }
+      if (base)
+        await update.mutateAsync({ ...scope, taskId: base.id, data: taskPatch(base, data) });
+      else await create.mutateAsync({ ...scope, data });
       await invalidateTasks(client, scope.workspaceId, scope.roadmapId, original?.id);
       onClose();
     } catch (error) {
@@ -760,6 +803,22 @@ function TaskForm({
               )}
             </div>
             {message("labelIds")}
+            <LabelManager
+              workspaceId={scope.workspaceId}
+              labels={options.labels}
+              holdDraft={holdLabelDraft}
+              holdRequest={holdLabelRequest}
+              requesting={labelRequest}
+              blocked={draftBlocked}
+              open={labelPanelOpen}
+              onOpenChange={setLabelPanelOpen}
+              onCreated={(id) =>
+                setInput((current) => ({
+                  ...current,
+                  labelIds: [...(current.labelIds ?? []), id],
+                }))
+              }
+            />
           </fieldset>
         </fieldset>
       </div>
@@ -783,8 +842,10 @@ function TaskForm({
         <Button
           type="submit"
           size="lg"
-          className="px-4"
+          className="px-4 aria-disabled:opacity-50"
           disabled={pending || options.isPending || !!options.error}
+          // disabledにするとフォーカスが外れるため、押せないことだけを伝えてsubmitで止める。
+          aria-disabled={labelRequest || undefined}
         >
           {pending ? "保存中…" : original ? "保存" : "作成"}
         </Button>

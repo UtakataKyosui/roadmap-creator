@@ -8,6 +8,7 @@ import {
   authUsers,
   comments,
   invitations,
+  labels,
   memberships,
   projects,
   roadmaps,
@@ -27,7 +28,11 @@ import {
   ListInvitationsResponse,
   ResendInvitationResponse,
 } from "@roadmapper/api-contract/zod/invitations/invitations.zod";
-import { ListLabelsResponse } from "@roadmapper/api-contract/zod/labels/labels.zod";
+import {
+  CreateLabelResponse,
+  ListLabelsResponse,
+  UpdateLabelResponse,
+} from "@roadmapper/api-contract/zod/labels/labels.zod";
 import { ListMyTasksResponse } from "@roadmapper/api-contract/zod/my-tasks/my-tasks.zod";
 import {
   CreateProjectResponse,
@@ -252,6 +257,32 @@ const cases: Record<string, () => Scenario | Promise<Scenario>> = {
     status: 200,
     verify: (json) =>
       expect(parseResponse(ListLabelsResponse, json).map((label) => label.id)).toEqual([labelId]),
+  }),
+  "POST /api/workspaces/$workspaceId/labels": () => ({
+    params: { workspaceId },
+    body: { name: "追加のラベル", color: "#112233" },
+    status: 201,
+    verify: async (json) => {
+      const created = parseResponse(CreateLabelResponse, json);
+      expect(await db.select().from(labels).where(eq(labels.id, created.id))).toMatchObject([
+        { workspaceId, name: "追加のラベル", color: "#112233" },
+      ]);
+    },
+  }),
+  "PATCH /api/workspaces/$workspaceId/labels/$labelId": () => ({
+    params: { workspaceId, labelId },
+    body: { name: "変更後のラベル", color: "#445566" },
+    status: 200,
+    verify: async (json) => {
+      const changed = { id: labelId, name: "変更後のラベル", color: "#445566" };
+      expect(parseResponse(UpdateLabelResponse, json)).toMatchObject(changed);
+      expect(await db.select().from(labels)).toMatchObject([changed]);
+    },
+  }),
+  "DELETE /api/workspaces/$workspaceId/labels/$labelId": () => ({
+    params: { workspaceId, labelId },
+    status: 204,
+    verify: async () => expect(await db.select().from(labels)).toHaveLength(0),
   }),
   "GET /api/workspaces/$workspaceId/members": () => ({
     params: { workspaceId },

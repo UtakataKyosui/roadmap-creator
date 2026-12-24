@@ -4,6 +4,7 @@ import { ApiError } from "./http";
 import type { Task } from "@roadmapper/api-contract/models";
 import { createQueryClient } from "./query-client";
 import {
+  cacheLabel,
   cacheProjectName,
   cacheRoadmap,
   cacheWorkspaceName,
@@ -11,6 +12,7 @@ import {
   invalidateTasks,
   removeWorkspaceCache,
 } from "./cache";
+import { getListLabelsQueryKey } from "./generated/endpoints/labels/labels";
 import { getListProjectsQueryKey } from "./generated/endpoints/projects/projects";
 import {
   getGetRoadmapQueryKey,
@@ -192,6 +194,28 @@ describe("生成されたquery/mutation", () => {
       data: [{ id: roadmapId, name: "プロジェクトの新名称", version: 2 }],
     });
     expect(client.getQueryState(getListMyTasksQueryKey())?.isInvalidated).toBe(true);
+    client.clear();
+  });
+
+  test("ラベルの作成・変更の応答は、再取得の前に一覧のキャッシュへ反映する", async () => {
+    const client = createQueryClient();
+    const key = getListLabelsQueryKey(workspaceId);
+    const label = {
+      id: "label-1",
+      workspaceId,
+      name: "基礎",
+      color: "#112233",
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+    };
+    client.setQueryData(key, { status: 200, headers: new Headers(), data: [label] });
+    const added = { ...label, id: "label-2", name: "応用" };
+    await cacheLabel(client, workspaceId, added);
+    expect(client.getQueryData(key)).toMatchObject({ data: [label, added] });
+    const renamed = { ...label, name: "入門" };
+    await cacheLabel(client, workspaceId, renamed);
+    expect(client.getQueryData(key)).toMatchObject({ data: [renamed, added] });
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     client.clear();
   });
 
