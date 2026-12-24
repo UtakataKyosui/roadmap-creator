@@ -1,4 +1,4 @@
-import { identity, httpsOrigin } from "./deployment-config.mjs";
+import { identity, httpsOrigin, rejectPlaintextVars } from "./deployment-config.mjs";
 
 export function previewName(repositoryId, number) {
   if (!/^[1-9]\d*$/.test(repositoryId ?? "") || !/^[1-9]\d*$/.test(number ?? ""))
@@ -24,10 +24,8 @@ export function validatePreview(lock, owner, env = process.env) {
     config.d1_databases[0].database_name !== `${name}-db`
   )
     throw new Error("Preview resources do not match their reviewed identity");
-  if (
-    httpsOrigin(owner.origin) !== httpsOrigin(env.APP_URL) ||
-    config.vars?.API_ORIGIN !== owner.origin
-  )
+  rejectPlaintextVars(config.vars);
+  if (httpsOrigin(owner.origin) !== httpsOrigin(env.APP_URL))
     throw new Error("Preview origin mismatch");
   // Previews expose only the reviewed workers.dev hostname; no shared custom routes.
   if (

@@ -14,7 +14,6 @@ const config = {
   preview_urls: false,
   workers_dev: true,
   routes: [],
-  vars: { API_ORIGIN: `https://${name}.team.workers.dev` },
   d1_databases: [
     {
       binding: "DB",
@@ -30,7 +29,7 @@ const owner = {
   pr: "40",
   worker: name,
   databaseId: "owned-db",
-  origin: config.vars.API_ORIGIN,
+  origin: `https://${name}.team.workers.dev`,
 };
 
 // Execute the real entry points with a fake HTTP transport in a separate process.
@@ -43,6 +42,7 @@ const run = (
     status?: number;
     result?: unknown;
     body?: unknown;
+    text?: string;
   }>,
   overrides: Record<string, string> = {},
 ) => {
@@ -71,7 +71,7 @@ globalThis.fetch = async (url, init = {}) => {
   const expected = responses.shift();
   if (!expected || !call.path.endsWith(expected.path) || call.method !== (expected.method ?? 'GET')) throw new Error('Unexpected HTTP request');
   const body = expected.body ?? (new URL(url).hostname === 'api.github.com' ? expected.result : { success: (expected.status ?? 200) < 400, result: expected.result });
-  return new Response(JSON.stringify(body), { status: expected.status ?? 200 });
+  return new Response(expected.text ?? JSON.stringify(body), { status: expected.status ?? 200 });
 };`,
     );
     let error: unknown;
@@ -120,11 +120,31 @@ globalThis.fetch = async (url, init = {}) => {
         return undefined;
       }
     })();
-    return { error, requests, record };
+    const generated = (() => {
+      try {
+        return readFileSync(join(root, "void.config.ts"), "utf8");
+      } catch {
+        return "";
+      }
+    })();
+    return { error, requests, record, generated };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
 };
+
+const previewEnv = {
+  GITHUB_REPOSITORY: "owner/repo",
+  GITHUB_REPOSITORY_ID: "123",
+  PR_NUMBER: "40",
+  CLOUDFLARE_ACCOUNT_ID: "account",
+  CLOUDFLARE_WORKERS_SUBDOMAIN: "team",
+  APP_URL: owner.origin,
+};
+
+// /login のSSRが出すメタタグ（src/utils/seo.ts）。
+const loginHtml = (origin: string, image = origin) =>
+  `<head><meta property="og:url" content="${origin}/"/><meta property="og:image" content="${image}/og-image.png"/></head>`;
 
 describe("PR preview lifecycle", () => {
   const settingsPath = `/workers/scripts/${name}/settings`;
@@ -155,6 +175,10 @@ describe("PR preview lifecycle", () => {
       databaseId: "new-owned-db",
       worker: name,
     });
+    // Voidはenv.tsのサーバー値がWorkerのvarsにあると配備を中止するため、書き込まない。
+    expect(result.generated).toContain(name);
+    expect(result.generated).not.toContain('"vars"');
+    expect(result.generated).not.toContain("API_ORIGIN");
     const conflict = run(
       "provision-preview.mjs",
       [...responses.slice(0, 2), { path: "/d1/database", result: [{ uuid: "existing" }] }],
@@ -171,33 +195,50 @@ describe("PR preview lifecycle", () => {
       run("prepare-preview.mjs", [], { APP_URL: "https://production.example.com" }).error,
     ).toBeDefined();
     expect(run("prepare-preview.mjs", [], { ACCESS_READY: "false" }).error).toBeDefined();
+    expect(() =>
+      validatePreview(
+        { resolved: { ...config, vars: { API_ORIGIN: owner.origin } } },
+        owner,
+        previewEnv,
+      ),
+    ).toThrow("Remove API_ORIGIN from Worker vars");
   });
 
   test("previews refuse an email binding or sender", () => {
-    const env = {
-      GITHUB_REPOSITORY: "owner/repo",
-      GITHUB_REPOSITORY_ID: "123",
-      PR_NUMBER: "40",
-      CLOUDFLARE_ACCOUNT_ID: "account",
-      CLOUDFLARE_WORKERS_SUBDOMAIN: "team",
-      APP_URL: owner.origin,
-    };
     const check = (extra: object) => () =>
-      validatePreview({ resolved: { ...config, ...extra } }, owner, env);
+      validatePreview({ resolved: { ...config, ...extra } }, owner, previewEnv);
     expect(check({})).not.toThrow();
     expect(check({ send_email: [{ name: "SEND_EMAIL" }] })).toThrow("must not send email");
-    expect(check({ vars: { ...config.vars, __VOID_EMAIL_FROM: "a@example.com" } })).toThrow(
-      "must not send email",
-    );
+    expect(check({ vars: { __VOID_EMAIL_FROM: "a@example.com" } })).toThrow("must not send email");
   });
 
-  test("health requires Access denial, service readiness and an unauthorized anonymous API", () => {
+  test("health requires Access denial, service readiness, an unauthorized anonymous API and the deployed origin", () => {
     const responses = [
       { path: "/__void/ready", status: 403 },
       { path: "/__void/ready", status: 200 },
       { path: "/api/workspaces", status: 401, body: { code: "unauthorized" } },
+      { path: "/login", text: loginHtml(owner.origin) },
     ];
     expect(run("check-deployment.mjs", responses).error).toBeUndefined();
+    // API_ORIGINの登録忘れ（既定値のlocalhost）、別のorigin、画像だけの不一致、メタタグなし。
+    for (const text of [
+      loginHtml("http://localhost:3000"),
+      loginHtml("https://other.team.workers.dev"),
+      loginHtml(owner.origin, "http://localhost:3000"),
+      "<html></html>",
+    ]) {
+      const result = run("check-deployment.mjs", [
+        ...responses.slice(0, 3),
+        { path: "/login", text },
+      ]);
+      expect(String((result.error as { stderr: Buffer }).stderr)).toContain(
+        "void secret put API_ORIGIN",
+      );
+    }
+    expect(
+      run("check-deployment.mjs", [...responses.slice(0, 3), { path: "/login", status: 500 }])
+        .error,
+    ).toBeDefined();
     expect(
       run("check-deployment.mjs", [{ path: "/__void/ready", status: 200 }]).error,
     ).toBeDefined();

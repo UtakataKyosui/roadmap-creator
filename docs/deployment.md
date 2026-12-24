@@ -34,12 +34,15 @@ PRプレビューの作成・配備・削除は後述の承認手順で行う。
 2. 対象環境専用のチェックアウトで `vp run void connect --platform cloudflare`。
 3. 環境別のWorker名とアカウント、Accessの対象ホスト・サービス認証を確定する。
    同一Worker/DBをpreviewとprodで共有しない。設定のD1 bindingとlockをレビューする。
-4. `vp run void secret put API_ORIGIN` でその環境のHTTPS originを入力する。ローカル`.env`は配備されない。
-5. `vp run db:generate` でSQLを生成・レビューしてリポジトリに記録する。
-6. 初回配備を明示的に承認し、Access保護の設定を確認してから `vp run void:deploy`。
+   `workers_dev: true`、`routes: []` とし、`env.ts` のサーバー値は `vars` に書かない（[手動CD](#手動cd)）。
+4. `vp run db:generate` でSQLを生成・レビューしてリポジトリに記録する。
+5. 初回配備を明示的に承認し、Access保護の設定を確認してから `vp run void:deploy`。
    Voidが未適用マイグレーションを適用して配備する。出力のURLとWorker versionを保存する。
+   この時点ではシークレットが未登録でログインできない（`API_ORIGIN` は `env.ts` の既定値の localhost、認証用の3項目は省略可能）。
+6. 配備した同じチェックアウトで、[Workerのシークレット](#workerのシークレット) 4件を1件ずつ登録する。
 7. 初回配備で確定した設定とlockを `deploy/prod/`（previewは後述のPR別ディレクトリ） に記録する。
    ローカルの認証状態や `.void/` キャッシュは記録しない。
+8. GitHub EnvironmentのVariables・Secretsを設定し、[手動CD](#手動cd) で再配備して配備後の確認まで通す。
 
 開発用ユーザーは開発ビルドに限定され、配備ビルドの匿名APIは401になる。
 Accessを通過してもseedユーザーは有効にならない。#13のGoogle認証設定を各環境に用意する。
@@ -90,12 +93,16 @@ Environment変数は初期設定後に管理者が有効化する。自動で設
 - `DEPLOYMENT_READY=true`: 独立設定・lock・D1をレビュー済み。
 - `ACCESS_READY=true`: URLとバージョンURLのアクセス制限を検証済み。
 - `AUTH_READY=true`: prodで必須。Googleログイン（#13）の本番OAuth設定と認証テストを確認済み。
-- `APP_URL`: クエリや認証情報を含まないHTTPS origin。
-- `CLOUDFLARE_ACCOUNT_ID`、必要時 `CLOUDFLARE_WORKERS_SUBDOMAIN`。
+- `APP_URL`: クエリや認証情報を含まないHTTPS origin。prodは `https://<Worker名>.<CLOUDFLARE_WORKERS_SUBDOMAIN>.workers.dev`。
+- `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_WORKERS_SUBDOMAIN`（workers.devサブドメイン。英小文字・数字・ハイフン）。
 
 `void.config.ts` の `cloudflare` にはlockの `resolved` と同じ明示的なWorker名、アカウント、
 `DB` binding（専用D1の名前とID）、`migrations_dir: "./db/migrations"` を記録する。
-`cloudflare.vars.API_ORIGIN` は `APP_URL` と同じHTTPS originにし、`worker.vars` で上書きしない。
+`env.ts` で宣言したサーバー値（`API_ORIGIN` など）は `cloudflare.vars`、`worker.vars`、lockの `vars` に書かない。
+Voidは平文の `vars` にあると配備を中止するため（`node_modules/void/docs/guide/env-vars.md`）、配備前確認でも拒否する。
+`vars` に置けるのはVoidが管理する `__VOID_` で始まる値（招待メールの差出人など）だけにする。
+prodは workers.dev だけで公開するため `workers_dev: true`、`routes: []` とし、配備前確認はlockのWorker名と
+`CLOUDFLARE_WORKERS_SUBDOMAIN` から作るURLが `APP_URL` と一致することを確認する。独自ドメインには未対応。
 `cloudflare.observability` は `{ enabled: true, logs: { enabled: true, invocation_logs: false } }` にする（[ログの参照先](#ログの参照先)）。
 `preview_urls: false` とし、未保護のバージョンURLを公開しない。バージョン確認にはmetadata bindingを使う。
 配備前にルートの既存lock・prod・全PRのlock（旧案のstaging/production lockがあればそれも）と照合し、WorkerやD1の共有を拒否する。
@@ -105,9 +112,34 @@ Secrets:
 - `CLOUDFLARE_API_TOKEN`: 対象アカウントのWorkers Scripts編集、D1等利用資源の読取・必要な作成更新権限。
 - `CF_ACCESS_CLIENT_ID`、`CF_ACCESS_CLIENT_SECRET`: readiness/ヘルス確認用サービス認証。
 
-Workerには `API_ORIGIN` に加えて、環境専用の `BETTER_AUTH_SECRET`、`GOOGLE_CLIENT_ID`、
-`GOOGLE_CLIENT_SECRET` をVoidで設定する。Googleの承認済みリダイレクトURIは
-`<APP_URL>/api/auth/callback/google`。これらの値をGitや配備記録に保存しない。
+### Workerのシークレット
+
+Workerには環境ごとに次の4件をシークレットとして登録する。値をGit、配備記録、コマンド引数に残さない。
+
+| 名前                   | 値                                                      |
+| ---------------------- | ------------------------------------------------------- |
+| `API_ORIGIN`           | その環境の `APP_URL` と同じHTTPS origin                 |
+| `BETTER_AUTH_SECRET`   | 環境専用の32文字以上の乱数（`openssl rand -base64 32`） |
+| `GOOGLE_CLIENT_ID`     | 環境専用のOAuthクライアント                             |
+| `GOOGLE_CLIENT_SECRET` | 同上                                                    |
+
+Googleの承認済みリダイレクトURIは `<APP_URL>/api/auth/callback/google`。
+
+対象環境の `void.config.ts` と `void.lock.json` をルートに置き、`vp run void connect --platform cloudflare` 済みの
+チェックアウトで1件ずつ登録する。コマンドはルートの設定のWorkerを対象にするので、Worker名を先に確認する。
+値は非表示の入力欄に入力する。
+
+```sh
+vp run void secret put API_ORIGIN
+vp run void secret put BETTER_AUTH_SECRET
+vp run void secret put GOOGLE_CLIENT_ID
+vp run void secret put GOOGLE_CLIENT_SECRET
+vp run void secret list
+```
+
+一括の `void secret sync` には失敗する不具合があるため使わない
+（[調査記録](./void-secret-sync-investigation.md)）。再配備しても登録したシークレットは残る。
+シークレットの値は読み出せないため、`API_ORIGIN` の登録忘れや誤りは配備後の確認で検出する。
 
 prodとpreviewは別SecretsとDBを使う。秘密値をコード・Issue・ログに書かない。
 forkのPRを `pull_request_target` で配備しない。
@@ -118,6 +150,8 @@ forkのPRを `pull_request_target` で配備しない。
 
 `vp run void project status` でactive version、ログは[ログの参照先](#ログの参照先)で確認する。
 配備後はAccessのサービス認証付きで `/__void/ready` の200と匿名 `/api/workspaces` の401を確認する。
+続けて匿名の `/login` の `og:url` と `og:image` が `APP_URL` のoriginを指すことを確認する（`API_ORIGIN` から作る）。
+一致しなければ `vp run void secret put API_ORIGIN` で登録し直し、CDを再実行する。
 ログイン画面をヘルス成功と誤認しない。認証導入後は認証済み画面/APIのsmokeテストを追加する。
 CDはサービス認証なしのreadinessがAccessで遮断されることも確認する。
 ジョブサマリーに環境・コミット・URL・Worker versionとマイグレーション数を記録する。
@@ -198,11 +232,14 @@ fork PRは配備しない。`pull_request_target` は使わず、品質ジョブ
    名前だけからDBの所有権を推測しない。作成途中で中断した場合はCloudflare上のIDを管理者が照合し、
    記録を復旧する。既存DBを自動削除・再利用して再試行しない。
 4. プレビュー専用OAuthクライアントとセッションsecretを用意する。prodの認証情報やseedを使わない。
-   新規Workerへのsecret設定とAccess保護を管理者が確認するまで `DEPLOYMENT_READY` を有効にしない。
+   Access保護を管理者が確認するまで `DEPLOYMENT_READY` を有効にしない。
 5. `Approved PR preview` をmainから `action=deploy`、PR番号、完全なSHA、承認入力で実行する。
    品質チェックが通ったSHAだけを配備する。設定・所有権記録・制御スクリプトはmainのものを使い、PRによる差し替えを防ぐ。
    Environment承認待ちやビルド中にPRが更新・終了した場合は、マイグレーション直前の再確認で古い実行を拒否する。
    すでに開始したマイグレーションはキャンセルしない。同一PRの更新・削除は直列化される。
+   新規Workerの初回はシークレットが未登録のため、配備後の `/login` の確認で失敗する。
+   `deploy/previews/pr-<number>/` の設定とlockをルートに置いたチェックアウトで
+   [Workerのシークレット](#workerのシークレット) 4件を登録し（`API_ORIGIN` は `ownership.json` の `origin`）、再実行する。
 6. PR番号・head SHA・URL・Worker version・マイグレーション数をサマリーとVoidの配備ログで対応づける。
    readiness、匿名API、Googleログイン後のWorkspace→Project→Roadmap画面/APIを確認する。
 7. PR終了後、同じworkflowを `action=cleanup`、PR番号、**永久削除の承認**で実行する。
