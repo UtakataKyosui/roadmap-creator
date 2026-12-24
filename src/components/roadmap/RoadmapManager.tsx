@@ -274,7 +274,8 @@ function RoadmapRow({
     );
   }
 
-  if (duplicating) {
+  // 複製中にプロジェクトがアーカイブされたら、フォームも閉じる。
+  if (duplicating && canDuplicate) {
     return (
       <li className="bg-surface-sunken p-5">
         <NameField
@@ -339,7 +340,8 @@ function RoadmapRow({
       <Button
         variant="ghost"
         size="icon"
-        className="relative text-muted-foreground"
+        // 無効の間もクリックを受け止め、下の行のリンクへ抜けないようにする。
+        className="relative text-muted-foreground disabled:pointer-events-auto"
         aria-label={`「${roadmap.name}」をアーカイブ`}
         disabled={archiving}
         onClick={onArchive}
@@ -402,7 +404,7 @@ export function RoadmapManager({ workspaceId, projectId }: Scope) {
   return (
     <div className={cn(active && "page-split")}>
       <div className="space-y-4">
-        {project && <ArchivedProjectNotice project={project} />}
+        {project && <ArchivedProjectNotice key={project.id} project={project} />}
         <ArchiveResult done={archive.data?.data} error={archive.error} />
         {roadmaps.error && (
           <RefetchNotice error={roadmaps.error} onRetry={() => void roadmaps.refetch()} />

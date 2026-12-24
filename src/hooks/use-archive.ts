@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { canManageInvitations } from "@roadmapper/domain/invitation";
-import { cacheProjectName, invalidateRoadmaps } from "@/api/cache";
+import { cacheProjectName, cacheRoadmap, invalidateRoadmaps } from "@/api/cache";
 import {
   getListProjectsQueryKey,
   useUpdateProject,
@@ -30,7 +30,8 @@ export const useArchiveRoadmap = (workspaceId: string, projectId: string) => {
   const queryClient = useQueryClient();
   return useUpdateRoadmap({
     mutation: {
-      onSettled: (_data, _error, { roadmapId }) =>
+      onSuccess: (response) => cacheRoadmap(queryClient, response.data),
+      onError: (_error, { roadmapId }) =>
         invalidateRoadmaps(queryClient, workspaceId, projectId, roadmapId),
     },
   });

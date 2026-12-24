@@ -1,7 +1,7 @@
 import type { Project, Roadmap } from "@roadmapper/api-contract/models";
 import { useListProjects } from "@/api/generated/endpoints/projects/projects";
 import { useGetRoadmap } from "@/api/generated/endpoints/roadmaps/roadmaps";
-import { ArchivedNotice } from "@/components/state/Archive";
+import { ArchivedNotice, ArchiveResult } from "@/components/state/Archive";
 import { useArchiveProject, useArchiveRoadmap, useCanArchiveProject } from "@/hooks/use-archive";
 
 const HIDDEN = "一覧・ヘッダーの切り替え・マイタスクには表示されません。";
@@ -11,7 +11,16 @@ export function ArchivedProjectNotice({ project: initial }: { project: Project }
   const project = projects.data?.data.find((item) => item.id === initial.id) ?? initial;
   const canRestore = useCanArchiveProject(project.workspaceId);
   const update = useArchiveProject(project.workspaceId);
-  if (!project.archivedAt) return null;
+  if (!project.archivedAt) {
+    // ここで復元したら成功を知らせる。その後に別の場所で変わっていたら、古い結果は出さない。
+    const restored = update.data?.data;
+    return (
+      <ArchiveResult
+        done={restored?.version === project.version ? restored : undefined}
+        error={null}
+      />
+    );
+  }
   return (
     <ArchivedNotice
       message={`このプロジェクトはアーカイブ済みです。${HIDDEN}`}
@@ -34,7 +43,16 @@ export function ArchivedProjectNotice({ project: initial }: { project: Project }
 export function ArchivedRoadmapNotice({ roadmap: initial }: { roadmap: Roadmap }) {
   const roadmap = useGetRoadmap(initial.workspaceId, initial.id).data?.data ?? initial;
   const update = useArchiveRoadmap(roadmap.workspaceId, roadmap.projectId);
-  if (!roadmap.archivedAt) return null;
+  if (!roadmap.archivedAt) {
+    // ここで復元したら成功を知らせる。その後に別の場所で変わっていたら、古い結果は出さない。
+    const restored = update.data?.data;
+    return (
+      <ArchiveResult
+        done={restored?.version === roadmap.version ? restored : undefined}
+        error={null}
+      />
+    );
+  }
   return (
     <ArchivedNotice
       message={`このロードマップはアーカイブ済みです。${HIDDEN}`}
