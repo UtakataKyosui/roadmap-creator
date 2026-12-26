@@ -1,0 +1,199 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, test } from "vite-plus/test";
+import { devFixtures } from "../../db/dev-fixtures";
+import { authJwks, oauthClients, oauthRefreshTokens } from "../../db/schema";
+import { safeRedirect } from "@roadmapper/domain/auth-redirect";
+import {
+  packQuery,
+  readConsentRequest,
+  toAuthorize,
+  toConsent,
+  toLogin,
+  unpackQuery,
+} from "./oauth";
+import {
+  authConfig,
+  createOAuthClient,
+  origin,
+  redirectUri,
+  resource,
+} from "./testing/oauth-client";
+import { createTestDb, seedTestDb } from "./testing/test-db";
+
+let db: ReturnType<typeof createTestDb>["db"];
+let client: Awaited<ReturnType<typeof createOAuthClient>>;
+
+beforeEach(async () => {
+  const created = createTestDb();
+  db = created.db;
+  seedTestDb(created.sqlite);
+  client = await createOAuthClient(db);
+});
+
+const location = (response: Response) => response.headers.get("location")!;
+const claims = (jwt: string) =>
+  JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString()) as Record<string, unknown>;
+
+// 認可を開き、同意画面が受け取る内容まで進む。
+const openConsent = async (extra: Record<string, string> = {}, metadata: object = {}) => {
+  const { client_id } = (await client.register(metadata)).body;
+  const approve = await client.open(await client.authorizePath(client_id, extra));
+  expect(approve).toMatch(/^\/oauth\/approve\?/);
+  const consent = new URL(location(toConsent(new Request(new URL(approve, origin)))), origin);
+  expect(consent.pathname).toBe("/oauth/consent");
+  const packed = consent.searchParams.get("request")!;
+  return {
+    clientId: client_id,
+    packed,
+    request: await readConsentRequest(db, authConfig.secret, packed),
+  };
+};
+
+describe("接続情報", () => {
+  test("MCPのURLと認可サーバーを公開する", async () => {
+    for (const path of ["", "/mcp"]) {
+      const response = await client.send(`/.well-known/oauth-protected-resource${path}`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        resource,
+        authorization_servers: [`${origin}/api/auth`],
+        scopes_supported: ["roadmap:read", "roadmap:write"],
+      });
+    }
+    const server = await client.send("/.well-known/oauth-authorization-server/api/auth");
+    expect(await server.json()).toMatchObject({
+      issuer: `${origin}/api/auth`,
+      registration_endpoint: `${origin}/api/auth/oauth2/register`,
+      token_endpoint: `${origin}/api/auth/oauth2/token`,
+      code_challenge_methods_supported: ["S256"],
+    });
+  });
+
+  test("セッションからJWTを発行する経路は閉じている", async () => {
+    expect((await client.send("/api/auth/token")).status).toBe(404);
+  });
+});
+
+describe("ログインと同意", () => {
+  test("未ログインなら、ログイン後に同じ条件で認可をやり直す", async () => {
+    const { client_id } = (await client.register()).body;
+    const authorize = await client.authorizePath(client_id, { prompt: "login consent" });
+    const signIn = await client.open(authorize, false);
+    expect(signIn).toMatch(/^\/oauth\/sign-in\?.*sig=/);
+
+    const login = new URL(location(toLogin(new Request(new URL(signIn, origin)))), origin);
+    expect(login.pathname).toBe("/login");
+    const next = login.searchParams.get("redirect")!;
+    // ログイン画面が受け付ける戻り先で、Googleログインの戻り先にも使える。
+    expect(safeRedirect(next)).toBe(next);
+    const google = await client.auth.api.signInSocial({
+      body: { provider: "google", callbackURL: next },
+      asResponse: true,
+    });
+    expect(google.status).toBe(200);
+
+    const restarted = new URL(location(toAuthorize(new Request(new URL(next, origin)))), origin);
+    const original = new URL(authorize, origin);
+    original.searchParams.set("prompt", "consent");
+    expect(restarted.pathname).toBe(original.pathname);
+    expect(Object.fromEntries(restarted.searchParams)).toEqual(
+      Object.fromEntries(original.searchParams),
+    );
+    expect(await client.open(`${restarted.pathname}${restarted.search}`)).toMatch(
+      /^\/oauth\/approve\?/,
+    );
+  });
+
+  test("同意画面に、アプリの名前と戻り先と範囲を出す", async () => {
+    const { request } = await openConsent();
+    expect(request).toMatchObject({
+      clientName: "Claude",
+      redirectHost: "claude.ai",
+      loopback: false,
+      scopes: ["roadmap:read", "roadmap:write", "offline_access"],
+    });
+  });
+
+  test("端末内に戻るアプリは、登録と違うポートでも進め、それと分かるようにする", async () => {
+    const { request } = await openConsent(
+      { redirect_uri: "http://localhost:3118/callback" },
+      { redirect_uris: ["http://localhost/callback"] },
+    );
+    expect(request).toMatchObject({ redirectHost: "localhost:3118", loopback: true });
+  });
+
+  test("書き換えたクエリと壊れた値は受け付けない", async () => {
+    const { packed } = await openConsent();
+    const query = unpackQuery(packed)!;
+    const read = (value: string) => readConsentRequest(db, authConfig.secret, value);
+    expect(await read(packQuery(query.replace("claude.ai", "evil.test")))).toBeNull();
+    for (const value of ["", "q.", "q.%%%", query]) expect(await read(value)).toBeNull();
+  });
+
+  test("登録していない戻り先へは進まない", async () => {
+    const { client_id } = (await client.register()).body;
+    const target = await client.open(
+      await client.authorizePath(client_id, { redirect_uri: "https://evil.test/callback" }),
+    );
+    expect(target).not.toContain("evil.test/callback?code");
+    expect(target).not.toMatch(/^https:\/\/evil\.test/);
+  });
+
+  test("拒否するとコードを渡さない", async () => {
+    const { request } = await openConsent();
+    const url = await client.answer(request!.oauthQuery, false);
+    expect(url.host).toBe("claude.ai");
+    expect(url.searchParams.get("error")).toBe("access_denied");
+    expect(url.searchParams.has("code")).toBe(false);
+  });
+});
+
+describe("トークン", () => {
+  const approve = async () => {
+    const { clientId, request } = await openConsent();
+    const url = await client.answer(request!.oauthQuery, true);
+    expect(`${url.origin}${url.pathname}`).toBe(redirectUri);
+    expect(url.searchParams.get("state")).toBe("state-1");
+    return { clientId, code: url.searchParams.get("code")! };
+  };
+
+  test("許可すると、このアプリのMCPだけに使えるトークンが出る", async () => {
+    const { clientId, code } = await approve();
+    const { status, body } = await client.exchange(clientId, code);
+    expect(status).toBe(200);
+    expect(claims(body.access_token)).toMatchObject({
+      sub: devFixtures.userId,
+      azp: clientId,
+      scope: expect.stringContaining("roadmap:write"),
+    });
+    expect([claims(body.access_token).aud].flat()).toEqual([resource]);
+    // コードは1回だけ使える。
+    expect((await client.exchange(clientId, code)).body.error).toBe("invalid_grant");
+  });
+
+  test("更新用のトークンは使うたびに替わる", async () => {
+    const { clientId, code } = await approve();
+    const { refresh_token } = (await client.exchange(clientId, code)).body;
+    const refreshed = await client.token({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: refresh_token!,
+    });
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.refresh_token).not.toBe(refresh_token);
+    const stored = await db.select().from(oauthRefreshTokens);
+    expect(stored.map((row) => row.token)).not.toContain(refresh_token);
+  });
+
+  test("トークンと署名鍵は、DBに平文で残さない", async () => {
+    const { clientId, code } = await approve();
+    await client.exchange(clientId, code);
+    const [key] = await db.select().from(authJwks);
+    expect(key.privateKey).not.toContain('"d":');
+    const [stored] = await db
+      .select()
+      .from(oauthClients)
+      .where(eq(oauthClients.clientId, clientId));
+    expect(stored.clientSecret).toBeNull();
+  });
+});

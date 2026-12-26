@@ -14,9 +14,14 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MyTasksRouteImport } from './routes/my-tasks'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as ApiWorkspacesRouteImport } from './routes/api/workspaces'
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
+import { Route as OauthApproveRouteImport } from './routes/oauth.approve'
+import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
+import { Route as OauthContinueRouteImport } from './routes/oauth.continue'
+import { Route as OauthSignInRouteImport } from './routes/oauth.sign-in'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiInvitationsTokenRouteImport } from './routes/api/invitations.$token'
 import { Route as ApiMeNotificationSettingsRouteImport } from './routes/api/me.notification-settings'
@@ -75,6 +80,11 @@ const WorkspacesRoute = WorkspacesRouteImport.update({
   path: '/workspaces',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMeRoute = ApiMeRouteImport.update({
   id: '/api/me',
   path: '/api/me',
@@ -88,6 +98,26 @@ const ApiWorkspacesRoute = ApiWorkspacesRouteImport.update({
 const InvitationsTokenRoute = InvitationsTokenRouteImport.update({
   id: '/invitations/$token',
   path: '/invitations/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthApproveRoute = OauthApproveRouteImport.update({
+  id: '/oauth/approve',
+  path: '/oauth/approve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthContinueRoute = OauthContinueRouteImport.update({
+  id: '/oauth/continue',
+  path: '/oauth/continue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthSignInRoute = OauthSignInRouteImport.update({
+  id: '/oauth/sign-in',
+  path: '/oauth/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -288,9 +318,14 @@ export interface FileRoutesByFullPath {
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
+  '/oauth/approve': typeof OauthApproveRoute
+  '/oauth/consent': typeof OauthConsentRoute
+  '/oauth/continue': typeof OauthContinueRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
   '/api/me/notification-settings': typeof ApiMeNotificationSettingsRoute
@@ -330,9 +365,14 @@ export interface FileRoutesByTo {
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
+  '/oauth/approve': typeof OauthApproveRoute
+  '/oauth/consent': typeof OauthConsentRoute
+  '/oauth/continue': typeof OauthContinueRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
   '/api/me/notification-settings': typeof ApiMeNotificationSettingsRoute
@@ -372,9 +412,14 @@ export interface FileRoutesById {
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/invitations/$token': typeof InvitationsTokenRoute
+  '/oauth/approve': typeof OauthApproveRoute
+  '/oauth/consent': typeof OauthConsentRoute
+  '/oauth/continue': typeof OauthContinueRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
   '/api/me/notification-settings': typeof ApiMeNotificationSettingsRoute
@@ -416,9 +461,14 @@ export interface FileRouteTypes {
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
+    | '/.well-known/$'
     | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
+    | '/oauth/approve'
+    | '/oauth/consent'
+    | '/oauth/continue'
+    | '/oauth/sign-in'
     | '/api/auth/$'
     | '/api/invitations/$token'
     | '/api/me/notification-settings'
@@ -458,9 +508,14 @@ export interface FileRouteTypes {
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
+    | '/.well-known/$'
     | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
+    | '/oauth/approve'
+    | '/oauth/consent'
+    | '/oauth/continue'
+    | '/oauth/sign-in'
     | '/api/auth/$'
     | '/api/invitations/$token'
     | '/api/me/notification-settings'
@@ -499,9 +554,14 @@ export interface FileRouteTypes {
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
+    | '/.well-known/$'
     | '/api/me'
     | '/api/workspaces'
     | '/invitations/$token'
+    | '/oauth/approve'
+    | '/oauth/consent'
+    | '/oauth/continue'
+    | '/oauth/sign-in'
     | '/api/auth/$'
     | '/api/invitations/$token'
     | '/api/me/notification-settings'
@@ -542,9 +602,14 @@ export interface RootRouteChildren {
   MyTasksRoute: typeof MyTasksRoute
   NotificationsRoute: typeof NotificationsRoute
   WorkspacesRoute: typeof WorkspacesRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiMeRoute: typeof ApiMeRouteWithChildren
   ApiWorkspacesRoute: typeof ApiWorkspacesRouteWithChildren
   InvitationsTokenRoute: typeof InvitationsTokenRoute
+  OauthApproveRoute: typeof OauthApproveRoute
+  OauthConsentRoute: typeof OauthConsentRoute
+  OauthContinueRoute: typeof OauthContinueRoute
+  OauthSignInRoute: typeof OauthSignInRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiInvitationsTokenRoute: typeof ApiInvitationsTokenRouteWithChildren
   WWorkspaceIdMembersRoute: typeof WWorkspaceIdMembersRoute
@@ -589,6 +654,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/me': {
       id: '/api/me'
       path: '/api/me'
@@ -608,6 +680,34 @@ declare module '@tanstack/react-router' {
       path: '/invitations/$token'
       fullPath: '/invitations/$token'
       preLoaderRoute: typeof InvitationsTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/approve': {
+      id: '/oauth/approve'
+      path: '/oauth/approve'
+      fullPath: '/oauth/approve'
+      preLoaderRoute: typeof OauthApproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/consent': {
+      id: '/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof OauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/continue': {
+      id: '/oauth/continue'
+      path: '/oauth/continue'
+      fullPath: '/oauth/continue'
+      preLoaderRoute: typeof OauthContinueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/sign-in': {
+      id: '/oauth/sign-in'
+      path: '/oauth/sign-in'
+      fullPath: '/oauth/sign-in'
+      preLoaderRoute: typeof OauthSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -1110,9 +1210,14 @@ const rootRouteChildren: RootRouteChildren = {
   MyTasksRoute: MyTasksRoute,
   NotificationsRoute: NotificationsRoute,
   WorkspacesRoute: WorkspacesRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiMeRoute: ApiMeRouteWithChildren,
   ApiWorkspacesRoute: ApiWorkspacesRouteWithChildren,
   InvitationsTokenRoute: InvitationsTokenRoute,
+  OauthApproveRoute: OauthApproveRoute,
+  OauthConsentRoute: OauthConsentRoute,
+  OauthContinueRoute: OauthContinueRoute,
+  OauthSignInRoute: OauthSignInRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiInvitationsTokenRoute: ApiInvitationsTokenRouteWithChildren,
   WWorkspaceIdMembersRoute: WWorkspaceIdMembersRoute,
