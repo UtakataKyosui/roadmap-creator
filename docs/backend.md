@@ -299,7 +299,7 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 
 ### データ
 
-認証テーブル（`auth_users` / `auth_sessions` / `auth_accounts` / `auth_verifications`）はアプリの `users` と別に持つ。認証ユーザーの作成時に、同じ ID でアプリの `users` を作る。
+認証テーブル（`auth_users` / `auth_sessions` / `auth_accounts` / `auth_verifications` と、OAuth 用の `auth_jwks` / `oauth_*`）はアプリの `users` と別に持つ。認証ユーザーの作成時に、同じ ID でアプリの `users` を作る。
 
 プロフィール作成が一時的なDB障害で失敗した場合は、次回のセッション作成時と、既存セッションから利用者を解決する際に `ensureAuthProfile` で再試行する。同じ認証IDから冪等に復旧し、復旧に失敗したままアプリの処理を進めない。
 
@@ -315,6 +315,23 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 | キャンセル・失敗 | 認証の失敗は `/login?error=<コード>` に戻り、アカウントは作られない。文言は画面側で決め、再試行できる              |
 | ログアウト       | `signOut` の後に QueryClient のキャッシュを破棄して `/login` へ移る                                                |
 | セッション失効   | 保護 API が 401 を返すとキャッシュを破棄し、現在の画面を戻り先にして `/login` へ移る                               |
+
+### 外部のアプリへのログインの提供（OAuth）
+
+Claude などの MCP クライアントが利用者としてつなげるよう、`@better-auth/mcp` で OAuth 2.1 の認可サーバーを兼ねる。許可の範囲は `roadmap:read` と `roadmap:write`（`packages/domain/src/oauth.ts`）。
+
+| 経路                                                               | 役割                                                                          |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `/.well-known/oauth-protected-resource`（`/mcp` 付きも）           | MCP の URL と認可サーバーの場所                                               |
+| `/.well-known/oauth-authorization-server/api/auth`                 | 認可サーバーの接続情報                                                        |
+| `/api/auth/oauth2/register`・`token`                               | クライアントの登録とトークンの発行。ブラウザーを使わずに呼ばれる              |
+| `/api/auth/oauth2/authorize` → `/oauth/sign-in` → `/login`         | 未ログインのとき。ログイン後は `/oauth/continue` を経て認可を最初からやり直す |
+| `/api/auth/oauth2/authorize` → `/oauth/approve` → `/oauth/consent` | 同意画面。クライアントの名前、戻り先のホスト、許可の範囲を見せる              |
+
+- `/oauth/sign-in`・`/oauth/approve` を挟むのは、TanStack Router が画面の URL のクエリを書き直し、署名付きクエリが壊れるため（`src/server/oauth.ts`）。
+- クライアントは自分で登録できる（動的クライアント登録）。登録だけでは何も読めない。使われない登録が `oauth_clients` に残ることがある。
+- アクセストークンは宛先が `${API_ORIGIN}/mcp` の JWT で、有効期限は 1 時間。毎回 DB に照会しないため、許可を取り消しても期限までは使える。更新用のトークンは 30 日で、使うたびに替わる。
+- 許可の取り消しと接続中のアプリの一覧の画面はまだない。
 
 ## テスト
 

@@ -353,3 +353,202 @@ export const authVerifications = sqliteTable(
   },
   (t) => [index("auth_verifications_identifier_idx").on(t.identifier)],
 );
+
+// 以下は外部のMCPクライアントにログインを提供するOAuthのテーブル（src/server/better-auth.ts のjwtとmcpプラグイン）。
+// 列の名前はプラグインのスキーマに合わせる。配列とJSONは、Better Authが文字列にして保存する。
+const authDate = (name: string) => integer(name, { mode: "timestamp_ms" });
+
+// アクセストークンの署名鍵。秘密鍵はBETTER_AUTH_SECRETで暗号化して保存される。
+export const authJwks = sqliteTable("auth_jwks", {
+  id: id(),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+  createdAt: authDate("created_at").notNull(),
+  expiresAt: authDate("expires_at"),
+  alg: text("alg"),
+  crv: text("crv"),
+});
+
+export const oauthClients = sqliteTable(
+  "oauth_clients",
+  {
+    id: id(),
+    clientId: text("client_id").notNull(),
+    clientSecret: text("client_secret"),
+    clientDiscoveryId: text("client_discovery_id"),
+    disabled: integer("disabled", { mode: "boolean" }).default(false),
+    skipConsent: integer("skip_consent", { mode: "boolean" }),
+    enableEndSession: integer("enable_end_session", { mode: "boolean" }),
+    subjectType: text("subject_type"),
+    scopes: text("scopes"),
+    clientCredentialsScopes: text("client_credentials_scopes"),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "cascade" }),
+    createdAt: authDate("created_at"),
+    updatedAt: authDate("updated_at"),
+    name: text("name"),
+    uri: text("uri"),
+    icon: text("icon"),
+    contacts: text("contacts"),
+    tos: text("tos"),
+    policy: text("policy"),
+    softwareId: text("software_id"),
+    softwareVersion: text("software_version"),
+    softwareStatement: text("software_statement"),
+    redirectUris: text("redirect_uris").notNull(),
+    postLogoutRedirectUris: text("post_logout_redirect_uris"),
+    backchannelLogoutUri: text("backchannel_logout_uri"),
+    backchannelLogoutSessionRequired: integer("backchannel_logout_session_required", {
+      mode: "boolean",
+    }),
+    tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
+    applicationType: text("application_type"),
+    jwks: text("jwks"),
+    jwksUri: text("jwks_uri"),
+    grantTypes: text("grant_types"),
+    responseTypes: text("response_types"),
+    requirePKCE: integer("require_pkce", { mode: "boolean" }),
+    dpopBoundAccessTokens: integer("dpop_bound_access_tokens", { mode: "boolean" }).default(false),
+    referenceId: text("reference_id"),
+    metadata: text("metadata"),
+  },
+  (t) => [
+    uniqueIndex("oauth_clients_client_id_unique").on(t.clientId),
+    index("oauth_clients_user_idx").on(t.userId),
+  ],
+);
+
+export const oauthResources = sqliteTable(
+  "oauth_resources",
+  {
+    id: id(),
+    identifier: text("identifier").notNull(),
+    name: text("name").notNull(),
+    accessTokenTtl: integer("access_token_ttl"),
+    refreshTokenTtl: integer("refresh_token_ttl"),
+    signingAlgorithm: text("signing_algorithm"),
+    signingKeyId: text("signing_key_id"),
+    allowedScopes: text("allowed_scopes"),
+    customClaims: text("custom_claims"),
+    dpopBoundAccessTokensRequired: integer("dpop_bound_access_tokens_required", {
+      mode: "boolean",
+    }).default(false),
+    disabled: integer("disabled", { mode: "boolean" }).default(false),
+    createdAt: authDate("created_at"),
+    updatedAt: authDate("updated_at"),
+    policyVersion: integer("policy_version").default(1),
+    metadata: text("metadata"),
+  },
+  (t) => [uniqueIndex("oauth_resources_identifier_unique").on(t.identifier)],
+);
+
+export const oauthClientResources = sqliteTable(
+  "oauth_client_resources",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => oauthResources.identifier, { onDelete: "cascade" }),
+    metadata: text("metadata"),
+    createdAt: authDate("created_at"),
+  },
+  (t) => [
+    uniqueIndex("oauth_client_resources_pair_unique").on(t.clientId, t.resourceId),
+    index("oauth_client_resources_resource_idx").on(t.resourceId),
+  ],
+);
+
+export const oauthRefreshTokens = sqliteTable(
+  "oauth_refresh_tokens",
+  {
+    id: id(),
+    token: text("token").notNull(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    sessionId: text("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    authorizationCodeId: text("authorization_code_id"),
+    resources: text("resources"),
+    requestedUserInfoClaims: text("requested_user_info_claims"),
+    expiresAt: authDate("expires_at"),
+    createdAt: authDate("created_at"),
+    revoked: authDate("revoked"),
+    rotatedAt: authDate("rotated_at"),
+    rotationReplayResponse: text("rotation_replay_response"),
+    rotationReplayExpiresAt: authDate("rotation_replay_expires_at"),
+    authTime: authDate("auth_time"),
+    confirmation: text("confirmation"),
+    scopes: text("scopes").notNull(),
+  },
+  (t) => [
+    uniqueIndex("oauth_refresh_tokens_token_unique").on(t.token),
+    index("oauth_refresh_tokens_client_idx").on(t.clientId),
+    index("oauth_refresh_tokens_session_idx").on(t.sessionId),
+    index("oauth_refresh_tokens_user_idx").on(t.userId),
+    index("oauth_refresh_tokens_code_idx").on(t.authorizationCodeId),
+  ],
+);
+
+// 対象（resource）を指定しない要求にだけ使う、不透明なアクセストークン。MCPのトークンはJWTで、ここには残らない。
+export const oauthAccessTokens = sqliteTable(
+  "oauth_access_tokens",
+  {
+    id: id(),
+    token: text("token"),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    sessionId: text("session_id").references(() => authSessions.id, { onDelete: "set null" }),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    authorizationCodeId: text("authorization_code_id"),
+    resources: text("resources"),
+    requestedUserInfoClaims: text("requested_user_info_claims"),
+    refreshId: text("refresh_id").references(() => oauthRefreshTokens.id, { onDelete: "cascade" }),
+    expiresAt: authDate("expires_at"),
+    createdAt: authDate("created_at"),
+    revoked: authDate("revoked"),
+    confirmation: text("confirmation"),
+    scopes: text("scopes").notNull(),
+  },
+  (t) => [
+    uniqueIndex("oauth_access_tokens_token_unique").on(t.token),
+    index("oauth_access_tokens_client_idx").on(t.clientId),
+    index("oauth_access_tokens_session_idx").on(t.sessionId),
+    index("oauth_access_tokens_user_idx").on(t.userId),
+    index("oauth_access_tokens_code_idx").on(t.authorizationCodeId),
+    index("oauth_access_tokens_refresh_idx").on(t.refreshId),
+  ],
+);
+
+export const oauthConsents = sqliteTable(
+  "oauth_consents",
+  {
+    id: id(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => authUsers.id, { onDelete: "cascade" }),
+    referenceId: text("reference_id"),
+    resources: text("resources"),
+    requestedUserInfoClaims: text("requested_user_info_claims"),
+    scopes: text("scopes").notNull(),
+    createdAt: authDate("created_at"),
+    updatedAt: authDate("updated_at"),
+  },
+  (t) => [
+    index("oauth_consents_client_idx").on(t.clientId),
+    index("oauth_consents_user_idx").on(t.userId),
+  ],
+);
+
+export const oauthClientAssertions = sqliteTable("oauth_client_assertions", {
+  id: id(),
+  expiresAt: authDate("expires_at").notNull(),
+});
