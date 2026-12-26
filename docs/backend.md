@@ -318,7 +318,7 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 
 ### 外部のアプリへのログインの提供（OAuth）
 
-Claude などの MCP クライアントが利用者としてつなげるよう、`@better-auth/mcp` で OAuth 2.1 の認可サーバーを兼ねる。許可の範囲は `roadmap:read` と `roadmap:write`（`packages/domain/src/oauth.ts`）。
+Claude などの MCP クライアントが利用者としてつなげるよう、`@better-auth/mcp` で OAuth 2.1 の認可サーバーを兼ねる。許可の範囲は `roadmap:read` と `roadmap:write`（`packages/domain/src/oauth.ts`）。ツールは [mcp.md](./mcp.md)。
 
 | 経路                                                               | 役割                                                                          |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
