@@ -33,6 +33,7 @@
     "@base-ui/react": "^1.10.0",
     "@better-auth/mcp": "1.7.31",
     "@better-auth/oauth-provider": "1.7.31",
+    "@modelcontextprotocol/server": "2.6.0",
     "@roadmapper/api-contract": "workspace:*",
     "@roadmapper/domain": "workspace:*",
     "@roadmapper/ui": "workspace:*",

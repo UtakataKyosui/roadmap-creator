@@ -48,6 +48,28 @@ PRプレビューの作成・配備・削除は後述の承認手順で行う。
 Accessを通過してもseedユーザーは有効にならない。#13のGoogle認証設定を各環境に用意する。
 認証回避のために `import.meta.env.DEV` を配備で有効化しない。
 
+## リモートMCPの公開パス
+
+[リモートMCP](./mcp.md)のクライアントは自分のサーバーから接続するため、Accessのログイン画面を通れない。
+使う環境では、次の6つのパスだけをAccessの対象から外す。ほかは保護したままにする。
+
+| パス                                               | 外しても守られる理由                                   |
+| -------------------------------------------------- | ------------------------------------------------------ |
+| `/mcp`                                             | アプリがトークンを検証し、なければ401                  |
+| `/.well-known/oauth-protected-resource`            | 接続先のURLだけを返す                                  |
+| `/.well-known/oauth-protected-resource/mcp`        | 同上                                                   |
+| `/.well-known/oauth-authorization-server/api/auth` | 同上                                                   |
+| `/api/auth/oauth2/register`                        | クライアントの登録だけで、データは読めない             |
+| `/api/auth/oauth2/token`                           | 本人が同意して得た認可コードか、更新用のトークンが要る |
+
+- ログイン（`/login`・`/api/auth/oauth2/authorize`）と同意画面（`/oauth/*`）は外さない。初めてつなぐ人はAccessも通る。
+- つないだ後の `/mcp` と `token` はAccessを通らない。Accessのポリシーから外した人の接続を止めるには、アプリでも
+  ワークスペースから外すか、その人の `oauth_refresh_tokens` を消す。
+- 前方一致で広く外さない。`/api/*` や `/.well-known/*` を外すと、ほかの経路も公開される。
+- 設定後、未ログインで `/mcp` へのPOSTが401（`WWW-Authenticate` 付き）になり、`/` と `/api/workspaces` がAccessで
+  遮断されることを確かめる。
+- PRプレビューでは外さない。
+
 ## 招待メールの設定
 
 招待メールは Cloudflare Email で送る（[backend.md](./backend.md#招待メール)）。差出人ドメインは未定で、

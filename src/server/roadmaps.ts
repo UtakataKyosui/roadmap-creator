@@ -1,6 +1,6 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
-import { roadmaps, taskLabels, tasks } from "../../db/schema";
+import { memberships, projects, roadmaps, taskLabels, tasks, workspaces } from "../../db/schema";
 import {
   CreateRoadmapBody,
   DuplicateRoadmapBody,
@@ -44,6 +44,54 @@ export const listRoadmaps = async (
     .from(roadmaps)
     .where(and(eq(roadmaps.workspaceId, workspaceId), eq(roadmaps.projectId, projectId)))
     .orderBy(asc(roadmaps.createdAt), asc(roadmaps.id));
+};
+
+// 参加中のすべてのワークスペースのロードマップ。アーカイブしたもの（プロジェクトごとも含む）は除く。
+export const listMyRoadmaps = (db: Db, actorId: string) =>
+  db
+    .select({
+      id: roadmaps.id,
+      name: roadmaps.name,
+      startDate: roadmaps.startDate,
+      dueDate: roadmaps.dueDate,
+      projectName: projects.name,
+      workspaceName: workspaces.name,
+      role: memberships.role,
+    })
+    .from(memberships)
+    .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
+    .innerJoin(projects, eq(projects.workspaceId, workspaces.id))
+    .innerJoin(roadmaps, eq(roadmaps.projectId, projects.id))
+    .where(
+      and(
+        eq(memberships.userId, actorId),
+        isNull(projects.archivedAt),
+        isNull(roadmaps.archivedAt),
+      ),
+    )
+    .orderBy(
+      asc(workspaces.name),
+      asc(workspaces.id),
+      asc(projects.createdAt),
+      asc(projects.id),
+      asc(roadmaps.createdAt),
+      asc(roadmaps.id),
+    );
+
+// IDだけからロードマップを探す。参加していないワークスペースのものは、存在を明かさず404にする。
+export const findMyRoadmap = async (db: Db, actorId: string, roadmapId: string) => {
+  assertIds(roadmapId);
+  const [row] = await db
+    .select({ roadmap: roadmaps, workspaceName: workspaces.name, role: memberships.role })
+    .from(roadmaps)
+    .innerJoin(workspaces, eq(workspaces.id, roadmaps.workspaceId))
+    .innerJoin(
+      memberships,
+      and(eq(memberships.workspaceId, roadmaps.workspaceId), eq(memberships.userId, actorId)),
+    )
+    .where(eq(roadmaps.id, roadmapId));
+  if (!row) throw notFound();
+  return row;
 };
 
 export const createRoadmap = async (
