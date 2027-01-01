@@ -91,14 +91,28 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
   };
 
   const acceptError = joinError;
+  const unverified = acceptError instanceof ApiError && acceptError.code === "email_not_verified";
   const reason =
     acceptError instanceof ApiError && acceptError.isValidationFailed
       ? (acceptError.details[0]?.message ?? apiErrorMessage(acceptError))
-      : acceptError instanceof ApiError && acceptError.status === 403
+      : acceptError instanceof ApiError && acceptError.code === "forbidden"
         ? "この招待は別のメールアドレス宛です。"
         : acceptError
           ? apiErrorMessage(acceptError)
           : undefined;
+
+  const switchButton = (label: string) => (
+    <>
+      {switchFailed && (
+        <Notice tone="error" role="alert">
+          ログアウトできませんでした。もう一度お試しください。
+        </Notice>
+      )}
+      <Button size="lg" disabled={switching} onClick={() => void switchAccount()}>
+        {label}
+      </Button>
+    </>
+  );
 
   return (
     <BrandedPanel>
@@ -141,15 +155,10 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
                 この招待は、現在ログイン中のアカウント（{userEmail}
                 ）宛ではありません。招待先のメールアドレスのGoogleアカウントでログインし直してください。
               </Notice>
-              {switchFailed && (
-                <Notice tone="error" role="alert">
-                  ログアウトできませんでした。もう一度お試しください。
-                </Notice>
-              )}
-              <Button size="lg" disabled={switching} onClick={() => void switchAccount()}>
-                別のアカウントでログイン
-              </Button>
+              {switchButton("別のアカウントでログイン")}
             </>
+          ) : unverified ? (
+            switchButton("ログインし直す")
           ) : (
             <>
               <Button size="lg" disabled={joining} onClick={() => void join()}>
