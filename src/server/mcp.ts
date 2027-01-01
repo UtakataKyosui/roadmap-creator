@@ -80,6 +80,8 @@ const taskSearch = (query: z.output<typeof ListTasksToolInput>) => {
 // 一覧の1回の応答の目安（文字数）。Claude Codeは25,000トークンか50,000文字を超える結果を会話に入れないため、
 // 日本語でも収まる大きさで区切り、残りは次のページに回す。
 const MAX_PAGE_CHARS = 20_000;
+// ロードマップの一覧で、1回にDBから読む件数。
+const ROADMAP_BATCH = 100;
 
 // offsetから始まる並びを、応答に収まる件数で区切る。1件で超えても、先へ進めるよう必ず1件は返す。
 const fitPage = <T>(items: T[], offset: number, hasMore = false) => {
@@ -113,8 +115,12 @@ const createServer = (db: Db, actorId: string, scopes: ReadonlySet<string>) => {
     ({ cursor }) =>
       respond(async () => {
         const offset = decodeCursor(cursor);
-        const roadmaps = (await listMyRoadmaps(db, actorId)).slice(offset);
-        const { page, nextCursor } = fitPage(roadmaps, offset);
+        const rows = await listMyRoadmaps(db, actorId, ROADMAP_BATCH + 1, offset);
+        const { page, nextCursor } = fitPage(
+          rows.slice(0, ROADMAP_BATCH),
+          offset,
+          rows.length > ROADMAP_BATCH,
+        );
         return { roadmaps: page, nextCursor };
       }),
   );

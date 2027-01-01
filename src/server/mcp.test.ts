@@ -238,11 +238,14 @@ describe("ツール", () => {
     }
   });
 
-  test("ロードマップの一覧も応答の大きさで区切り、壊れたcursorは拒否する", async () => {
+  test.each([
+    ["長い名前", "あ".repeat(100)],
+    ["短い名前", "短"],
+  ])("ロードマップの一覧も区切り、続きから漏れなく取得できる（%s）", async (_, name) => {
     const ids: string[] = [roadmapId];
     for (let i = 0; i < 100; i += 1) {
       const roadmap = await createRoadmap(db, userId, workspaceId, devFixtures.projectId, {
-        name: "あ".repeat(100),
+        name,
       });
       ids.push(roadmap!.id);
     }
@@ -250,7 +253,9 @@ describe("ツール", () => {
     expect(found.pages).toBeGreaterThan(1);
     expect(found.ids).toHaveLength(ids.length);
     expect(new Set(found.ids)).toEqual(new Set(ids));
+  });
 
+  test("壊れたcursorは拒否する", async () => {
     const broken = await call(token, "list_roadmaps", { cursor: "broken" });
     expect(broken.structuredContent.error.code).toBe("validation_failed");
   });

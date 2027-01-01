@@ -47,7 +47,7 @@ export const listRoadmaps = async (
 };
 
 // 参加中のすべてのワークスペースのロードマップ。アーカイブしたもの（プロジェクトごとも含む）は除く。
-export const listMyRoadmaps = (db: Db, actorId: string) =>
+export const listMyRoadmaps = (db: Db, actorId: string, limit: number, offset: number) =>
   db
     .select({
       id: roadmaps.id,
@@ -76,7 +76,9 @@ export const listMyRoadmaps = (db: Db, actorId: string) =>
       asc(projects.id),
       asc(roadmaps.createdAt),
       asc(roadmaps.id),
-    );
+    )
+    .limit(limit)
+    .offset(offset);
 
 // IDだけからロードマップを探す。参加していないワークスペースのものは、存在を明かさず404にする。
 export const findMyRoadmap = async (db: Db, actorId: string, roadmapId: string) => {
