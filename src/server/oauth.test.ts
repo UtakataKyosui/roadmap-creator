@@ -34,6 +34,12 @@ const location = (response: Response) => response.headers.get("location")!;
 const claims = (jwt: string) =>
   JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString()) as Record<string, unknown>;
 
+// ログイン画面の戻り先を開き、次の転送先を返す。
+const resume = async (next: string, sessionStartedAt?: Date) =>
+  location(
+    await toAuthorize(new Request(new URL(next, origin)), authConfig.secret, sessionStartedAt),
+  );
+
 // 認可を開き、同意画面が受け取る内容まで進む。
 const openConsent = async (extra: Record<string, string> = {}, metadata: object = {}) => {
   const { client_id } = (await client.register(metadata)).body;
@@ -92,7 +98,7 @@ describe("ログインと同意", () => {
     });
     expect(google.status).toBe(200);
 
-    const restarted = new URL(location(toAuthorize(new Request(new URL(next, origin)))), origin);
+    const restarted = new URL(await resume(next, new Date()), origin);
     const original = new URL(authorize, origin);
     original.searchParams.set("prompt", "consent");
     expect(restarted.pathname).toBe(original.pathname);
@@ -102,6 +108,36 @@ describe("ログインと同意", () => {
     expect(await client.open(`${restarted.pathname}${restarted.search}`)).toMatch(
       /^\/oauth\/approve\?/,
     );
+  });
+
+  test.each<Record<string, string>>([{ prompt: "login" }, { prompt: "create" }, { max_age: "0" }])(
+    "ログイン済みでも、%oならもう一度ログインするまで認可へ進まない",
+    async (extra) => {
+      const { client_id } = (await client.register()).body;
+      const signIn = await client.open(await client.authorizePath(client_id, extra));
+      expect(signIn).toMatch(/^\/oauth\/sign-in\?/);
+      const login = new URL(location(toLogin(new Request(new URL(signIn, origin)))), origin);
+      const next = login.searchParams.get("redirect")!;
+
+      // 要求より前からのセッションでは、ログイン済みでも開くログイン画面へ戻す。
+      for (const startedAt of [undefined, new Date(Date.now() - 60_000)]) {
+        const again = new URL(await resume(next, startedAt), origin);
+        expect(again.pathname).toBe("/login");
+        expect(again.searchParams.get("reauth")).toBe("true");
+        expect(again.searchParams.get("redirect")).toBe(next);
+      }
+      // ログインし直せば、往復せずに同意画面へ進む。
+      expect(await client.open(await resume(next, new Date()))).toMatch(/^\/oauth\/approve\?/);
+    },
+  );
+
+  test("署名を確かめられない要求では、再認証の指定を外さない", async () => {
+    const { client_id } = (await client.register()).body;
+    const signIn = await client.open(await client.authorizePath(client_id, { prompt: "login" }));
+    const forged = signIn.split("?")[1].replace(/ba_iat=\d+/, "ba_iat=0");
+    const restarted = await resume(`/oauth/continue?request=${packQuery(forged)}`, new Date());
+    expect(new URL(restarted, origin).searchParams.get("prompt")).toBe("login");
+    expect(await client.open(restarted)).toMatch(/^\/oauth\/sign-in\?/);
   });
 
   test("同意画面に、アプリの名前と戻り先と範囲を出す", async () => {

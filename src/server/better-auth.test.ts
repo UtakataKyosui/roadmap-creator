@@ -29,6 +29,49 @@ const createGoogleUser = async (auth: ReturnType<typeof createAuth>, email: stri
   return internalAdapter.createOAuthUser(user, account);
 };
 
+// Googleのトークン交換だけを差し替え、コールバックから先は実際の処理を通す。遷移先を返す。
+const googleCallback = async (
+  auth: ReturnType<typeof createAuth>,
+  claims: object = {},
+  headers: Record<string, string> = {},
+) => {
+  const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const idToken = `${segment({ alg: "RS256" })}.${segment({
+    sub: "google-1",
+    email: "taro@example.com",
+    email_verified: true,
+    name: "Taro",
+    ...claims,
+  })}.signature`;
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      access_token: "google-access-token",
+      token_type: "Bearer",
+      id_token: idToken,
+    }),
+  );
+  try {
+    const start = await auth.api.signInSocial({
+      body: { provider: "google", callbackURL: "/" },
+      asResponse: true,
+    });
+    const { url } = (await start.json()) as { url: string };
+    const state = new URL(url).searchParams.get("state")!;
+    const cookie = start.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    const callback = await auth.handler(
+      new Request(`http://localhost:3000/api/auth/callback/google?code=code&state=${state}`, {
+        headers: { ...headers, cookie },
+      }),
+    );
+    return callback.headers.get("location");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+};
+
 describe("Better Auth", () => {
   it("プロフィール作成の一時的な失敗は次のセッション作成で復旧する", async () => {
     const options: { failOn?: RegExp } = { failOn: /insert into "users"/ };
@@ -118,39 +161,8 @@ describe("Better Auth", () => {
 
   test("Googleで再ログインしても、アプリで編集した表示名を上書きしない", async () => {
     const { db, auth } = setup();
-    // Googleのトークン交換だけを差し替え、コールバックから先は実際の処理を通す。
     let googleName = "Googleの名前";
-    const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    vi.stubGlobal("fetch", async () =>
-      Response.json({
-        access_token: "access",
-        token_type: "Bearer",
-        id_token: `${segment({ alg: "RS256" })}.${segment({
-          sub: "google-1",
-          email: "taro@example.com",
-          email_verified: true,
-          name: googleName,
-        })}.signature`,
-      }),
-    );
-    const signIn = async () => {
-      const start = await auth.api.signInSocial({
-        body: { provider: "google", callbackURL: "/" },
-        asResponse: true,
-      });
-      const { url } = (await start.json()) as { url: string };
-      const state = new URL(url).searchParams.get("state")!;
-      const cookie = start.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
-      const callback = await auth.handler(
-        new Request(`http://localhost:3000/api/auth/callback/google?code=code&state=${state}`, {
-          headers: { cookie },
-        }),
-      );
-      expect(callback.headers.get("location")).toBe("/");
-    };
+    const signIn = async () => expect(await googleCallback(auth, { name: googleName })).toBe("/");
 
     await signIn();
     const [created] = await db.select().from(users);
@@ -163,7 +175,62 @@ describe("Better Auth", () => {
     expect(await db.select().from(users)).toMatchObject([
       { id: created.id, name: "アプリの表示名" },
     ]);
-    vi.unstubAllGlobals();
+  });
+
+  test.each([false, undefined])(
+    "Googleが確認していないメールアドレス（email_verified=%s）では登録できない",
+    async (email_verified) => {
+      const { db, auth } = setup();
+      const location = await googleCallback(auth, { email_verified });
+      expect(new URL(location!, "http://localhost:3000").searchParams.get("error")).toBe(
+        "email_not_verified",
+      );
+      expect(await db.select().from(authUsers)).toHaveLength(0);
+      expect(await db.select().from(authSessions)).toHaveLength(0);
+      expect(await db.select().from(users)).toHaveLength(0);
+    },
+  );
+
+  test("Googleのアクセストークンは暗号化して保存する", async () => {
+    const { db, auth } = setup();
+    expect(await googleCallback(auth)).toBe("/");
+    const [account] = await db.select().from(authAccounts);
+    expect(account.accessToken).toBeTruthy();
+    expect(account.accessToken).not.toContain("google-access-token");
+  });
+
+  test("接続元はCF-Connecting-IPで判定し、X-Forwarded-Forの申告は使わない", async () => {
+    const { db, auth } = setup();
+    await googleCallback(
+      auth,
+      {},
+      { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1" },
+    );
+    expect(await db.select().from(authSessions)).toMatchObject([{ ipAddress: "203.0.113.7" }]);
+  });
+
+  test("ログインの回数制限は、CF-Connecting-IPごとに数える", async () => {
+    const { auth } = setup();
+    // テストでは既定で無効なため、本番と同じく有効にする。
+    (await auth.$context).rateLimit.enabled = true;
+    const signIn = async (ip: string) => {
+      const response = await auth.handler(
+        new Request("http://localhost:3000/api/auth/sign-in/social", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            "cf-connecting-ip": ip,
+          },
+          body: JSON.stringify({ provider: "google", callbackURL: "/" }),
+        }),
+      );
+      return response.status;
+    };
+    const attempts = [];
+    for (let i = 0; i < 4; i++) attempts.push(await signIn("203.0.113.10"));
+    expect(attempts).toEqual([200, 200, 200, 429]);
+    expect(await signIn("203.0.113.11")).toBe(200);
   });
 
   describe("セッションの検証", () => {

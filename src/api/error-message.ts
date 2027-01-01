@@ -13,6 +13,8 @@ export const apiErrorMessage = (error: unknown) => {
         return "ログインが必要です。";
       case "forbidden":
         return "この内容を見る権限がありません。";
+      case "email_not_verified":
+        return "Googleアカウントのメールアドレスが確認されていません。Googleで確認を済ませてから、ログインし直してください。";
       case "not_found":
         return "対象が見つかりません。削除されたか、アクセスできない可能性があります。";
       case "version_conflict":

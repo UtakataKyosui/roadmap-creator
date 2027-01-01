@@ -37,6 +37,8 @@ export const serverEffect = <A>(run: () => PromiseLike<A>): Effect.Effect<A, Ser
 
 export const unauthorized = () => new HttpError(401, "unauthorized", "ログインが必要です");
 export const forbidden = () => new HttpError(403, "forbidden", "この操作を行う権限がありません");
+export const emailNotVerified = () =>
+  new HttpError(403, "email_not_verified", "Googleアカウントのメールアドレスが確認されていません");
 export const notFound = () => new HttpError(404, "not_found", "対象が見つかりません");
 export const versionConflict = () =>
   new HttpError(409, "version_conflict", "他のユーザーが先に更新しました。再取得してください");
