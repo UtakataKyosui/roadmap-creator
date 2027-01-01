@@ -308,7 +308,7 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 
 - ID は UUID v7。`auth_accounts` は `(provider_id, account_id)` が一意で、同じ Google アカウントの並行ログインでもユーザーが重複しない。
 - メールアドレスだけで既存のユーザーに結びつけない（アカウントリンクは無効）。同じメールアドレスのアプリユーザーが既にいる場合、認証ユーザーの作成を拒否する。
-- Google がメールアドレスを確認していない（`email_verified` が true でない）アカウントは作成を拒否し、`/login?error=email_not_verified` に戻す。招待の受諾はメールアドレスで本人を確かめるため。受諾のときにも確認済みかを調べ、以前に作られた未確認のアカウントを 403 にする。Google で確認を済ませて再ログインすると受諾できる。
+- Google がメールアドレスを確認していない（`email_verified` が true でない）アカウントは作成を拒否し、`/login?error=email_not_verified` に戻す。招待の受諾はメールアドレスで本人を確かめるため。受諾のときにも確認済みかを調べ、以前に作られた未確認のアカウントを 403 にする。Google で確認を済ませて再ログインすると受諾できる。ただし、Gmail でも Google Workspace でもないアドレスでは、持ち主が変わった後も、前の持ち主の Google アカウントが確認済みのまま残りうる。悪用には招待 URL も必要なため、残る制約として受け入れる。防ぐには、受諾の前にそのアドレスへ確認メールを送る仕組みが要る。
 - Google のアクセストークンとリフレッシュトークンは `BETTER_AUTH_SECRET` で暗号化して保存する（`encryptOAuthTokens`）。Better Auth は ID トークンを暗号化しない。
 - Better Auth の回数制限と、セッションに記録する IP アドレスには `CF-Connecting-IP` を使う。既定の `X-Forwarded-For` は Workers では利用者を特定できず、全員が同じ回数制限を共有してしまう。
 
