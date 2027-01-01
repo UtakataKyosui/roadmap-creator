@@ -34,13 +34,26 @@ export const createAuth = (db: Db, config: AuthConfig, extraPlugins: BetterAuthP
       },
     }),
     socialProviders: { google: config.google },
-    account: { accountLinking: { enabled: false } },
-    advanced: { database: { generateId: () => uuidv7() } },
+    // Googleのアクセストークンは使わないが保存されるため、DBには暗号化して残す。
+    account: { accountLinking: { enabled: false }, encryptOAuthTokens: true },
+    advanced: {
+      database: { generateId: () => uuidv7() },
+      // Workersではx-forwarded-forから利用者を特定できず、全員が同じ回数制限を共有してしまう。
+      // Cloudflareが接続元を設定するヘッダーで、利用者ごとに数える。
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+    },
     onAPIError: { errorURL: LOGIN_PATH },
     databaseHooks: {
       user: {
         create: {
           before: async (user) => {
+            // 招待の受諾はメールアドレスで本人を確かめるため、Googleが確認していないものは受け付けない。
+            if (!user.emailVerified) {
+              throw new APIError("BAD_REQUEST", {
+                message: "メールアドレスが確認されていません",
+                code: "email_not_verified",
+              });
+            }
             const [existing] = await db
               .select({ id: users.id })
               .from(users)
