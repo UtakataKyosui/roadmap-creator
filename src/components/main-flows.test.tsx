@@ -311,6 +311,9 @@ test("メールアドレスが未確認のアカウントで招待を受諾す�
   );
   await click("参加する");
   expect((await screen.findByRole("alert")).textContent).toContain("確認されていません");
+  // 確認を済ませた後に、ログインし直してこの招待へ戻れる。
+  expect(screen.getByRole("button", { name: "ログインし直す" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /参加する/ })).toBeNull();
 });
 
 test("名前を入力して確認すると、ワークスペースを削除する", async () => {

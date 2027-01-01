@@ -11,6 +11,7 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 export const ErrorCode = {
   unauthorized: "unauthorized",
   forbidden: "forbidden",
+  email_not_verified: "email_not_verified",
   not_found: "not_found",
   version_conflict: "version_conflict",
   validation_failed: "validation_failed",

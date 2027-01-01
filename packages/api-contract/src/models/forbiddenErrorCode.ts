@@ -10,4 +10,5 @@ export type ForbiddenErrorCode = (typeof ForbiddenErrorCode)[keyof typeof Forbid
 
 export const ForbiddenErrorCode = {
   forbidden: "forbidden",
+  email_not_verified: "email_not_verified",
 } as const;

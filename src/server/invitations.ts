@@ -4,7 +4,7 @@ import { CreateInvitationBody } from "@roadmapper/api-contract/zod/invitations/i
 import { rolesWith } from "@roadmapper/domain/permissions";
 import { assertIds, requirePermission } from "./access";
 import type { Db } from "./db";
-import { forbidden, notFound, parseInput, validationFailed } from "./errors";
+import { emailNotVerified, forbidden, notFound, parseInput, validationFailed } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
 import { reserveInvitationMail } from "./invitation-mail-limit";
 import { emailMailer, logMailFailure, type Mailer } from "./mailer";
@@ -351,7 +351,8 @@ export const acceptInvitation = async (
 
   // 招待先本人であることを、受諾済みの再受諾も含めて確認する。
   const actor = await actorIdentity(db, actorId);
-  if (actor.email !== row.email || !actor.verified) throw forbidden();
+  if (actor.email !== row.email) throw forbidden();
+  if (!actor.verified) throw emailNotVerified();
 
   if (status === "accepted") {
     // 受諾の後に削除・退会していれば、同じ招待では戻れない。
