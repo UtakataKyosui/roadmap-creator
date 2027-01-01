@@ -37,6 +37,16 @@ test("同じ宛先へは上限まで送れ、別の宛先と別の送信者に�
   expect(await reserveInvitationMail(db, otherUserId, "a@example.com", now)).toBe(true);
 });
 
+test("Gmailの別名は同じ宛先として数え、ほかの事業者では別の宛先として数える", async () => {
+  const gmail = ["ab@gmail.com", "a.b@gmail.com", "ab+1@gmail.com", "A.B+2@googlemail.com"];
+  for (const email of [...gmail, "ab@gmail.com"])
+    expect(await reserveInvitationMail(db, userId, email, now)).toBe(true);
+  expect(await reserveInvitationMail(db, userId, "a.b+3@gmail.com", now)).toBe(false);
+
+  await reserveMany(MAILS_PER_RECIPIENT, () => "ab@example.com");
+  expect(await reserveInvitationMail(db, userId, "ab+1@example.com", now)).toBe(true);
+});
+
 test("宛先を変えても、1人が送れる総数を超えない", async () => {
   const results = await reserveMany(MAILS_PER_SENDER + 5, (index) => `u${index}@example.com`);
   expect(accepted(results)).toBe(MAILS_PER_SENDER);

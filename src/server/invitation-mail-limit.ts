@@ -8,9 +8,19 @@ export const MAILS_PER_SENDER = 50;
 export const MAILS_PER_RECIPIENT = 5;
 const WINDOW_MS = 86_400_000;
 
+// 同じ受信箱に届く宛先を1つに数えるための値。Gmailは「.」と「+」以降を無視して届ける。
+// ほかの事業者は規則が分からないため、そのまま数える。
+const recipientKey = (email: string) => {
+  const [local = "", domain] = email.toLowerCase().split("@");
+  return domain === "gmail.com" || domain === "googlemail.com"
+    ? `${local.replace(/\+.*/, "").replaceAll(".", "")}@gmail.com`
+    : email.toLowerCase();
+};
+
 // 送信の前に1通分を記録し、上限に達していればfalseを返す。
 // 数えることと記録を1文で行い、同時に送っても上限を超えないようにする。
 export const reserveInvitationMail = async (db: Db, senderId: string, email: string, now: Date) => {
+  const recipient = recipientKey(email);
   const since = new Date(now.getTime() - WINDOW_MS).toISOString();
   const count = (extra = sql``) =>
     sql`(select count(*) from ${invitationMails} where ${invitationMails.senderId} = ${senderId} and ${invitationMails.sentAt} > ${since}${extra})`;
@@ -21,7 +31,7 @@ export const reserveInvitationMail = async (db: Db, senderId: string, email: str
       .insert(invitationMails)
       .select(
         // 列の順はスキーマの定義順。
-        sql`select ${uuidv7()}, ${senderId}, ${email}, ${now.toISOString()} where ${count()} < ${MAILS_PER_SENDER} and ${count(sql` and ${invitationMails.email} = ${email}`)} < ${MAILS_PER_RECIPIENT}`,
+        sql`select ${uuidv7()}, ${senderId}, ${recipient}, ${now.toISOString()} where ${count()} < ${MAILS_PER_SENDER} and ${count(sql` and ${invitationMails.email} = ${recipient}`)} < ${MAILS_PER_RECIPIENT}`,
       )
       .returning({ id: invitationMails.id }),
   ]);
