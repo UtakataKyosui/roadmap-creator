@@ -55,7 +55,7 @@ const requireRoadmap = async (db: Db, workspaceId: string, roadmapId: string) =>
   if (!(await findRoadmap(db, workspaceId, roadmapId))) throw notFound();
 };
 
-const decodeCursor = (cursor: string | undefined) => {
+export const decodeCursor = (cursor: string | undefined) => {
   if (cursor === undefined) return 0;
   try {
     const { offset } = JSON.parse(atob(cursor.replaceAll("-", "+").replaceAll("_", "/")));
@@ -66,7 +66,7 @@ const decodeCursor = (cursor: string | undefined) => {
   throw validationFailed([{ path: "/cursor", message: "cursorが不正です" }]);
 };
 
-const encodeCursor = (offset: number) =>
+export const encodeCursor = (offset: number) =>
   btoa(JSON.stringify({ offset })).replaceAll("+", "-").replaceAll("/", "_");
 
 // タイトルか説明に語を含むか。英字（ASCII）の大小は区別しない。
@@ -436,6 +436,9 @@ export const updateTask = async (
   const current = await findTask(db, workspaceId, roadmapId, taskId);
   if (!current) throw notFound();
 
+  // 古い内容をもとにした変更は、今の値に合わないだけでも競合として返し、取得し直せるようにする。
+  const { version } = parseInput(updateTaskInputFor({}), body);
+  if (version !== current.version) throw versionConflict();
   const input = parseInput(updateTaskInputFor(current), body);
   const labelIds = input.labelIds && [...new Set(input.labelIds)];
   await checkReferences(db, workspaceId, { assigneeId: input.assigneeId, labelIds });
