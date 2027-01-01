@@ -72,6 +72,8 @@ API 契約の正本は [`openapi/openapi.yaml`](openapi/openapi.yaml)（OpenAPI 
 
 ルートがアプリ本体です。`packages/api-contract` は生成された型と Zod、`packages/domain` は純粋なロジック、`packages/ui` は表示部品を持ちます。依存は API 契約 → domain → UI → アプリの順に利用され、逆方向の参照を lint と `ael:check`（相対パスの import）で禁止します。各パッケージは非公開で、TypeScript ソースを直接 export します。
 
+`packages/domain/src/document` は、各自の Google Drive に保存する文書（Yjs）の形式と操作です。画面からはまだ使っていません（[設計](openspec/changes/sync-workspaces-with-google-drive/design.md)）。
+
 `packages/google-drive` は Google Drive のファイルの読み書きと同期だけを担い、ほかのパッケージには依存しません。まだアプリからは使っていません。使い方は [パッケージの README](packages/google-drive/README.md) を参照してください。
 
 移動と import の再適用、PR のマージ順は [workspace 移行手順](docs/workspace-migration.md) を参照してください。
