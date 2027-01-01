@@ -1,0 +1,16 @@
+{
+  "name": "@roadmapper/google-drive",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "effect": "^4.2.2",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

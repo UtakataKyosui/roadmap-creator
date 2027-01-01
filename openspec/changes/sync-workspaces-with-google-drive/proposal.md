@@ -2,7 +2,7 @@
 
 ## Why
 
-ロードマップの内容を、アプリの運営者のデータベースではなく、利用者自身のGoogle Driveに置きたい。[remoteStorageを使う実装パターン](https://zenn.dev/konnyaku256/articles/web-app-impl-patttern-using-remote-storage)に沿い、ブラウザーから利用者の保存先へ直接保存する。この方式には共同編集の仕組みがないため、メンバーそれぞれのDriveに複製し、ブラウザー同士で同期する。
+ロードマップの内容を、アプリの運営者のデータベースではなく、利用者自身のGoogle Driveに置きたい。ブラウザーから利用者の保存先へ直接保存し、そのための読み書きはGoogle Drive専用のパッケージとしてこのリポジトリで開発する。保存だけでは共同編集ができないため、メンバーそれぞれのDriveに複製し、ブラウザー同士で同期する。
 
 ## What Changes
 
@@ -32,6 +32,7 @@
 - サーバー: 内容のサービスとルートを廃止し、Driveの許可の更新とWebSocketの中継を足す
 - DB: 内容と通知のテーブルを廃止し、`drive_connections` を足す
 - API: `openapi/openapi.yaml` から内容の操作を外す
-- 依存: `remotestoragejs`（2.0.0のベータ版）、`yjs`、`y-protocols`、`y-indexeddb` を足す。`remotestoragejs` には1行の修正を当てる
+- パッケージ: `packages/google-drive` を足す
+- 依存: `yjs`、`y-protocols`、`y-indexeddb` を足す
 - 配備: Durable Objectを初めて使う
 - 外部: Google CloudでDrive APIの有効化と、同意画面への `drive.file` の追加が要る

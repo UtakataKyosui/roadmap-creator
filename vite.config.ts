@@ -29,10 +29,30 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: { "vite-plus/prefer-vite-plus-imports": "error" },
     // パッケージの依存は api-contract ← domain ← ui ← アプリ の一方向に保つ。
+    // google-driveはどのパッケージにも依存せず、アプリだけが使う。
     overrides: [
       {
         files: ["packages/**"],
         rules: { "no-restricted-imports": ["error", { patterns: [appImports] }] },
+      },
+      {
+        files: ["packages/google-drive/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                appImports,
+                {
+                  regex:
+                    "^(react|react-dom|@roadmapper/(api-contract|domain|ui)|@tanstack/[^/]+|void)(/.*)?$",
+                  message:
+                    "google-driveはDriveの読み書きだけを担い、画面やアプリの内容を知らない。",
+                },
+              ],
+            },
+          ],
+        },
       },
       {
         files: ["packages/domain/**"],
@@ -43,7 +63,7 @@ export default defineConfig({
               patterns: [
                 appImports,
                 {
-                  regex: "^(react|react-dom|@roadmapper/ui)(/.*)?$",
+                  regex: "^(react|react-dom|@roadmapper/(ui|google-drive))(/.*)?$",
                   message: "domainは画面に依存しない純粋なロジックに限る。",
                 },
               ],
@@ -60,7 +80,7 @@ export default defineConfig({
               patterns: [
                 appImports,
                 {
-                  group: ["@tanstack/**", "void", "void/**"],
+                  group: ["@tanstack/**", "void", "void/**", "@roadmapper/google-drive/**"],
                   message:
                     "uiは表示だけを担い、ルーティング・データ取得・サーバー機能はアプリに置く。",
                 },
