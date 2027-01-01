@@ -436,6 +436,9 @@ export const updateTask = async (
   const current = await findTask(db, workspaceId, roadmapId, taskId);
   if (!current) throw notFound();
 
+  // 古い内容をもとにした変更は、今の値に合わないだけでも競合として返し、取得し直せるようにする。
+  const { version } = parseInput(updateTaskInputFor({}), body);
+  if (version !== current.version) throw versionConflict();
   const input = parseInput(updateTaskInputFor(current), body);
   const labelIds = input.labelIds && [...new Set(input.labelIds)];
   await checkReferences(db, workspaceId, { assigneeId: input.assigneeId, labelIds });

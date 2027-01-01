@@ -219,6 +219,23 @@ describe("ツール", () => {
     expect(sqlite.prepare("SELECT title FROM tasks").all()).toEqual([{ title: "先の変更" }]);
   });
 
+  test("先の変更で日付が合わなくなっていても、古いversionなら競合を返す", async () => {
+    const { task } = (await call(token, "create_task", { roadmapId, title: "元" }))
+      .structuredContent;
+    const update = (args: object) =>
+      call(token, "update_task", { roadmapId, taskId: task.id, ...args });
+    await update({ version: 1, startDate: "2027-02-01" });
+
+    const stale = await update({ version: 1, dueDate: "2027-01-31" });
+    expect(stale.structuredContent.error.code).toBe("version_conflict");
+    // 最新のversionなら、日付の誤りとして直せる。
+    const latest = await update({ version: 2, dueDate: "2027-01-31" });
+    expect(latest.structuredContent.error.code).toBe("validation_failed");
+    // 形の誤りは、versionが古くても入力の誤りとして返す。
+    const malformed = await update({ version: 1, title: " " });
+    expect(malformed.structuredContent.error.code).toBe("validation_failed");
+  });
+
   test("参加していないロードマップは、存在しないものと同じ応答にする", async () => {
     const foreign = (await createRoadmap(
       db,

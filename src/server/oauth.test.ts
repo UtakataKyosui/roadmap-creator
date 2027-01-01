@@ -221,6 +221,27 @@ describe("トークン", () => {
     expect(stored.map((row) => row.token)).not.toContain(refresh_token);
   });
 
+  test("クライアントは、ログインなしで更新用のトークンを失効させられる", async () => {
+    const { clientId, code } = await approve();
+    const { refresh_token } = (await client.exchange(clientId, code)).body;
+    const revoked = await client.send("/api/auth/oauth2/revoke", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        token: refresh_token!,
+        token_type_hint: "refresh_token",
+      }),
+    });
+    expect(revoked.status).toBe(200);
+    const refreshed = await client.token({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: refresh_token!,
+    });
+    expect(refreshed.body.error).toBe("invalid_grant");
+  });
+
   test("トークンと署名鍵は、DBに平文で残さない", async () => {
     const { clientId, code } = await approve();
     await client.exchange(clientId, code);
