@@ -486,7 +486,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/InvitationForbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "422":
@@ -1263,6 +1263,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ForbiddenError"
+    InvitationForbidden:
+      description: 招待先のメールアドレスと一致しない、またはGoogleがメールアドレスを確認していない。再試行しない。
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InvitationForbiddenError"
     NotFound:
       description: 対象が存在しない、または閲覧権限のない対象。再試行しない。
       content:
@@ -2036,6 +2042,16 @@ components:
               enum: [unauthorized]
     ForbiddenError:
       description: 403の応答本文。
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [forbidden]
+    InvitationForbiddenError:
+      description: 招待の受諾を断る403の応答本文。
       allOf:
         - $ref: "#/components/schemas/Error"
         - type: object
