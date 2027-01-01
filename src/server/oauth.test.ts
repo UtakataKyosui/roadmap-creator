@@ -185,8 +185,8 @@ describe("ログインと同意", () => {
 });
 
 describe("トークン", () => {
-  const approve = async () => {
-    const { clientId, request } = await openConsent();
+  const approve = async (extra: Record<string, string> = {}) => {
+    const { clientId, request } = await openConsent(extra);
     const url = await client.answer(request!.oauthQuery, true);
     expect(`${url.origin}${url.pathname}`).toBe(redirectUri);
     expect(url.searchParams.get("state")).toBe("state-1");
@@ -219,6 +219,39 @@ describe("トークン", () => {
     expect(refreshed.body.refresh_token).not.toBe(refresh_token);
     const stored = await db.select().from(oauthRefreshTokens);
     expect(stored.map((row) => row.token)).not.toContain(refresh_token);
+  });
+
+  test.each([
+    "roadmap:read offline_access",
+    "roadmap:write offline_access",
+    "roadmap:read roadmap:write offline_access",
+  ])("%sを許可すると、更新後もその範囲だけのトークンが出る", async (scope) => {
+    const scopesOf = (jwt: string) => String(claims(jwt).scope).split(" ").sort();
+    const granted = scope.split(" ").sort();
+    const { clientId, code } = await approve({ scope });
+    const first = (await client.exchange(clientId, code)).body;
+    expect(scopesOf(first.access_token)).toEqual(granted);
+
+    const refreshed = await client.token({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: first.refresh_token!,
+    });
+    expect(refreshed.status).toBe(200);
+    expect(scopesOf(refreshed.body.access_token)).toEqual(granted);
+  });
+
+  test("更新するときに、許可していない範囲は足せない", async () => {
+    const { clientId, code } = await approve({ scope: "roadmap:read offline_access" });
+    const { refresh_token } = (await client.exchange(clientId, code)).body;
+    const refreshed = await client.token({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: refresh_token!,
+      scope: "roadmap:read roadmap:write offline_access",
+    });
+    expect(refreshed.body.error).toBe("invalid_scope");
+    expect(refreshed.body.access_token).toBeUndefined();
   });
 
   test("クライアントは、ログインなしで更新用のトークンを失効させられる", async () => {
