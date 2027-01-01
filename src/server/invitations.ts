@@ -301,15 +301,15 @@ const findByToken = async (db: Db, token: string) => {
   return row;
 };
 
-// 本人の確認に使えるメールアドレス。Googleが確認していなければ、誰の招待とも一致させない。
-// 認証ユーザーの行がないのは、認証を設定していない開発用ユーザーだけ。
-const actorEmail = async (db: Db, actorId: string) => {
+// verifiedは、Googleがメールアドレスを確認していなければfalse。
+// 認証ユーザーの行がないのは、認証を設定していない開発用ユーザーだけなので、確認済みとして扱う。
+const actorIdentity = async (db: Db, actorId: string) => {
   const [user] = await db
     .select({ email: users.email, verified: authUsers.emailVerified })
     .from(users)
     .leftJoin(authUsers, eq(authUsers.id, users.id))
     .where(eq(users.id, actorId));
-  return user?.verified === false ? undefined : user?.email.toLowerCase();
+  return { email: user?.email.toLowerCase(), verified: user?.verified !== false };
 };
 
 const isMember = async (db: Db, workspaceId: string, userId: string) => {
@@ -336,7 +336,7 @@ export const getInvitationPreview = async (
     workspaceName: workspace?.name ?? "",
     status: statusOf(row, now),
     expiresAt: row.expiresAt,
-    emailMatches: (await actorEmail(db, actorId)) === row.email,
+    emailMatches: (await actorIdentity(db, actorId)).email === row.email,
   };
 };
 
@@ -350,7 +350,8 @@ export const acceptInvitation = async (
   const status = statusOf(row, now);
 
   // 招待先本人であることを、受諾済みの再受諾も含めて確認する。
-  if ((await actorEmail(db, actorId)) !== row.email) throw forbidden();
+  const actor = await actorIdentity(db, actorId);
+  if (actor.email !== row.email || !actor.verified) throw forbidden();
 
   if (status === "accepted") {
     // 受諾の後に削除・退会していれば、同じ招待では戻れない。

@@ -540,7 +540,7 @@ test("メールアドレスが未確認の既存アカウントは、確認が�
   await db
     .insert(authUsers)
     .values({ ...identity, emailVerified: false, createdAt: now, updatedAt: now });
-  expect((await getInvitationPreview(db, otherUserId, token, { now })).emailMatches).toBe(false);
+  expect((await getInvitationPreview(db, otherUserId, token, { now })).emailMatches).toBe(true);
   expect(await status(acceptInvitation(db, otherUserId, token, { now }))).toBe(403);
   expect(memberCount(otherUserId)).toBe(0);
 

@@ -95,7 +95,10 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
     acceptError instanceof ApiError && acceptError.isValidationFailed
       ? (acceptError.details[0]?.message ?? apiErrorMessage(acceptError))
       : acceptError instanceof ApiError && acceptError.status === 403
-        ? "この招待は別のメールアドレス宛です。"
+        ? // アドレスが一致しているのに拒否されるのは、Googleが未確認のときだけ。
+          data?.emailMatches
+          ? "Googleアカウントのメールアドレスが確認されていません。Googleで確認を済ませてから、ログインし直してください。"
+          : "この招待は別のメールアドレス宛です。"
         : acceptError
           ? apiErrorMessage(acceptError)
           : undefined;

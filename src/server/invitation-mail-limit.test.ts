@@ -5,7 +5,7 @@ import {
   MAILS_PER_SENDER,
   reserveInvitationMail,
 } from "./invitation-mail-limit";
-import { createInvitation, resendInvitation } from "./invitations";
+import { acceptInvitation, createInvitation, resendInvitation } from "./invitations";
 import { createTestDb, otherUserId, seedTestDb } from "./testing/test-db";
 import { createWorkspace, deleteWorkspace } from "./workspaces";
 
@@ -70,17 +70,22 @@ test("再送が上限に達しても招待は有効なまま、メールだけ�
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const sendInvitation = vi.fn(async () => {});
   const deps = { mailer: { sendInvitation }, now };
-  const email = "new@example.com";
+  const email = "other@example.com";
   const { invitation } = await createInvitation(db, userId, workspaceId, { email }, deps);
   const sent: boolean[] = [];
+  let inviteUrl = "";
   for (let i = 0; i < MAILS_PER_RECIPIENT; i++) {
     const resent = await resendInvitation(db, userId, workspaceId, invitation.id, deps);
     expect(resent.invitation.status).toBe("pending");
     sent.push(resent.emailSent);
+    inviteUrl = resent.inviteUrl;
   }
   expect(sent).toEqual([...Array(MAILS_PER_RECIPIENT - 1).fill(true), false]);
   expect(sendInvitation).toHaveBeenCalledTimes(MAILS_PER_RECIPIENT);
   expect(JSON.stringify(warn.mock.calls)).not.toContain(email);
+  // メールを送らなかった最後の再送のURLでも参加できる。
+  const token = inviteUrl.split("/").at(-1)!;
+  expect(await acceptInvitation(db, otherUserId, token, { now })).toMatchObject({ workspaceId });
   warn.mockRestore();
 });
 

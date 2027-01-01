@@ -18,7 +18,7 @@ import {
   seedTestDb,
 } from "@/server/testing/test-db";
 import { connectApi, devUser, renderPage } from "@/testing/ui-harness";
-import { labels, memberships, taskLabels, tasks, workspaces } from "../../db/schema";
+import { authUsers, labels, memberships, taskLabels, tasks, workspaces } from "../../db/schema";
 import { devFixtures } from "../../db/dev-fixtures";
 
 // 主要な画面操作のテスト。画面からAPIルート、サーバー処理、テスト用DBまでを通して確かめる。
@@ -289,6 +289,28 @@ test("招待を受諾すると参加して、ロードマップを開く", async
   await waitFor(() => expect(router.state.location.pathname).toBe(board));
   const joined = await db.select().from(memberships).where(eq(memberships.userId, userId));
   expect(joined.map((membership) => membership.workspaceId)).toContain(otherWorkspaceId);
+});
+
+test("メールアドレスが未確認のアカウントで招待を受諾すると、確認するよう案内する", async () => {
+  const now = new Date();
+  await db.insert(authUsers).values({
+    id: userId,
+    name: devUser.name,
+    email: devUser.email,
+    emailVerified: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const { inviteUrl } = await createInvitation(db, otherUserId, otherWorkspaceId, {
+    email: devUser.email,
+  });
+  const token = inviteUrl.split("/").at(-1)!;
+  await render(
+    () => <InvitationAcceptPage token={token} userEmail={devUser.email} />,
+    "/invitations/token",
+  );
+  await click("参加する");
+  expect((await screen.findByRole("alert")).textContent).toContain("確認されていません");
 });
 
 test("名前を入力して確認すると、ワークスペースを削除する", async () => {
