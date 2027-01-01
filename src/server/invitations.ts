@@ -1,11 +1,12 @@
 import { type SQL, and, desc, eq, exists, inArray, sql } from "drizzle-orm";
-import { invitations, memberships, users, workspaces } from "../../db/schema";
+import { authUsers, invitations, memberships, users, workspaces } from "../../db/schema";
 import { CreateInvitationBody } from "@roadmapper/api-contract/zod/invitations/invitations.zod";
 import { rolesWith } from "@roadmapper/domain/permissions";
 import { assertIds, requirePermission } from "./access";
 import type { Db } from "./db";
-import { forbidden, notFound, parseInput, validationFailed } from "./errors";
+import { emailNotVerified, forbidden, notFound, parseInput, validationFailed } from "./errors";
 import { nowIso, uuidv7 } from "./ids";
+import { reserveInvitationMail } from "./invitation-mail-limit";
 import { emailMailer, logMailFailure, type Mailer } from "./mailer";
 
 export const INVITATION_EXPIRY_DAYS = 7;
@@ -92,8 +93,13 @@ const sendMail = async (
   workspaceId: string,
   email: string,
   token: string,
+  now: Date,
 ) => {
   try {
+    if (!(await reserveInvitationMail(db, actorId, email, now))) {
+      console.warn("招待メールの送信数が上限に達したため、送信しませんでした");
+      return false;
+    }
     const [workspace] = await db
       .select({ name: workspaces.name })
       .from(workspaces)
@@ -212,7 +218,7 @@ export const createInvitation = async (
     throw error;
   }
 
-  const emailSent = await sendMail(db, mailer, actorId, workspaceId, email, token);
+  const emailSent = await sendMail(db, mailer, actorId, workspaceId, email, token, now);
   return { invitation: toInvitation(row, now), inviteUrl: inviteUrlFor(token), emailSent };
 };
 
@@ -252,7 +258,7 @@ export const resendInvitation = async (
     );
   }
 
-  const emailSent = await sendMail(db, mailer, actorId, workspaceId, row.email, token);
+  const emailSent = await sendMail(db, mailer, actorId, workspaceId, row.email, token, now);
   return {
     invitation: toInvitation({ ...row, ...updated }, now),
     inviteUrl: inviteUrlFor(token),
@@ -295,9 +301,15 @@ const findByToken = async (db: Db, token: string) => {
   return row;
 };
 
-const actorEmail = async (db: Db, actorId: string) => {
-  const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, actorId));
-  return user?.email.toLowerCase();
+// verifiedは、Googleがメールアドレスを確認していなければfalse。
+// 認証ユーザーの行がないのは、認証を設定していない開発用ユーザーだけなので、確認済みとして扱う。
+const actorIdentity = async (db: Db, actorId: string) => {
+  const [user] = await db
+    .select({ email: users.email, verified: authUsers.emailVerified })
+    .from(users)
+    .leftJoin(authUsers, eq(authUsers.id, users.id))
+    .where(eq(users.id, actorId));
+  return { email: user?.email.toLowerCase(), verified: user?.verified !== false };
 };
 
 const isMember = async (db: Db, workspaceId: string, userId: string) => {
@@ -324,7 +336,7 @@ export const getInvitationPreview = async (
     workspaceName: workspace?.name ?? "",
     status: statusOf(row, now),
     expiresAt: row.expiresAt,
-    emailMatches: (await actorEmail(db, actorId)) === row.email,
+    emailMatches: (await actorIdentity(db, actorId)).email === row.email,
   };
 };
 
@@ -338,7 +350,9 @@ export const acceptInvitation = async (
   const status = statusOf(row, now);
 
   // 招待先本人であることを、受諾済みの再受諾も含めて確認する。
-  if ((await actorEmail(db, actorId)) !== row.email) throw forbidden();
+  const actor = await actorIdentity(db, actorId);
+  if (actor.email !== row.email) throw forbidden();
+  if (!actor.verified) throw emailNotVerified();
 
   if (status === "accepted") {
     // 受諾の後に削除・退会していれば、同じ招待では戻れない。

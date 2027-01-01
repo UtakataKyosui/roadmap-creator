@@ -86,6 +86,24 @@ export const invitations = sqliteTable(
   ],
 );
 
+// 招待メールの送信記録。送信数の上限を数えるためだけに使い、24時間を過ぎた行は、誰かの次の送信で消す。
+// ワークスペースを削除しても数え直しにならないよう、招待とは別に持つ。
+export const invitationMails = sqliteTable(
+  "invitation_mails",
+  {
+    id: id(),
+    senderId: text("sender_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    sentAt: text("sent_at").notNull(),
+  },
+  (t) => [
+    index("invitation_mails_sender_idx").on(t.senderId, t.sentAt),
+    index("invitation_mails_sent_at_idx").on(t.sentAt),
+  ],
+);
+
 export const projects = sqliteTable(
   "projects",
   {

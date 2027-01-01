@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "54178571-15d4-4aba-b1c6-c402857583a4",
-  "prevId": "a579fdc3-bb71-46fe-9c07-fec70d60de98",
+  "id": "aff9240d-9ead-4887-9a3f-d019bee8742f",
+  "prevId": "543c6d2a-99d6-41fe-a71a-40d06bb26739",
   "tables": {
     "auth_accounts": {
       "name": "auth_accounts",
@@ -466,6 +466,65 @@
           "columnsFrom": ["author_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "invitation_mails": {
+      "name": "invitation_mails",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sender_id": {
+          "name": "sender_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "invitation_mails_sender_idx": {
+          "name": "invitation_mails_sender_idx",
+          "columns": ["sender_id", "sent_at"],
+          "isUnique": false
+        },
+        "invitation_mails_sent_at_idx": {
+          "name": "invitation_mails_sent_at_idx",
+          "columns": ["sent_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "invitation_mails_sender_id_users_id_fk": {
+          "name": "invitation_mails_sender_id_users_id_fk",
+          "tableFrom": "invitation_mails",
+          "tableTo": "users",
+          "columnsFrom": ["sender_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

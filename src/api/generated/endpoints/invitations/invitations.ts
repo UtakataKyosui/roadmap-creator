@@ -11,6 +11,7 @@ import type {
   Invitation,
   InvitationAccepted,
   InvitationCreate,
+  InvitationForbiddenResponse,
   InvitationIssued,
   InvitationPreview,
   NotFoundResponse,
@@ -1000,7 +1001,7 @@ export type acceptInvitationResponse401 = {
 };
 
 export type acceptInvitationResponse403 = {
-  data: ForbiddenResponse;
+  data: InvitationForbiddenResponse;
   status: 403;
 };
 
@@ -1037,7 +1038,7 @@ export const getAcceptInvitationUrl = (token: string) => {
 };
 
 /**
- * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
+ * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。一致していてもGoogleが確認していないメールアドレスなら、403（codeはemail_not_verified）。
  * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。削除・退会の後に受諾済みの招待を使うと422。
  * 取り消された・期限切れの招待は422で、detailsに理由を返す。
  * @summary 招待を受諾してWorkspaceに参加する
@@ -1058,7 +1059,7 @@ export const getAcceptInvitationMutationKey = () => ["acceptInvitation"] as cons
 export const getAcceptInvitationMutationOptions = <
   TError = ErrorType<
     | UnauthorizedResponse
-    | ForbiddenResponse
+    | InvitationForbiddenResponse
     | NotFoundResponse
     | ValidationFailedResponse
     | InternalErrorResponse
@@ -1103,7 +1104,7 @@ export type AcceptInvitationMutationResult = NonNullable<
 
 export type AcceptInvitationMutationError = ErrorType<
   | UnauthorizedResponse
-  | ForbiddenResponse
+  | InvitationForbiddenResponse
   | NotFoundResponse
   | ValidationFailedResponse
   | InternalErrorResponse
@@ -1114,7 +1115,7 @@ export type AcceptInvitationMutationVariables = {
 };
 
 /**
- * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
+ * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。一致していてもGoogleが確認していないメールアドレスなら、403（codeはemail_not_verified）。
  * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。削除・退会の後に受諾済みの招待を使うと422。
  * 取り消された・期限切れの招待は422で、detailsに理由を返す。
  * @summary 招待を受諾してWorkspaceに参加する
@@ -1122,7 +1123,7 @@ export type AcceptInvitationMutationVariables = {
 export const useAcceptInvitation = <
   TError = ErrorType<
     | UnauthorizedResponse
-    | ForbiddenResponse
+    | InvitationForbiddenResponse
     | NotFoundResponse
     | ValidationFailedResponse
     | InternalErrorResponse

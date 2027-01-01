@@ -41,6 +41,7 @@ describe("loginErrorMessage", () => {
   test("コードなしならメッセージなし。キャンセルと通信失敗は専用の文言、他は汎用の文言", () => {
     expect(loginErrorMessage(undefined)).toBeUndefined();
     expect(loginErrorMessage("access_denied")).toContain("キャンセル");
+    expect(loginErrorMessage("email_not_verified")).toContain("確認されていない");
     expect(loginErrorMessage("network")).toContain("通信");
     expect(loginErrorMessage("state_mismatch")).toContain("ログインできませんでした");
   });

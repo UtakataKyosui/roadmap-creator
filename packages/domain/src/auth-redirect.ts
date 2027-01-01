@@ -35,6 +35,8 @@ export const loginErrorMessage = (code: string | undefined) => {
     case "email_already_used":
     case "unable_to_create_user":
       return "このメールアドレスは別のアカウントで使われているため、ログインできません。";
+    case "email_not_verified":
+      return "Googleアカウントのメールアドレスが確認されていないため、ログインできません。Googleで確認を済ませてから、もう一度お試しください。";
     case "network":
       return "通信に失敗しました。接続を確認して、もう一度お試しください。";
     default:
