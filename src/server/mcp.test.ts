@@ -79,6 +79,8 @@ describe("接続", () => {
       `resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
     );
     expect(challenge).toContain("roadmap:read roadmap:write");
+    // MCPの仕様では、更新用のトークンはリソースの要件ではないため案内しない。
+    expect(challenge).not.toContain("offline_access");
   });
 
   test("改ざんしたトークンは401になる", async () => {
@@ -202,6 +204,55 @@ describe("ツール", () => {
     const next = await call(token, "list_tasks", { roadmapId, limit: 2, cursor: first.nextCursor });
     expect(next.structuredContent.tasks).toHaveLength(1);
     expect(next.structuredContent.nextCursor).toBeNull();
+  });
+
+  // nextCursorをたどって全件を集める。どの応答も、クライアントが会話に入れられる大きさに収まること。
+  const collect = async (name: string, key: string, args: object = {}) => {
+    const items: { id: string }[] = [];
+    let pages = 0;
+    let cursor: string | undefined;
+    do {
+      const result = await call(token, name, { ...args, ...(cursor && { cursor }) });
+      expect(result.content[0].text.length).toBeLessThan(25_000);
+      items.push(...result.structuredContent[key]);
+      cursor = result.structuredContent.nextCursor ?? undefined;
+      pages += 1;
+    } while (cursor && pages < 50);
+    return { ids: items.map((item) => item.id), pages };
+  };
+
+  test("説明の長いタスクは応答の大きさで区切り、続きから漏れなく取得できる", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      const task = await createTask(db, userId, workspaceId, roadmapId, {
+        title: `長い${i}`,
+        description: "あ".repeat(9_000),
+      });
+      ids.push(task.id);
+    }
+    for (const args of [{}, { limit: 3 }]) {
+      const found = await collect("list_tasks", "tasks", { roadmapId, ...args });
+      expect(found.pages).toBeGreaterThan(1);
+      expect(found.ids).toHaveLength(ids.length);
+      expect(new Set(found.ids)).toEqual(new Set(ids));
+    }
+  });
+
+  test("ロードマップの一覧も応答の大きさで区切り、壊れたcursorは拒否する", async () => {
+    const ids: string[] = [roadmapId];
+    for (let i = 0; i < 100; i += 1) {
+      const roadmap = await createRoadmap(db, userId, workspaceId, devFixtures.projectId, {
+        name: "あ".repeat(100),
+      });
+      ids.push(roadmap!.id);
+    }
+    const found = await collect("list_roadmaps", "roadmaps");
+    expect(found.pages).toBeGreaterThan(1);
+    expect(found.ids).toHaveLength(ids.length);
+    expect(new Set(found.ids)).toEqual(new Set(ids));
+
+    const broken = await call(token, "list_roadmaps", { cursor: "broken" });
+    expect(broken.structuredContent.error.code).toBe("validation_failed");
   });
 
   test("古いversionでは何も変えず、競合と次の手順を返す", async () => {

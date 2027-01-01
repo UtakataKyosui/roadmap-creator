@@ -55,7 +55,7 @@ const requireRoadmap = async (db: Db, workspaceId: string, roadmapId: string) =>
   if (!(await findRoadmap(db, workspaceId, roadmapId))) throw notFound();
 };
 
-const decodeCursor = (cursor: string | undefined) => {
+export const decodeCursor = (cursor: string | undefined) => {
   if (cursor === undefined) return 0;
   try {
     const { offset } = JSON.parse(atob(cursor.replaceAll("-", "+").replaceAll("_", "/")));
@@ -66,7 +66,7 @@ const decodeCursor = (cursor: string | undefined) => {
   throw validationFailed([{ path: "/cursor", message: "cursorが不正です" }]);
 };
 
-const encodeCursor = (offset: number) =>
+export const encodeCursor = (offset: number) =>
   btoa(JSON.stringify({ offset })).replaceAll("+", "-").replaceAll("/", "_");
 
 // タイトルか説明に語を含むか。英字（ASCII）の大小は区別しない。

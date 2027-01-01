@@ -12,7 +12,7 @@ import { type Auth, mcpResource } from "./better-auth";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { findMyRoadmap, listMyRoadmaps } from "./roadmaps";
-import { createTask, listTasks, updateTask } from "./tasks";
+import { createTask, decodeCursor, encodeCursor, listTasks, updateTask } from "./tasks";
 import { listLabels, listWorkspaceMembers } from "./workspaces";
 
 // リモートMCP。画面を開かずに、AIが利用者本人の権限でロードマップを読み、タスクを作成・更新する。
@@ -77,6 +77,22 @@ const taskSearch = (query: z.output<typeof ListTasksToolInput>) => {
   return search;
 };
 
+// 一覧の1回の応答の目安（文字数）。Claude Codeは25,000トークンか50,000文字を超える結果を会話に入れないため、
+// 日本語でも収まる大きさで区切り、残りは次のページに回す。
+const MAX_PAGE_CHARS = 20_000;
+
+// offsetから始まる並びを、応答に収まる件数で区切る。1件で超えても、先へ進めるよう必ず1件は返す。
+const fitPage = <T>(items: T[], offset: number, hasMore = false) => {
+  let chars = 0;
+  const over = items.findIndex((item, index) => {
+    chars += JSON.stringify(item).length + 1;
+    return index > 0 && chars > MAX_PAGE_CHARS;
+  });
+  const page = over === -1 ? items : items.slice(0, over);
+  const rest = page.length < items.length || hasMore;
+  return { page, nextCursor: rest ? encodeCursor(offset + page.length) : null };
+};
+
 const createServer = (db: Db, actorId: string, scopes: ReadonlySet<string>) => {
   const server = new McpServer(
     { name: "roadmap-studio", version: "1.0.0" },
@@ -88,11 +104,19 @@ const createServer = (db: Db, actorId: string, scopes: ReadonlySet<string>) => {
     "list_roadmaps",
     {
       title: "ロードマップの一覧",
-      description: `利用者が参加しているワークスペースのロードマップを一覧にする。アーカイブしたものは含まない。roleがviewerなら閲覧だけできる。${UNTRUSTED}`,
-      inputSchema: z.strictObject({}),
+      description: `利用者が参加しているワークスペースのロードマップを一覧にする。アーカイブしたものは含まない。roleがviewerなら閲覧だけできる。続きがあれば nextCursor を cursor に指定する。${UNTRUSTED}`,
+      inputSchema: z.strictObject({
+        cursor: z.string().optional().describe("前の応答のnextCursor。省略すると先頭から返す。"),
+      }),
       annotations: read,
     },
-    () => respond(async () => ({ roadmaps: await listMyRoadmaps(db, actorId) })),
+    ({ cursor }) =>
+      respond(async () => {
+        const offset = decodeCursor(cursor);
+        const roadmaps = (await listMyRoadmaps(db, actorId)).slice(offset);
+        const { page, nextCursor } = fitPage(roadmaps, offset);
+        return { roadmaps: page, nextCursor };
+      }),
   );
 
   server.registerTool(
@@ -131,15 +155,20 @@ const createServer = (db: Db, actorId: string, scopes: ReadonlySet<string>) => {
     "list_tasks",
     {
       title: "タスクの検索",
-      description: `ロードマップのタスクを検索する。roadmapId以外の条件は省略できる。続きがあれば nextCursor を cursor に指定する。${UNTRUSTED}`,
+      description: `ロードマップのタスクを検索する。roadmapId以外の条件は省略できる。内容が長いと、limitより少ない件数で区切る。続きがあれば nextCursor を cursor に指定する。${UNTRUSTED}`,
       inputSchema: ListTasksToolInput.extend({ roadmapId }),
       annotations: read,
     },
     ({ roadmapId: id, ...query }) =>
       respond(async () => {
         const { roadmap } = await findMyRoadmap(db, actorId, id);
-        const page = await listTasks(db, actorId, roadmap.workspaceId, id, taskSearch(query));
-        return { tasks: page.items.map(taskResult), nextCursor: page.nextCursor };
+        const found = await listTasks(db, actorId, roadmap.workspaceId, id, taskSearch(query));
+        const { page, nextCursor } = fitPage(
+          found.items.map(taskResult),
+          decodeCursor(query.cursor),
+          found.nextCursor !== null,
+        );
+        return { tasks: page, nextCursor };
       }),
   );
 
