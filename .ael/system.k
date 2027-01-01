@@ -39,6 +39,19 @@ ael.Component("ui") {
     ]
 }
 
+ael.Component("google_drive") {
+    title = "Google Driveとの連携"
+    statement = "Google Driveのファイルの読み書きと同期だけを担う。画面やアプリの内容を知らない。"
+    forbids = [
+        ael.Forbid(ref.component("api_contract")) { reason = "Driveの読み書きはアプリの内容を知らない。" }
+        ael.Forbid(ref.component("domain")) { reason = "Driveの読み書きはアプリの内容を知らない。" }
+        ael.Forbid(ref.component("ui")) { reason = "Driveの読み書きは画面に依存しない。" }
+        ael.Forbid(ref.component("app")) { reason = "packagesからアプリのファイルは参照しない。" }
+        ael.Forbid(ref.component("react")) { reason = "Driveの読み書きは画面に依存しない。" }
+        ael.Forbid(ref.component("app_frameworks")) { reason = "Driveの読み書きは画面とサーバーの機能に依存しない。" }
+    ]
+}
+
 ael.Component("app") {
     title = "アプリ本体"
     statement = "ルーティング、データ取得、サーバー処理、DBスキーマを持つ。"
@@ -64,6 +77,7 @@ ael.Component("app_frameworks") {
 impl.Bind(ref.component("api_contract")) { owns = [impl.glob("packages/api-contract/**")] }
 impl.Bind(ref.component("domain")) { owns = [impl.glob("packages/domain/**")] }
 impl.Bind(ref.component("ui")) { owns = [impl.glob("packages/ui/**")] }
+impl.Bind(ref.component("google_drive")) { owns = [impl.glob("packages/google-drive/**")] }
 impl.Bind(ref.component("app")) { owns = [impl.glob("src/**"), impl.glob("db/**"), impl.glob("env.ts")] }
 impl.Bind(ref.component("react")) { packages = ["react", "react-dom"] }
 impl.Bind(ref.component("app_frameworks")) {
