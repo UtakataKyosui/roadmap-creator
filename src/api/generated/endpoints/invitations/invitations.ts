@@ -827,6 +827,7 @@ export const getGetInvitationPreviewUrl = (token: string) => {
 /**
  * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
  * @summary 招待の概要を取得する（受諾画面用）
+ * @param token 招待URLに含まれる、推測できないトークン。
  */
 export const getInvitationPreview = async (
   token: string,
@@ -886,6 +887,7 @@ export type GetInvitationPreviewQueryError = ErrorType<
 /**
  * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
  * @summary 招待の概要を取得する（受諾画面用）
+ * @param token 招待URLに含まれる、推測できないトークン。
  */
 export function useGetInvitationPreview<
   TData = Awaited<ReturnType<typeof getInvitationPreview>>,
@@ -913,6 +915,7 @@ export function useGetInvitationPreview<
 /**
  * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
  * @summary 招待の概要を取得する（受諾画面用）
+ * @param token 招待URLに含まれる、推測できないトークン。
  */
 export function useGetInvitationPreview<
   TData = Awaited<ReturnType<typeof getInvitationPreview>>,
@@ -940,6 +943,7 @@ export function useGetInvitationPreview<
 /**
  * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
  * @summary 招待の概要を取得する（受諾画面用）
+ * @param token 招待URLに含まれる、推測できないトークン。
  */
 export function useGetInvitationPreview<
   TData = Awaited<ReturnType<typeof getInvitationPreview>>,
@@ -959,6 +963,7 @@ export function useGetInvitationPreview<
 /**
  * ログイン中のユーザーが、招待URLのトークンから招待の概要を確認する。招待先のメールアドレスは返さず、本人かどうかだけをemailMatchesで返す。
  * @summary 招待の概要を取得する（受諾画面用）
+ * @param token 招待URLに含まれる、推測できないトークン。
  */
 export function useGetInvitationPreview<
   TData = Awaited<ReturnType<typeof getInvitationPreview>>,
@@ -1036,6 +1041,7 @@ export const getAcceptInvitationUrl = (token: string) => {
  * 受諾済みの同じ招待を同じユーザーが再度受諾しても、Membershipは重複せず成功する。削除・退会の後に受諾済みの招待を使うと422。
  * 取り消された・期限切れの招待は422で、detailsに理由を返す。
  * @summary 招待を受諾してWorkspaceに参加する
+ * @param token 招待URLに含まれる、推測できないトークン。
  */
 export const acceptInvitation = async (
   token: string,
@@ -1102,7 +1108,10 @@ export type AcceptInvitationMutationError = ErrorType<
   | ValidationFailedResponse
   | InternalErrorResponse
 >;
-export type AcceptInvitationMutationVariables = { token: string };
+export type AcceptInvitationMutationVariables = {
+  /** 招待URLに含まれる、推測できないトークン。 */
+  token: string;
+};
 
 /**
  * 招待先のメールアドレスと、ログイン中のGoogleアカウントのメールアドレスが一致する場合だけ参加できる。一致しなければ403。
