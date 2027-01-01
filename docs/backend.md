@@ -245,7 +245,7 @@ OpenAPI 契約のすべての操作を実装している。Workspace・メンバ
 
 ローカルの受信箱を使うため、ルートの `void.config.ts` に `cloudflare.assets.binding: "ASSETS"` を置いている。これがないと `vp dev` でも送信に失敗する。
 
-送信数は、送った人ごとに直近 24 時間で 50 通、同じ宛先へは 5 通までに限る（`src/server/invitation-mail-limit.ts`）。誰でもワークスペースを作って任意の宛先へ招待できるため、迷惑メールの踏み台にされるのを防ぐ。回数は `invitation_mails` に記録し、ワークスペースを削除しても数え直しにならない。送信に失敗した分も数える。
+送信数は、送った人ごとに直近 24 時間で 50 通、同じ宛先へは 5 通までに限る（`src/server/invitation-mail-limit.ts`）。誰でもワークスペースを作って任意の宛先へ招待できるため、迷惑メールの踏み台にされるのを防ぐ。回数は `invitation_mails` に記録し、ワークスペースを削除しても数え直しにならない。送信に失敗した分も数える。24 時間を過ぎた記録は、誰かが次に招待メールを送るときに全員分を消す。
 
 binding がない、差出人が未設定、送信が拒否された、上限に達したなどで送れなくても招待は作られ、応答の `emailSent` が `false` になる。画面の招待 URL を共有すれば受諾できる。`emailSent` が `true` でも、事業者が受け付けたことを示すだけで、相手に届いたことは確認しない。ログには `招待メールを送信できませんでした` とエラーの code・message だけを出し、message の中の宛先と招待 URL は伏せる。`idempotencyKey` は Cloudflare の binding では送信が失敗するため指定しない。
 
@@ -308,7 +308,7 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 
 - ID は UUID v7。`auth_accounts` は `(provider_id, account_id)` が一意で、同じ Google アカウントの並行ログインでもユーザーが重複しない。
 - メールアドレスだけで既存のユーザーに結びつけない（アカウントリンクは無効）。同じメールアドレスのアプリユーザーが既にいる場合、認証ユーザーの作成を拒否する。
-- Google がメールアドレスを確認していない（`email_verified` が true でない）アカウントは作成を拒否し、`/login?error=email_not_verified` に戻す。招待の受諾はメールアドレスで本人を確かめるため。
+- Google がメールアドレスを確認していない（`email_verified` が true でない）アカウントは作成を拒否し、`/login?error=email_not_verified` に戻す。招待の受諾はメールアドレスで本人を確かめるため。受諾のときにも確認済みかを調べ、以前に作られた未確認のアカウントを 403 にする。Google で確認を済ませて再ログインすると受諾できる。
 - Google のアクセストークンとリフレッシュトークンは `BETTER_AUTH_SECRET` で暗号化して保存する（`encryptOAuthTokens`）。Better Auth は ID トークンを暗号化しない。
 - Better Auth の回数制限と、セッションに記録する IP アドレスには `CF-Connecting-IP` を使う。既定の `X-Forwarded-For` は Workers では利用者を特定できず、全員が同じ回数制限を共有してしまう。
 

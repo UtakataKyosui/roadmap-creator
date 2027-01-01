@@ -209,6 +209,30 @@ describe("Better Auth", () => {
     expect(await db.select().from(authSessions)).toMatchObject([{ ipAddress: "203.0.113.7" }]);
   });
 
+  test("ログインの回数制限は、CF-Connecting-IPごとに数える", async () => {
+    const { auth } = setup();
+    // テストでは既定で無効なため、本番と同じく有効にする。
+    (await auth.$context).rateLimit.enabled = true;
+    const signIn = async (ip: string) => {
+      const response = await auth.handler(
+        new Request("http://localhost:3000/api/auth/sign-in/social", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            "cf-connecting-ip": ip,
+          },
+          body: JSON.stringify({ provider: "google", callbackURL: "/" }),
+        }),
+      );
+      return response.status;
+    };
+    const attempts = [];
+    for (let i = 0; i < 4; i++) attempts.push(await signIn("203.0.113.10"));
+    expect(attempts).toEqual([200, 200, 200, 429]);
+    expect(await signIn("203.0.113.11")).toBe(200);
+  });
+
   describe("セッションの検証", () => {
     const loginAs = async () => {
       const { db } = createTestDb();

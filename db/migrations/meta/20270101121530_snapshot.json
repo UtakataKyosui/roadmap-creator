@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "27707345-2b7d-4183-9003-1abcedab5666",
+  "id": "543c6d2a-99d6-41fe-a71a-40d06bb26739",
   "prevId": "a579fdc3-bb71-46fe-9c07-fec70d60de98",
   "tables": {
     "auth_accounts": {
@@ -450,6 +450,11 @@
         "invitation_mails_sender_idx": {
           "name": "invitation_mails_sender_idx",
           "columns": ["sender_id", "sent_at"],
+          "isUnique": false
+        },
+        "invitation_mails_sent_at_idx": {
+          "name": "invitation_mails_sent_at_idx",
+          "columns": ["sent_at"],
           "isUnique": false
         }
       },

@@ -48,6 +48,14 @@ test("24時間を過ぎた分は数えず、記録も残さない", async () => 
   expect(sqlite.prepare("SELECT count(*) AS n FROM invitation_mails").get()).toEqual({ n: 1 });
 });
 
+test("ほかの人の送信でも、24時間を過ぎた宛先の記録を消す", async () => {
+  await reserveInvitationMail(db, userId, "old@example.com", now);
+  await reserveInvitationMail(db, otherUserId, "new@example.com", nextDay);
+  expect(sqlite.prepare("SELECT email FROM invitation_mails").all()).toEqual([
+    { email: "new@example.com" },
+  ]);
+});
+
 test("再送が上限に達しても招待は有効なまま、メールだけを送らない", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const sendInvitation = vi.fn(async () => {});

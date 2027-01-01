@@ -1,5 +1,5 @@
 import { type SQL, and, desc, eq, exists, inArray, sql } from "drizzle-orm";
-import { invitations, memberships, users, workspaces } from "../../db/schema";
+import { authUsers, invitations, memberships, users, workspaces } from "../../db/schema";
 import { CreateInvitationBody } from "@roadmapper/api-contract/zod/invitations/invitations.zod";
 import { rolesWith } from "@roadmapper/domain/permissions";
 import { assertIds, requirePermission } from "./access";
@@ -301,9 +301,15 @@ const findByToken = async (db: Db, token: string) => {
   return row;
 };
 
+// 本人の確認に使えるメールアドレス。Googleが確認していなければ、誰の招待とも一致させない。
+// 認証ユーザーの行がないのは、認証を設定していない開発用ユーザーだけ。
 const actorEmail = async (db: Db, actorId: string) => {
-  const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, actorId));
-  return user?.email.toLowerCase();
+  const [user] = await db
+    .select({ email: users.email, verified: authUsers.emailVerified })
+    .from(users)
+    .leftJoin(authUsers, eq(authUsers.id, users.id))
+    .where(eq(users.id, actorId));
+  return user?.verified === false ? undefined : user?.email.toLowerCase();
 };
 
 const isMember = async (db: Db, workspaceId: string, userId: string) => {

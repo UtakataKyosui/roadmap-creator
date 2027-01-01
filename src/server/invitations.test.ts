@@ -5,6 +5,7 @@ import {
   CreateInvitationResponse,
   GetInvitationPreviewResponse,
 } from "@roadmapper/api-contract/zod/invitations/invitations.zod";
+import { authUsers } from "../../db/schema";
 import { devFixtures } from "../../db/dev-fixtures";
 import {
   acceptInvitation,
@@ -530,4 +531,20 @@ describe("招待の受諾", () => {
   test("存在しないトークンは404", async () => {
     expect(await status(acceptInvitation(db, otherUserId, "x".repeat(43)))).toBe(404);
   });
+});
+
+test("メールアドレスが未確認の既存アカウントは、確認が済むまで招待を受諾できない", async () => {
+  const { inviteUrl } = await invite();
+  const token = tokenOf(inviteUrl);
+  const identity = { id: otherUserId, name: "Other", email: "other@example.com" };
+  await db
+    .insert(authUsers)
+    .values({ ...identity, emailVerified: false, createdAt: now, updatedAt: now });
+  expect((await getInvitationPreview(db, otherUserId, token, { now })).emailMatches).toBe(false);
+  expect(await status(acceptInvitation(db, otherUserId, token, { now }))).toBe(403);
+  expect(memberCount(otherUserId)).toBe(0);
+
+  await db.update(authUsers).set({ emailVerified: true });
+  expect(await status(acceptInvitation(db, otherUserId, token, { now }))).toBe(200);
+  expect(memberCount(otherUserId)).toBe(1);
 });

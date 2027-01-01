@@ -1,4 +1,4 @@
-import { and, eq, lte, sql } from "drizzle-orm";
+import { lte, sql } from "drizzle-orm";
 import { invitationMails } from "../../db/schema";
 import type { Db } from "./db";
 import { uuidv7 } from "./ids";
@@ -15,9 +15,8 @@ export const reserveInvitationMail = async (db: Db, senderId: string, email: str
   const count = (extra = sql``) =>
     sql`(select count(*) from ${invitationMails} where ${invitationMails.senderId} = ${senderId} and ${invitationMails.sentAt} > ${since}${extra})`;
   const [, reserved] = await db.batch([
-    db
-      .delete(invitationMails)
-      .where(and(eq(invitationMails.senderId, senderId), lte(invitationMails.sentAt, since))),
+    // 宛先のアドレスを残さないよう、ほかの人の分も含めて期限の過ぎた記録を消す。
+    db.delete(invitationMails).where(lte(invitationMails.sentAt, since)),
     db
       .insert(invitationMails)
       .select(
