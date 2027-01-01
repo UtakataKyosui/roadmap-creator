@@ -18,29 +18,40 @@ const SIGNATURE_PARAMS = new Set(["sig", "exp", "ba_iat", "ba_param", "ba_pl"]);
 const seeOther = (location: string) =>
   new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
 
-// ログイン後に認可を最初からやり直すためのクエリ。
-// ログイン済みならログイン画面はすぐ戻り先へ進むので、再ログインを求める指定を残すと往復し続ける。
-const restartQuery = (search: URLSearchParams) => {
-  const query = new URLSearchParams();
-  for (const [name, value] of search) {
-    if (SIGNATURE_PARAMS.has(name) || name === "max_age") continue;
-    if (name !== "prompt") {
-      query.append(name, value);
-      continue;
-    }
-    const prompt = value.split(" ").filter((item) => item !== "" && item !== "login");
-    if (prompt.length > 0) query.append(name, prompt.join(" "));
-  }
-  return query;
-};
-
-// 認可（未ログイン）→ ログイン画面。
+// 認可（未ログイン・再認証の要求）→ ログイン画面。署名付きの要求は、ログイン後に確かめるためそのまま残す。
 export const toLogin = (request: Request) =>
-  seeOther(loginUrl(`${CONTINUE_PATH}?${restartQuery(new URL(request.url).searchParams)}`));
+  seeOther(loginUrl(`${CONTINUE_PATH}?request=${packQuery(new URL(request.url).search.slice(1))}`));
+
+// 利用者にもう一度ログインさせる指定があるか。
+const LOGIN_PROMPTS = new Set(["login", "create"]);
+const prompts = (query: URLSearchParams) => (query.get("prompt") ?? "").split(" ").filter(Boolean);
+const needsFreshLogin = (query: URLSearchParams) =>
+  query.has("max_age") || prompts(query).some((item) => LOGIN_PROMPTS.has(item));
 
 // ログイン画面 → 認可。画面の戻り先には /api/ を指定できないため、このルートを経由する。
-export const toAuthorize = (request: Request) =>
-  seeOther(`/api/auth/oauth2/authorize${new URL(request.url).search}`);
+// 再認証を求められていれば、要求より後に始まったセッションでだけ先へ進める。
+export const toAuthorize = async (
+  request: Request,
+  secret: string,
+  sessionStartedAt: Date | undefined,
+) => {
+  const packed = new URL(request.url).searchParams.get("request") ?? "";
+  const signed = unpackQuery(packed) ?? "";
+  const source = new URLSearchParams(signed);
+  const query = new URLSearchParams([...source].filter(([name]) => !SIGNATURE_PARAMS.has(name)));
+  // 期限切れなどで署名を確かめられなければ、指定を残したまま認可を最初からやり直す。
+  if (needsFreshLogin(query) && (await verifyOAuthQueryParams(signed, secret))) {
+    if (!sessionStartedAt || sessionStartedAt.getTime() < Number(source.get("ba_iat"))) {
+      return seeOther(loginUrl(`${CONTINUE_PATH}?request=${packed}`, { reauth: true }));
+    }
+    // 満たした指定を残すと、認可がまたログインを求めて往復し続ける。
+    const rest = prompts(query).filter((item) => !LOGIN_PROMPTS.has(item));
+    query.delete("max_age");
+    query.delete("prompt");
+    if (rest.length > 0) query.set("prompt", rest.join(" "));
+  }
+  return seeOther(`/api/auth/oauth2/authorize?${query}`);
+};
 
 // 数字だけなどルーターが別の型に解釈しうる値にならないよう、接頭辞を付ける。
 const PACKED_PREFIX = "q.";

@@ -14,9 +14,14 @@ export const safeRedirect = (value: unknown) => {
   return value;
 };
 
-export const loginUrl = (returnTo: string) => {
+// reauthを付けると、ログイン済みでもログイン画面を出す。
+export const loginUrl = (returnTo: string, { reauth = false } = {}) => {
   const target = safeRedirect(returnTo);
-  return target === DEFAULT_REDIRECT ? "/login" : `/login?redirect=${encodeURIComponent(target)}`;
+  const query = [
+    ...(target === DEFAULT_REDIRECT ? [] : [`redirect=${encodeURIComponent(target)}`]),
+    ...(reauth ? ["reauth=true"] : []),
+  ];
+  return query.length > 0 ? `/login?${query.join("&")}` : "/login";
 };
 
 // Better Authが認証失敗時に付けるerrorクエリを、画面に出す文言に変える。

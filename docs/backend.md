@@ -328,6 +328,7 @@ Claude などの MCP クライアントが利用者としてつなげるよう�
 | `/api/auth/oauth2/authorize` → `/oauth/sign-in` → `/login`         | 未ログインのとき。ログイン後は `/oauth/continue` を経て認可を最初からやり直す |
 | `/api/auth/oauth2/authorize` → `/oauth/approve` → `/oauth/consent` | 同意画面。クライアントの名前、戻り先のホスト、許可の範囲を見せる              |
 
+- `prompt=login`・`prompt=create`・`max_age` が付いた要求では、その要求より後に始まったセッションでだけ認可へ進める。ログイン済みでも `/login?reauth=true` でもう一度ログインしてもらう。Google がパスワードを求め直すかどうかは Google が決める。
 - `/oauth/sign-in`・`/oauth/approve` を挟むのは、TanStack Router が画面の URL のクエリを書き直し、署名付きクエリが壊れるため（`src/server/oauth.ts`）。
 - クライアントは自分で登録できる（動的クライアント登録）。登録だけでは何も読めない。使われない登録が `oauth_clients` に残ることがある。
 - アクセストークンは宛先が `${API_ORIGIN}/mcp` の JWT で、有効期限は 1 時間。毎回 DB に照会しないため、許可を取り消しても期限までは使える。更新用のトークンは 30 日で、使うたびに替わる。
