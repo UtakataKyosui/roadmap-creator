@@ -31,6 +31,8 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
+    "@better-auth/mcp": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
     "@roadmapper/api-contract": "workspace:*",
     "@roadmapper/domain": "workspace:*",
     "@roadmapper/ui": "workspace:*",

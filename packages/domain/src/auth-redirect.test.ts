@@ -30,6 +30,11 @@ describe("loginUrl", () => {
     expect(loginUrl("/")).toBe("/login");
     expect(loginUrl("//evil.example")).toBe("/login");
   });
+
+  test("再認証を求めるときは、その指定も付ける", () => {
+    expect(loginUrl("/w/1", { reauth: true })).toBe("/login?redirect=%2Fw%2F1&reauth=true");
+    expect(loginUrl("/", { reauth: true })).toBe("/login?reauth=true");
+  });
 });
 
 describe("loginErrorMessage", () => {
