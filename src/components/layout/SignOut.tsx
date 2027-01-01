@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { clearUserCache } from "@/api/cache";
+import { keepFocus } from "@/lib/keep-focus";
 import { countUnsavedDocuments, DeviceNotClearedError, signOutAndClear } from "@/sync/sign-out";
 import { endAgentSession } from "@/webmcp/screen-state";
 import { Button } from "@roadmapper/ui/components/ui/button";
@@ -15,6 +16,8 @@ export function useSignOut(redirect?: string) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [unsaved, setUnsaved] = useState(0);
+  // 確認している間はボタンが無効になりフォーカスが外れるため、やめたときに戻す先を覚える。
+  const trigger = useRef<HTMLElement>(null);
 
   const run = async (confirmed: boolean) => {
     if (!user) return;
@@ -41,14 +44,21 @@ export function useSignOut(redirect?: string) {
   };
 
   return {
-    signOut: () => void run(false),
+    signOut: () => {
+      const active = document.activeElement;
+      trigger.current = active instanceof HTMLElement ? active : null;
+      void run(false);
+    },
     pending,
     failure,
     confirm:
       unsaved > 0 ? (
         <UnsavedConfirm
           count={unsaved}
-          onCancel={() => setUnsaved(0)}
+          onCancel={() => {
+            setUnsaved(0);
+            keepFocus(() => trigger.current);
+          }}
           onConfirm={() => void run(true)}
         />
       ) : null,

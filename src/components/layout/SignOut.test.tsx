@@ -55,6 +55,7 @@ test("未保存の変更があれば、失われることを示し、選んだ�
   await user.click(screen.getByRole("button", { name: "ログアウトしない" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(signOutAndClear).not.toHaveBeenCalled();
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("ログアウト"));
 
   await start();
   await user.click(await screen.findByRole("button", { name: "変更を捨ててログアウト" }));
