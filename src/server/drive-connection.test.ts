@@ -252,7 +252,7 @@ describe("短期のトークン", () => {
   });
 
   test("短期のトークンと有効期限だけを返す", async () => {
-    expect(await accessToken()).toEqual({ accessToken: "short", expiresIn: 3599 });
+    expect(await accessToken()).toEqual({ userId, accessToken: "short", expiresIn: 3599 });
     expect(Object.fromEntries(requests[0]!)).toMatchObject({
       grant_type: "refresh_token",
       refresh_token: "long-lived-token",

@@ -16,7 +16,7 @@ import {
 const origin = "https://www.googleapis.com";
 const filesUrl = `${origin}/drive/v2/files`;
 const uploadUrl = `${origin}/upload/drive/v2/files`;
-const fileFields = "id,title,mimeType,etag,createdDate";
+const fileFields = "id,title,mimeType,etag,createdDate,labels/trashed";
 const folderMimeType = "application/vnd.google-apps.folder";
 
 const fileSchema = z.object({
@@ -25,6 +25,7 @@ const fileSchema = z.object({
   mimeType: z.string(),
   etag: z.string().min(1),
   createdDate: z.string(),
+  labels: z.object({ trashed: z.boolean() }),
 });
 const fileListSchema = z.object({
   items: z.array(fileSchema),
@@ -41,6 +42,8 @@ export type DriveFile = {
   /** 保存のたびに変わる値。更新の条件に使う。 */
   readonly version: string;
   readonly createdAt: string;
+  /** ゴミ箱にあるか。検索では除かれるが、IDで調べると返る。 */
+  readonly trashed: boolean;
 };
 
 export type DriveContent = string | Uint8Array<ArrayBuffer>;
@@ -66,6 +69,7 @@ const toDriveFile = (file: z.infer<typeof fileSchema>): DriveFile => ({
   mimeType: file.mimeType,
   version: file.etag,
   createdAt: file.createdDate,
+  trashed: file.labels.trashed,
 });
 
 // 同じ名前のファイルが複数あっても、どの端末も同じものを先頭に選べる順にする。

@@ -230,6 +230,7 @@ export const createDriveAccessToken = (
       );
       if (refreshToken === undefined) return yield* requireReconnect;
       return yield* refreshAccessToken(config.google, refreshToken).pipe(
+        Effect.map((token) => ({ userId, ...token })),
         Effect.catchTags({
           GoogleGrantRejectedError: () => requireReconnect,
           GoogleUnavailableError: (error) =>

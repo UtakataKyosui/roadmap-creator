@@ -33,6 +33,6 @@
 - DB: 内容と通知のテーブルを廃止し、`drive_connections` を足す
 - API: `openapi/openapi.yaml` から内容の操作を外す
 - パッケージ: `packages/google-drive` を足す
-- 依存: `yjs`、`y-protocols`、`y-indexeddb` を足す
+- 依存: `yjs`、`y-protocols` を足す
 - 配備: Durable Objectを初めて使う
 - 外部: Google CloudでDrive APIの有効化と、同意画面への `drive.file` の追加が要る

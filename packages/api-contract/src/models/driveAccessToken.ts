@@ -7,6 +7,8 @@
  */
 
 export interface DriveAccessToken {
+  /** 許可の持ち主。別のタブで利用者が替わったときに、他人のDriveへ保存しないよう確かめる。 */
+  userId: string;
   /** @minLength 1 */
   accessToken: string;
   /**

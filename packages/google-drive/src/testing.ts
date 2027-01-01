@@ -33,6 +33,7 @@ export const createFakeDrive = () => {
     mimeType: file.mimeType,
     etag: `"${file.version}"`,
     createdDate: file.createdDate,
+    labels: { trashed: file.trashed },
   });
 
   const add = (input: {

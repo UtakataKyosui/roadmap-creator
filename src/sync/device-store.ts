@@ -1,0 +1,140 @@
+import { Data, Effect } from "effect";
+import * as Y from "yjs";
+
+// 文書の変更を端末（IndexedDB）に残す。利用者ごとに分け、別の利用者には見せない。
+// y-indexeddbは書き込みの失敗を知らせず、「端末に保存した」と言えないため使わない。
+
+/** 端末に保存できない、または端末から読めない。 */
+export class DeviceStoreError extends Data.TaggedError("DeviceStoreError")<{
+  readonly cause: unknown;
+}> {}
+
+export type SavedState = {
+  /** 最後にDriveへ保存した（またはDriveで確かめた）内容。Y.encodeSnapshotの値。 */
+  readonly snapshot: Uint8Array<ArrayBuffer>;
+  readonly fileId: string;
+};
+
+type UpdateRecord = { document: string; update: Uint8Array<ArrayBuffer> };
+
+const databaseName = (userId: string) => `roadmapper-documents-${userId}`;
+
+// 変更は1件ずつ足す。増えすぎたら、読むときに1件へまとめる。
+const compactAt = 200;
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (cause) => new DeviceStoreError({ cause }) });
+
+const openDatabase = (name: string) =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      request.result
+        .createObjectStore("updates", { autoIncrement: true })
+        .createIndex("document", "document");
+      request.result.createObjectStore("saved");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+export const openDeviceStore = (userId: string) =>
+  attempt(async () => {
+    const name = databaseName(userId);
+    const db = await openDatabase(name);
+    // 別のタブがログアウトして消すときに、妨げない。以後の保存は失敗として伝わる。
+    db.onversionchange = () => db.close();
+
+    // 取引の完了まで待つ。要求が成功しても、容量不足などで取引ごと取り消されることがある。
+    const transact = <A>(
+      mode: IDBTransactionMode,
+      run: (store: (name: "updates" | "saved") => IDBObjectStore, done: (value: A) => void) => void,
+    ) =>
+      attempt(
+        () =>
+          new Promise<A>((resolve, reject) => {
+            const transaction = db.transaction(["updates", "saved"], mode);
+            let result: A;
+            transaction.oncomplete = () => resolve(result);
+            transaction.onabort = () => reject(transaction.error);
+            run(
+              (store) => transaction.objectStore(store),
+              (value) => {
+                result = value;
+              },
+            );
+          }),
+      );
+
+    return {
+      /** 残してある変更を1つにまとめて返す。なければundefined。 */
+      load: (document: string) =>
+        transact<Uint8Array<ArrayBuffer> | undefined>("readwrite", (store, done) => {
+          const updates = store("updates");
+          const values = updates.index("document").getAll(document);
+          values.onsuccess = () => {
+            const records = values.result as UpdateRecord[];
+            if (records.length === 0) return;
+            const update = new Uint8Array(Y.mergeUpdates(records.map((record) => record.update)));
+            done(update);
+            if (records.length < compactAt) return;
+            // 読んだ分だけを消す。同じ取引なので、別のタブの変更は間に入らない。
+            const keys = updates.index("document").getAllKeys(document);
+            keys.onsuccess = () => {
+              for (const key of keys.result) updates.delete(key);
+              updates.add({ document, update } satisfies UpdateRecord);
+            };
+          };
+        }),
+
+      append: (document: string, update: Uint8Array<ArrayBuffer>) =>
+        transact<void>("readwrite", (store) => {
+          store("updates").add({ document, update } satisfies UpdateRecord);
+        }),
+
+      getSaved: (document: string) =>
+        transact<SavedState | undefined>("readonly", (store, done) => {
+          const request = store("saved").get(document);
+          request.onsuccess = () => done(request.result as SavedState | undefined);
+        }),
+
+      setSaved: (document: string, saved: SavedState) =>
+        transact<void>("readwrite", (store) => {
+          store("saved").put(saved, document);
+        }),
+
+      documents: transact<string[]>("readonly", (store, done) => {
+        const request = store("updates").getAll();
+        request.onsuccess = () =>
+          done([...new Set((request.result as UpdateRecord[]).map(({ document }) => document))]);
+      }),
+
+      /** すべて消して閉じる。別のタブで開いている分も閉じさせる。 */
+      clear: transact<void>("readwrite", (store) => {
+        store("updates").clear();
+        store("saved").clear();
+      }).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            db.close();
+            // 中身は消えている。入れ物の削除は、別のタブが閉じるのを待たない。
+            indexedDB.deleteDatabase(name);
+          }),
+        ),
+      ),
+
+      close: () => db.close(),
+    };
+  });
+
+export type DeviceStore = Effect.Success<ReturnType<typeof openDeviceStore>>;
+
+/** Driveに何もない状態。 */
+export const nothingSaved = new Uint8Array(Y.encodeSnapshot(Y.emptySnapshot));
+
+/** 文書の変更が、すべてDriveにあるか。 */
+export const isSavedToDrive = (
+  update: Uint8Array<ArrayBuffer>,
+  saved: SavedState | undefined,
+): boolean =>
+  Y.snapshotContainsUpdate(saved ? Y.decodeSnapshot(saved.snapshot) : Y.emptySnapshot, update);

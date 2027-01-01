@@ -1468,8 +1468,12 @@ components:
           enum: [disconnected, connected, reconnect_required]
     DriveAccessToken:
       type: object
-      required: [accessToken, expiresIn]
+      required: [userId, accessToken, expiresIn]
       properties:
+        userId:
+          type: string
+          format: uuid
+          description: 許可の持ち主。別のタブで利用者が替わったときに、他人のDriveへ保存しないよう確かめる。
         accessToken:
           type: string
           minLength: 1

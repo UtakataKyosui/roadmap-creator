@@ -31,6 +31,11 @@ export const createDriveAccessTokenResponseAccessTokenMin = 1;
 export const createDriveAccessTokenResponseExpiresInMin = 1;
 
 export const CreateDriveAccessTokenResponse = zod.object({
+  userId: zod
+    .uuid()
+    .describe(
+      "許可の持ち主。別のタブで利用者が替わったときに、他人のDriveへ保存しないよう確かめる。",
+    ),
   accessToken: zod.string().min(createDriveAccessTokenResponseAccessTokenMin),
   expiresIn: zod
     .int()

@@ -292,7 +292,7 @@ const cases: Record<string, () => Scenario | Promise<Scenario>> = {
     return {
       status: 200,
       verify: (json) => {
-        expect(json).toEqual({ accessToken: "short", expiresIn: 3599 });
+        expect(json).toEqual({ userId, accessToken: "short", expiresIn: 3599 });
         parseResponse(CreateDriveAccessTokenResponse, json);
       },
     };
