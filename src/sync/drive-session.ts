@@ -10,8 +10,9 @@ import {
   type DocumentSync,
   type DocumentTarget,
 } from "./document-sync";
+import { createMemberSync, type MemberSync } from "./member-sync";
 
-// ログイン中の利用者が使う、端末とDriveの保存先。ブラウザーだけで使う。
+// ログイン中の利用者が使う、端末とDriveの保存先と、メンバーとの接続。ブラウザーだけで使う。
 
 const folderName = "Roadmapper";
 // ログアウトの前に、残りの変更の保存を待つ上限。
@@ -27,10 +28,12 @@ const openSession = (userId: string, store: DeviceStore) => {
   const oneAtATime = Semaphore.makeUnsafe(1);
   const folder = oneAtATime.withPermits(1)(client.ensureFolder(folderName));
   const documents = new Map<string, DocumentSync>();
+  const members = new Map<string, MemberSync>();
 
   // 通信が戻ったときと画面に戻ったときに、別の端末の変更も取り込む。
   const syncAll = () => {
     for (const document of documents.values()) void document.sync();
+    for (const member of members.values()) member.reconnect();
   };
   const onVisible = () => {
     if (document.visibilityState === "visible") syncAll();
@@ -41,6 +44,8 @@ const openSession = (userId: string, store: DeviceStore) => {
   const stop = async () => {
     window.removeEventListener("online", syncAll);
     document.removeEventListener("visibilitychange", onVisible);
+    for (const member of members.values()) member.close();
+    members.clear();
     for (const opened of documents.values()) opened.close();
     // 途中の書き込みが、後から届かないようにする。
     await Promise.all([...documents.values()].map((opened) => opened.flushToDevice()));
@@ -68,6 +73,19 @@ const openSession = (userId: string, store: DeviceStore) => {
       });
       documents.set(key, opened);
       return opened;
+    },
+
+    /**
+     * ワークスペースを開き、同時に開いているメンバーと揃え続ける。
+     * 開いていない画面の変更も届くよう、所属するすべてのワークスペースで呼ぶ。
+     */
+    joinMembers: (document: DocumentSync) => {
+      const { id } = document.target;
+      const existing = members.get(id);
+      if (existing) return existing;
+      const joined = createMemberSync({ sync: document, userId, store });
+      members.set(id, joined);
+      return joined;
     },
 
     /** Driveに保存していない文書の数。開いていない文書も数える。 */

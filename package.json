@@ -23,7 +23,7 @@
     "db:seed": "void db seed",
     "void:secret:put": "void secret sync .env",
     "tla": "tla",
-    "tla:check": "tla src/server/task-version.tla.ts -noTE",
+    "tla:check": "tla src/server/task-version.tla.ts -noTE && tla src/sync/member-sync.tla.ts -noTE",
     "react-tla": "react-tla",
     "openspec": "OPENSPEC_TELEMETRY=0 openspec",
     "ael": "ael",

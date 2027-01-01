@@ -33,6 +33,7 @@ const openDatabase = (name: string) =>
         .createObjectStore("updates", { autoIncrement: true })
         .createIndex("document", "document");
       request.result.createObjectStore("saved");
+      request.result.createObjectStore("shared");
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -48,12 +49,15 @@ export const openDeviceStore = (userId: string) =>
     // 取引の完了まで待つ。要求が成功しても、容量不足などで取引ごと取り消されることがある。
     const transact = <A>(
       mode: IDBTransactionMode,
-      run: (store: (name: "updates" | "saved") => IDBObjectStore, done: (value: A) => void) => void,
+      run: (
+        store: (name: "updates" | "saved" | "shared") => IDBObjectStore,
+        done: (value: A) => void,
+      ) => void,
     ) =>
       attempt(
         () =>
           new Promise<A>((resolve, reject) => {
-            const transaction = db.transaction(["updates", "saved"], mode);
+            const transaction = db.transaction(["updates", "saved", "shared"], mode);
             let result: A;
             transaction.oncomplete = () => resolve(result);
             transaction.onabort = () => reject(transaction.error);
@@ -103,6 +107,18 @@ export const openDeviceStore = (userId: string) =>
           store("saved").put(saved, document);
         }),
 
+      /** 編集できる他のメンバーが持っていると、最後に確かめた内容。Y.encodeSnapshotの値。 */
+      getShared: (document: string) =>
+        transact<Uint8Array<ArrayBuffer> | undefined>("readonly", (store, done) => {
+          const request = store("shared").get(document);
+          request.onsuccess = () => done(request.result as Uint8Array<ArrayBuffer> | undefined);
+        }),
+
+      setShared: (document: string, snapshot: Uint8Array<ArrayBuffer>) =>
+        transact<void>("readwrite", (store) => {
+          store("shared").put(snapshot, document);
+        }),
+
       documents: transact<string[]>("readonly", (store, done) => {
         const request = store("updates").getAll();
         request.onsuccess = () =>
@@ -113,6 +129,7 @@ export const openDeviceStore = (userId: string) =>
       clear: transact<void>("readwrite", (store) => {
         store("updates").clear();
         store("saved").clear();
+        store("shared").clear();
       }).pipe(
         Effect.andThen(
           Effect.sync(() => {
@@ -132,9 +149,14 @@ export type DeviceStore = Effect.Success<ReturnType<typeof openDeviceStore>>;
 /** Driveに何もない状態。 */
 export const nothingSaved = new Uint8Array(Y.encodeSnapshot(Y.emptySnapshot));
 
+/** 変更が、すべてスナップショットの内容に含まれるか。 */
+export const containsUpdate = (
+  snapshot: Uint8Array<ArrayBuffer>,
+  update: Uint8Array<ArrayBuffer>,
+): boolean => Y.snapshotContainsUpdate(Y.decodeSnapshot(snapshot), update);
+
 /** 文書の変更が、すべてDriveにあるか。 */
 export const isSavedToDrive = (
   update: Uint8Array<ArrayBuffer>,
   saved: SavedState | undefined,
-): boolean =>
-  Y.snapshotContainsUpdate(saved ? Y.decodeSnapshot(saved.snapshot) : Y.emptySnapshot, update);
+): boolean => containsUpdate(saved?.snapshot ?? nothingSaved, update);

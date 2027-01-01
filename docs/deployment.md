@@ -189,6 +189,18 @@ forkのPRを `pull_request_target` で配備しない。
 同一環境はconcurrencyで直列化し、実行中ジョブをキャンセルしない。
 古いmainからの配備は拒否する。失敗時はGitHubのジョブ結果を確認し、再実行前に配備状態を見る。
 
+### メンバー間の中継（Durable Object）
+
+`void.config.ts` の `cloudflare` とlockに、`main`、`durable_objects`、`migrations` を書く。値は
+`scripts/deployment-config.mjs` の `relayConfig` と同じにし、ルートと `deploy/prod/` が揃っていることを `deployment.test.ts` が確かめる。
+
+- 配備したことのあるWorkerにクラスを足すと、Voidが `--atomic` を求めて配備を止めることがある。CDは付けないので、
+  止まったら、対象のWorkerとコミットを示して承認を得てから、`vp run void deploy --platform cloudflare --atomic` を1度だけ実行する。
+- クラスを足した配備より前の版には切り戻せない。中継だけを止めたいときは、前進する修正を配備する。
+- 配備した `migrations` は、消したり並べ替えたりしない。変更は新しい `tag` で足す。
+- 中継のURL（`/api/workspaces/*/relay`）はAccessの対象から外さない。
+- Cloudflareへの実際の配備と、Durable Objectを持つプレビュー用Workerの削除は、まだ確かめていない。
+
 ## 確認、障害、切り戻し
 
 `vp run void project status` でactive version、ログは[ログの参照先](#ログの参照先)で確認する。

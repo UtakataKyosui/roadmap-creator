@@ -80,8 +80,8 @@ const readableDelayMs = 30_000;
 const retryBaseMs = 5_000;
 const retryMaxMs = 5 * 60_000;
 
-const fromDevice = Symbol("device");
-const fromDrive = Symbol("drive");
+export const fromDevice = Symbol("device");
+export const fromDrive = Symbol("drive");
 
 export const documentKey = ({ kind, id }: DocumentTarget) =>
   kind === "personal" ? "personal" : id;

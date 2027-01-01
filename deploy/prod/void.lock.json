@@ -24,6 +24,21 @@
         "database_id": "cb341d67-a281-4dff-aed5-f66d63594764",
         "migrations_dir": "./db/migrations"
       }
+    ],
+    "main": "./src/worker.ts",
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "WORKSPACE_RELAY",
+          "class_name": "WorkspaceRelay"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["WorkspaceRelay"]
+      }
     ]
   },
   "resolved": {
@@ -50,7 +65,22 @@
         "database_id": "cb341d67-a281-4dff-aed5-f66d63594764",
         "migrations_dir": "./db/migrations"
       }
+    ],
+    "main": "./src/worker.ts",
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "WORKSPACE_RELAY",
+          "class_name": "WorkspaceRelay"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["WorkspaceRelay"]
+      }
     ]
   },
-  "text": "{\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"name\": \"roadmapper-prod\",\n  \"compatibility_date\": \"2026-02-24\",\n  \"workers_dev\": true,\n  \"preview_urls\": false,\n  \"routes\": [],\n  \"assets\": {\n    \"binding\": \"ASSETS\"\n  },\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": {\n      \"enabled\": true,\n      \"invocation_logs\": false\n    }\n  },\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"roadmapper-prod-db\",\n      \"database_id\": \"cb341d67-a281-4dff-aed5-f66d63594764\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ]\n}"
+  "text": "{\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"name\": \"roadmapper-prod\",\n  \"compatibility_date\": \"2026-02-24\",\n  \"workers_dev\": true,\n  \"preview_urls\": false,\n  \"routes\": [],\n  \"assets\": {\n    \"binding\": \"ASSETS\"\n  },\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": {\n      \"enabled\": true,\n      \"invocation_logs\": false\n    }\n  },\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"roadmapper-prod-db\",\n      \"database_id\": \"cb341d67-a281-4dff-aed5-f66d63594764\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ],\n  \"main\": \"./src/worker.ts\",\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"WORKSPACE_RELAY\",\n        \"class_name\": \"WorkspaceRelay\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"v1\",\n      \"new_sqlite_classes\": [\n        \"WorkspaceRelay\"\n      ]\n    }\n  ]\n}"
 }

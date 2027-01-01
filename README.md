@@ -78,6 +78,6 @@ Claude などのAIから、画面を開かずにロードマップを参照し�
 
 `packages/domain/src/document` は、各自の Google Drive に保存する文書（Yjs）の形式と操作です。画面からはまだ使っていません（[設計](openspec/changes/sync-workspaces-with-google-drive/design.md)）。
 
-`packages/google-drive` は Google Drive のファイルの読み書きと同期だけを担い、ほかのパッケージには依存しません。アプリからは `src/sync` が使い、文書を端末と Drive に保存します。画面はまだ切り替えておらず、いま動くのはログアウト時の未保存の確認と消去だけです。使い方は [パッケージの README](packages/google-drive/README.md) を参照してください。
+`packages/google-drive` は Google Drive のファイルの読み書きと同期だけを担い、ほかのパッケージには依存しません。アプリからは `src/sync` が使い、文書を端末と Drive に保存し、同時に開いているメンバーと揃えます（中継は `src/worker.ts`）。画面はまだ切り替えておらず、いま動くのはログアウト時の未保存の確認と消去だけです。使い方は [パッケージの README](packages/google-drive/README.md) を参照してください。
 
 移動と import の再適用、PR のマージ順は [workspace 移行手順](docs/workspace-migration.md) を参照してください。

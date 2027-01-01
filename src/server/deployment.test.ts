@@ -4,11 +4,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
+import { relayConfig } from "../../scripts/deployment-config.mjs";
 
 // env.tsで宣言したサーバー値（VITE_以外）。Voidの配備はこれらがWorkerのvarsにあると中止する。
 const serverKeys = [
   ...readFileSync(new URL("../../env.ts", import.meta.url), "utf8").matchAll(/^ {2}([A-Z_]+):/gm),
 ].map((match) => match[1]!);
+
+const root = new URL("../../", import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, root), "utf8");
+
+// 設定とlockの片方だけを変えると、配備の前の確認で止まるか、中継のないWorkerができる。
+test.each(["", "deploy/prod/"])("%s の設定とlockに、中継の設定が揃っている", async (directory) => {
+  const config = (await import(new URL(`${directory}void.config.ts`, root).href)).default;
+  const lock = JSON.parse(read(`${directory}void.lock.json`));
+  for (const each of [config.cloudflare, lock.source, lock.resolved, JSON.parse(lock.text)]) {
+    expect(each).toMatchObject(relayConfig);
+  }
+  expect(read(relayConfig.main)).toContain("export class WorkspaceRelay extends DurableObject");
+});
 
 const script = fileURLToPath(new URL("../../scripts/prepare-deployment.mjs", import.meta.url));
 

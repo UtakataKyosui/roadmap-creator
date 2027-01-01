@@ -10,6 +10,16 @@ export default defineConfig({
       enforce: "pre",
       resolveId: (id) => (id === "node:sqlite" ? { id, external: true } : undefined),
     },
+    // Workersの中にだけあるモジュール。知らせの中身は、確かめるテストがvi.mockで置き換える。
+    {
+      name: "cloudflare-workers",
+      enforce: "pre",
+      resolveId: (id) => (id === "cloudflare:workers" ? "\0cloudflare:workers" : undefined),
+      load: (id) =>
+        id === "\0cloudflare:workers"
+          ? "export const env = { WORKSPACE_RELAY: { getByName: () => ({ recheck: async () => {} }) } };"
+          : undefined,
+    },
   ],
   test: {
     environment: "node",

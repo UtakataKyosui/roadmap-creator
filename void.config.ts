@@ -4,6 +4,8 @@ import { defineConfig } from "void/config";
 export default defineConfig({
   cloudflare: {
     account_id: "a5fe722b1d3ed1cb2dd9665abafcd39e",
+    // 中継のWebSocketを画面とAPIより先に受ける入口（src/worker.ts）。
+    main: "./src/worker.ts",
     compatibility_date: "2026-02-24",
     workers_dev: true,
     preview_urls: false,
@@ -13,6 +15,9 @@ export default defineConfig({
     // 過去のログはWorkers Logsで見る。招待URLのトークンがURLに含まれるため、
     // リクエストURLを記録するinvocation logsは出さない（docs/deployment.md）。
     observability: { enabled: true, logs: { enabled: true, invocation_logs: false } },
+    durable_objects: { bindings: [{ name: "WORKSPACE_RELAY", class_name: "WorkspaceRelay" }] },
+    // 配備した項目は、消したり並べ替えたりしない。
+    migrations: [{ tag: "v1", new_sqlite_classes: ["WorkspaceRelay"] }],
     d1_databases: [
       {
         binding: "DB",

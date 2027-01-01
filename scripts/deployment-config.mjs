@@ -34,6 +34,14 @@ export function identity(lock) {
   return config;
 }
 
+// メンバー間の中継（src/worker.ts）。どの環境のWorkerにも同じ設定を書く。
+// migrationsは配備後に消したり並べ替えたりしない。
+export const relayConfig = {
+  main: "./src/worker.ts",
+  durable_objects: { bindings: [{ name: "WORKSPACE_RELAY", class_name: "WorkspaceRelay" }] },
+  migrations: [{ tag: "v1", new_sqlite_classes: ["WorkspaceRelay"] }],
+};
+
 // `void email setup` はsend_emailと差出人をlockにだけ書く。レビュー済みのemail.fromから
 // 同じ値を補い、lockと照合できるようにする。
 export function withEmail({ cloudflare, email }) {

@@ -341,6 +341,17 @@ Drive の連携には `${API_ORIGIN}/drive/callback` も登録する（[設定�
 - 更新トークンは `drive_connections` に暗号化して置き、ブラウザーにもログにも出さない。
 - `drive` クエリの値は `connected`、`denied`（許可しなかった）、`permission_missing`（Drive の権限を外した）、`wrong_account`、`expired`（最初からやり直す）、`failed`。
 
+### メンバー間の中継（WebSocket）
+
+同時に開いているメンバーの間で、文書の変更を中継する（[設計](../openspec/changes/sync-workspaces-with-google-drive/design.md)の決定5）。画面からはまだ使わない。
+
+- 入口は `/api/workspaces/{id}/relay`。TanStack Start のルートは WebSocket の応答を返せないため、`void.config.ts` の `cloudflare.main` に置いた `src/worker.ts` が先に受ける。ほかの要求はそのままアプリへ渡す。
+- ルートの共通の検査を通らないので、`src/server/relay-entry.ts` がオリジン（403）、ログイン（401）、メンバーであること（403、ワークスペースがなければ404）を確かめる。
+- ワークスペースごとの Durable Object（`WorkspaceRelay`）が `src/server/relay-room.ts` の規則で通す。閲覧者からは問い合わせだけを通す。通信の形式は `src/relay/protocol.ts`。
+- メンバーの変更・削除とワークスペースの削除の後に `notifyRelay` で知らせ、役割を確かめ直す。知らせに失敗しても元の操作は成功し、5 分ごとの確認で反映する。役割やメンバーを変える処理を足すときは、同じように知らせる。
+- 内容は D1 にも Durable Object の保存領域にも置かず、ログにも出さない。
+- 画面側は `src/sync/member-sync.ts`。中継の規則と合わせたテストは `src/sync/member-sync.test.ts`、手順のモデルは `pnpm tla:check` で検査する。
+
 ### 外部のアプリへのログインの提供（OAuth）
 
 Claude などの MCP クライアントが利用者としてつなげるよう、`@better-auth/mcp` で OAuth 2.1 の認可サーバーを兼ねる。許可の範囲は `roadmap:read` と `roadmap:write`（`packages/domain/src/oauth.ts`）。ツールは [mcp.md](./mcp.md)。

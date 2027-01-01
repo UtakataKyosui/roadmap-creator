@@ -23,6 +23,21 @@
         "database_id": "d5548b00-e360-48ac-9629-35f00cffccfa",
         "migrations_dir": "./db/migrations"
       }
+    ],
+    "main": "./src/worker.ts",
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "WORKSPACE_RELAY",
+          "class_name": "WorkspaceRelay"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["WorkspaceRelay"]
+      }
     ]
   },
   "resolved": {
@@ -49,7 +64,22 @@
     "name": "tanstack-start-example-basic",
     "assets": {
       "binding": "ASSETS"
-    }
+    },
+    "main": "./src/worker.ts",
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "WORKSPACE_RELAY",
+          "class_name": "WorkspaceRelay"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": ["WorkspaceRelay"]
+      }
+    ]
   },
-  "text": "{\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"compatibility_date\": \"2026-02-24\",\n  \"workers_dev\": true,\n  \"preview_urls\": false,\n  \"routes\": [],\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": {\n      \"enabled\": true,\n      \"invocation_logs\": false\n    }\n  },\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"tanstack-start-example-basic-db\",\n      \"database_id\": \"d5548b00-e360-48ac-9629-35f00cffccfa\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ],\n  \"name\": \"tanstack-start-example-basic\",\n  \"assets\": {\n    \"binding\": \"ASSETS\"\n  }\n}\n"
+  "text": "{\n  \"account_id\": \"a5fe722b1d3ed1cb2dd9665abafcd39e\",\n  \"compatibility_date\": \"2026-02-24\",\n  \"workers_dev\": true,\n  \"preview_urls\": false,\n  \"routes\": [],\n  \"observability\": {\n    \"enabled\": true,\n    \"logs\": {\n      \"enabled\": true,\n      \"invocation_logs\": false\n    }\n  },\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"tanstack-start-example-basic-db\",\n      \"database_id\": \"d5548b00-e360-48ac-9629-35f00cffccfa\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ],\n  \"name\": \"tanstack-start-example-basic\",\n  \"assets\": {\n    \"binding\": \"ASSETS\"\n  },\n  \"main\": \"./src/worker.ts\",\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"WORKSPACE_RELAY\",\n        \"class_name\": \"WorkspaceRelay\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"v1\",\n      \"new_sqlite_classes\": [\n        \"WorkspaceRelay\"\n      ]\n    }\n  ]\n}\n"
 }

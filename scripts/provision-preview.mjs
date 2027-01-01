@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { cloudflare } from "./cloudflare-api.mjs";
-import { checkIsolation, optionalJson } from "./deployment-config.mjs";
+import { checkIsolation, optionalJson, relayConfig } from "./deployment-config.mjs";
 import { previewName } from "./preview-config.mjs";
 
 // Run from reviewed main only, after approving the dedicated account and Access setup.
@@ -64,6 +64,7 @@ const config = {
       migrations_dir: "./db/migrations",
     },
   ],
+  ...relayConfig,
 };
 await checkIsolation(config, root);
 await writeFile(

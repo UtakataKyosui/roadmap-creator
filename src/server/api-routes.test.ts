@@ -94,6 +94,11 @@ const holder = vi.hoisted(() => ({ db: {} as object, headers: new Headers() }));
 
 // 認証の設定を与え、開発用ユーザーへの置き換えではなく実際のセッション検証を通す。
 vi.mock("void/env", () => ({ env }));
+// 役割や所属の変更を、中継（Durable Object）に知らせる先。
+const recheck = vi.hoisted(() => vi.fn<(workspaceId: string) => Promise<void>>());
+vi.mock("cloudflare:workers", () => ({
+  env: { WORKSPACE_RELAY: { getByName: (name: string) => ({ recheck: () => recheck(name) }) } },
+}));
 // 認証が読むリクエストのヘッダー。TanStack Startの文脈は、サーバー全体を起動しないと作れない。
 vi.mock("@tanstack/react-start/server", () => ({ getRequestHeaders: () => holder.headers }));
 // void/dbをテストDBに置き換える。DBはテストごとに作り直すため、参照はその都度引き直す。
@@ -117,6 +122,7 @@ let sqlite: ReturnType<typeof createTestDb>["sqlite"];
 let cookie: string;
 
 beforeEach(async () => {
+  recheck.mockReset().mockResolvedValue();
   ({ db, sqlite } = createTestDb());
   seedTestDb(sqlite);
   holder.db = db;
@@ -799,6 +805,23 @@ describe.each(
     expect(response.status, await response.clone().text()).toBe(403);
     expect(await response.json()).toMatchObject({ code: "forbidden" });
     expect(snapshot()).toEqual(before);
+  });
+});
+
+describe("中継への知らせ", () => {
+  const keys = [
+    "PATCH /api/workspaces/$workspaceId/members/$userId",
+    "DELETE /api/workspaces/$workspaceId/members/$userId",
+    "DELETE /api/workspaces/$workspaceId",
+  ];
+  test.each(keys)("%sの後に、役割を確かめ直させる。届かなくても成功のまま", async (key) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    recheck.mockRejectedValueOnce(new Error("中継の障害"));
+    const scenario = await cases[key]!();
+    const response = await call(key, scenario, { cookie });
+    expect(response.status).toBe(scenario.status);
+    expect(recheck.mock.calls).toEqual([[workspaceId]]);
+    expect(errors).toHaveBeenCalledOnce();
   });
 });
 
