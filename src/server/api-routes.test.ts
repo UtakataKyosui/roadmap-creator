@@ -1,12 +1,14 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { testUtils } from "better-auth/plugins";
 import { and, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import {
   authSessions,
   authUsers,
   comments,
+  driveConnections,
   invitations,
   labels,
   memberships,
@@ -31,6 +33,10 @@ import {
   ListInvitationsResponse,
   ResendInvitationResponse,
 } from "@roadmapper/api-contract/zod/invitations/invitations.zod";
+import {
+  CreateDriveAccessTokenResponse,
+  GetDriveConnectionResponse,
+} from "@roadmapper/api-contract/zod/drive/drive.zod";
 import {
   CreateLabelResponse,
   ListLabelsResponse,
@@ -137,6 +143,10 @@ beforeEach(async () => {
   cookie = (await authTest.login({ userId })).headers.get("cookie")!;
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 type Scenario = {
   params?: Record<string, string>;
   query?: string;
@@ -193,6 +203,17 @@ const notifyMe = async () => {
   return "0190a000-0000-7000-8000-0000000000aa";
 };
 
+// ログイン中のユーザーをDriveと連携済みにする。
+const connectDrive = async () => {
+  const now = new Date().toISOString();
+  await db.insert(driveConnections).values({
+    userId,
+    refreshToken: await symmetricEncrypt({ key: env.BETTER_AUTH_SECRET, data: "long-lived-token" }),
+    createdAt: now,
+    updatedAt: now,
+  });
+};
+
 const addMember = (role: "owner" | "admin" | "member" | "viewer") =>
   db.insert(memberships).values({
     id: uuidv7(),
@@ -247,6 +268,35 @@ const cases: Record<string, () => Scenario | Promise<Scenario>> = {
       expect(joined.map((row) => row.workspaceId)).toContain(otherWorkspaceId);
     },
   }),
+
+  "GET /api/me/drive-connection": async () => {
+    await connectDrive();
+    return {
+      status: 200,
+      verify: (json) =>
+        expect(parseResponse(GetDriveConnectionResponse, json)).toEqual({ status: "connected" }),
+    };
+  },
+  "DELETE /api/me/drive-connection": async () => {
+    await connectDrive();
+    return {
+      status: 204,
+      verify: async () => expect(await db.select().from(driveConnections)).toEqual([]),
+    };
+  },
+  "POST /api/me/drive-connection/access-token": async () => {
+    await connectDrive();
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ access_token: "short", expires_in: 3599, refresh_token: "rotated" }),
+    );
+    return {
+      status: 200,
+      verify: (json) => {
+        expect(json).toEqual({ accessToken: "short", expiresIn: 3599 });
+        parseResponse(CreateDriveAccessTokenResponse, json);
+      },
+    };
+  },
 
   "GET /api/me": () => ({
     status: 200,
@@ -726,6 +776,8 @@ const NOT_WORKSPACE_WRITES = [
   "POST /api/auth/$", // 認証（Better Auth）
   "POST /api/workspaces", // 自分がownerになる新しいワークスペースの作成
   "POST /api/invitations/$token/accept", // 招待先本人の参加
+  "DELETE /api/me/drive-connection", // 自分のDriveの連携の解除
+  "POST /api/me/drive-connection/access-token", // 自分のDriveの短期のトークンの取得
   "PATCH /api/me", // 自分の表示名の変更
   "POST /api/me/notifications/$notificationId/read", // 自分宛ての通知の既読
   "PUT /api/me/notification-settings", // 自分の通知の受け取り設定
@@ -748,6 +800,12 @@ describe.each(
     expect(await response.json()).toMatchObject({ code: "forbidden" });
     expect(snapshot()).toEqual(before);
   });
+});
+
+test("短期のトークンの応答は、キャッシュさせない", async () => {
+  const key = "POST /api/me/drive-connection/access-token";
+  const response = await call(key, await cases[key]!(), { cookie });
+  expect(response.headers.get("cache-control")).toBe("no-store");
 });
 
 test("viewerでも閲覧のルートは使え、招待の一覧だけは403", async () => {

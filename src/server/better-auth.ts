@@ -81,7 +81,8 @@ export const createAuth = (db: Db, config: AuthConfig, extraPlugins: BetterAuthP
         oauthClientAssertion: oauthClientAssertions,
       },
     }),
-    socialProviders: { google: config.google },
+    // ログイン用のトークンに、連携で許可されたDriveの権限を引き継がない。
+    socialProviders: { google: { ...config.google, includeGrantedScopes: false } },
     // Googleのアクセストークンは使わないが保存されるため、DBには暗号化して残す。
     account: { accountLinking: { enabled: false }, encryptOAuthTokens: true },
     advanced: {
@@ -143,7 +144,7 @@ export class AuthNotConfiguredError extends Error {
   }
 }
 
-const readConfig = (): AuthConfig => {
+export const readAuthConfig = (): AuthConfig => {
   let values: Record<
     "API_ORIGIN" | "BETTER_AUTH_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET",
     string | undefined
@@ -174,4 +175,4 @@ const readConfig = (): AuthConfig => {
 let instance: Auth | undefined;
 
 // envはリクエストの中でしか読めないため、最初の利用時に組み立てる。
-export const getAuth = () => (instance ??= createAuth(database, readConfig()));
+export const getAuth = () => (instance ??= createAuth(database, readAuthConfig()));

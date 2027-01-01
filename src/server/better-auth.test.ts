@@ -93,6 +93,14 @@ describe("Better Auth", () => {
     expect(await db.select().from(users)).toHaveLength(1);
   });
 
+  it("ログインではDriveの権限を求めず、許可済みの権限も引き継がない", async () => {
+    const { auth } = setup();
+    const { url } = await auth.api.signInSocial({ body: { provider: "google", callbackURL: "/" } });
+    const query = new URL(url!).searchParams;
+    expect(query.get("scope")).not.toContain("drive");
+    expect(query.has("include_granted_scopes")).toBe(false);
+  });
+
   it("既存セッションのプロフィールも同じ認証IDで復旧できる", async () => {
     const { db, auth } = setup();
     const { user } = await createGoogleUser(auth, "taro@example.com");

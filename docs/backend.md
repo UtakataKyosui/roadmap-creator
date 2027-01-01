@@ -298,6 +298,8 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 | 開発 | `http://localhost:3000/api/auth/callback/google` |
 | 本番 | `${API_ORIGIN}/api/auth/callback/google`         |
 
+Drive の連携には `${API_ORIGIN}/drive/callback` も登録する（[設定手順](./deployment.md#google-driveの連携)）。
+
 開発の値は `.env`、本番は `void secret put BETTER_AUTH_SECRET` などで設定する。
 
 ### データ
@@ -321,6 +323,23 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 | キャンセル・失敗 | 認証の失敗は `/login?error=<コード>` に戻り、アカウントは作られない。文言は画面側で決め、再試行できる              |
 | ログアウト       | `signOut` の後に QueryClient のキャッシュを破棄して `/login` へ移る                                                |
 | セッション失効   | 保護 API が 401 を返すとキャッシュを破棄し、現在の画面を戻り先にして `/login` へ移る                               |
+
+### Google Drive の連携
+
+内容を各自の Google Drive に保存する構成（[設計](../openspec/changes/sync-workspaces-with-google-drive/design.md)）の準備。画面からはまだ使わない。処理は `src/server/drive-connection.ts`、Google への要求は `src/server/google-oauth.ts`。
+
+| 入口                                         | 内容                                                                                |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `POST /drive/connect`                        | フォームの `returnTo` を戻り先として、Google の許可画面へ移す                       |
+| `GET /drive/callback`                        | 許可を確かめて保存し、結果を `drive` クエリに付けて戻る                             |
+| `GET /api/me/drive-connection`               | 状態（`disconnected`、`connected`、`reconnect_required`）                           |
+| `DELETE /api/me/drive-connection`            | 預かった許可を消す。Drive のファイルと Google 側の許可は残る                        |
+| `POST /api/me/drive-connection/access-token` | 短期のトークンと残りの秒数。未連携か許可の取り消しは 409、Google に届かなければ 503 |
+
+- 求める権限は `openid` と `drive.file` だけ。ログインと同じ Google アカウントで、`drive.file` が許可されたときにだけ保存する。
+- `state` は `auth_verifications` にハッシュで置き、10 分で切れる。始めたセッションでだけ、一度だけ使える。
+- 更新トークンは `drive_connections` に暗号化して置き、ブラウザーにもログにも出さない。
+- `drive` クエリの値は `connected`、`denied`（許可しなかった）、`permission_missing`（Drive の権限を外した）、`wrong_account`、`expired`（最初からやり直す）、`failed`。
 
 ### 外部のアプリへのログインの提供（OAuth）
 

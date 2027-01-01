@@ -1,4 +1,5 @@
 export * from "./comments/comments.zod";
+export * from "./drive/drive.zod";
 export * from "./invitations/invitations.zod";
 export * from "./labels/labels.zod";
 export * from "./me/me.zod";

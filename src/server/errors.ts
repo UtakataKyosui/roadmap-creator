@@ -42,6 +42,10 @@ export const emailNotVerified = () =>
 export const notFound = () => new HttpError(404, "not_found", "対象が見つかりません");
 export const versionConflict = () =>
   new HttpError(409, "version_conflict", "他のユーザーが先に更新しました。再取得してください");
+export const driveNotConnected = () =>
+  new HttpError(409, "drive_not_connected", "Google Driveと連携していません");
+export const driveUnavailable = () =>
+  new HttpError(503, "drive_unavailable", "Googleに接続できません");
 export const validationFailed = (details: ErrorDetail[]) =>
   new HttpError(422, "validation_failed", "入力が不正です", details);
 

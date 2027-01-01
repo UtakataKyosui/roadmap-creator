@@ -148,7 +148,25 @@ Workerには環境ごとに次の4件をシークレットとして登録する�
 | `GOOGLE_CLIENT_ID`     | 環境専用のOAuthクライアント                             |
 | `GOOGLE_CLIENT_SECRET` | 同上                                                    |
 
-Googleの承認済みリダイレクトURIは `<APP_URL>/api/auth/callback/google`。
+Googleの承認済みリダイレクトURIは、ログイン用の `<APP_URL>/api/auth/callback/google` と、
+Driveの連携用の `<APP_URL>/drive/callback`。
+
+### Google Driveの連携
+
+環境ごとのGoogle Cloudのプロジェクトで、一度だけ設定する。
+
+1. 「APIとサービス」→「ライブラリ」で **Google Drive API** を有効にする。
+2. 「Google Auth Platform」→「データアクセス」で、スコープに `https://www.googleapis.com/auth/drive.file` を足す。
+   Drive全体を扱う `drive` は足さない。
+3. 「クライアント」で、ログインに使うOAuthクライアントに `<APP_URL>/drive/callback` を承認済みのリダイレクトURIとして足す。
+4. 「対象」の公開ステータスを「本番環境」にする。「テスト中」では、連携が7日で切れる
+   （[公式](https://developers.google.com/identity/protocols/oauth2)）。
+
+Workerのシークレットは増えない。更新トークンは `BETTER_AUTH_SECRET` で暗号化してD1に置くため、
+この値を替えると、全員が連携し直すことになる。
+
+確認: ログインして連携し、`GET /api/me/drive-connection` が `{"status":"connected"}` を返すこと。
+連携の画面はまだない。
 
 対象環境の `void.config.ts` と `void.lock.json` をルートに置き、`vp run void connect --platform cloudflare` 済みの
 チェックアウトで1件ずつ登録する。コマンドはルートの設定のWorkerを対象にするので、Worker名を先に確認する。
