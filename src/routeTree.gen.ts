@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MyTasksRouteImport } from './routes/my-tasks'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
@@ -63,6 +64,11 @@ const IndexRoute = IndexRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MyTasksRoute = MyTasksRouteImport.update({
@@ -315,6 +321,7 @@ const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/mcp': typeof McpRoute
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
@@ -362,6 +369,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/mcp': typeof McpRoute
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
@@ -409,6 +417,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/mcp': typeof McpRoute
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
@@ -458,6 +467,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/mcp'
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
@@ -505,6 +515,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/mcp'
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
@@ -551,6 +562,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/login'
+    | '/mcp'
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
@@ -599,6 +611,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
+  McpRoute: typeof McpRoute
   MyTasksRoute: typeof MyTasksRoute
   NotificationsRoute: typeof NotificationsRoute
   WorkspacesRoute: typeof WorkspacesRoute
@@ -631,6 +644,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/my-tasks': {
@@ -1207,6 +1227,7 @@ const WWorkspaceIdPProjectIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
+  McpRoute: McpRoute,
   MyTasksRoute: MyTasksRoute,
   NotificationsRoute: NotificationsRoute,
   WorkspacesRoute: WorkspacesRoute,
