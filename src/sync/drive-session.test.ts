@@ -114,7 +114,8 @@ describe("ログアウト", () => {
   test("直前の変更は、保存を済ませてから数える", async () => {
     const { add } = await openSaved();
     add("直前");
-    expect(await finish(countUnsavedDocuments(userId))).toBe(0);
+    // 待つ上限に先に達しないよう、模擬の時計は進めない。
+    expect(await countUnsavedDocuments(userId)).toBe(0);
   });
 
   test("未保存の文書を、開いていないものも含めて数える", async () => {

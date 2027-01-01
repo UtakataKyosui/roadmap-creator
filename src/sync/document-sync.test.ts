@@ -381,8 +381,7 @@ describe("人が読むための写し", () => {
     await settled(sync);
     expect(fileNamed(readableName)).toBeUndefined();
     await until(() => fileNamed(readableName) !== undefined);
-    await advance(1_000);
-    expect(drive.text(fileNamed(readableName)!.id)).toContain("学習計画");
+    await until(() => drive.text(fileNamed(readableName)!.id).includes("学習計画"));
     const before = uploads();
     await finish(sync.sync());
     await advance(60_000);
