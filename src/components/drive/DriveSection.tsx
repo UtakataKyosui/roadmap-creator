@@ -31,7 +31,9 @@ const failureMessage = (error: unknown) => {
     return "連携は解除しましたが、端末に保存した内容を消せませんでした。もう一度お試しください。";
   }
   if (error instanceof UnsavedChangesError) {
-    return "確認した後に、保存していない変更が増えました。まだ解除していません。";
+    return error.left
+      ? "連携は解除しました。途中で増えた変更は、まだ消していません。"
+      : "確認した後に、保存していない変更が増えました。まだ解除していません。";
   }
   if (error instanceof DeviceStoreError) {
     return "端末に保存した内容を確かめられないため、連携を解除していません。もう一度お試しください。";
@@ -48,12 +50,16 @@ export function DriveSection() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // 解除すると失われる変更を持つワークスペースの数。数え終えてから確認を出す。
   const [unsaved, setUnsaved] = useState<number>();
+  // 連携の解除は済み、途中で増えた変更だけが残っているか。
+  const [left, setLeft] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const status = connection.data?.data.status;
 
   if (!user) return null;
 
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: getGetDriveConnectionQueryKey() });
   const run = async (work: () => Promise<void>) => {
     if (pending) return;
     setPending(true);
@@ -61,7 +67,11 @@ export function DriveSection() {
     try {
       await work();
     } catch (cause) {
-      if (cause instanceof UnsavedChangesError) setUnsaved(cause.count);
+      if (cause instanceof UnsavedChangesError) {
+        setUnsaved(cause.count);
+        setLeft(cause.left);
+        if (cause.left) await refresh();
+      }
       setError(failureMessage(cause));
     } finally {
       setPending(false);
@@ -69,13 +79,14 @@ export function DriveSection() {
   };
   const close = () => {
     setUnsaved(undefined);
+    setLeft(false);
     setError(undefined);
     keepFocus(() => buttonRef.current);
   };
   const disconnect = (acknowledged: number) =>
     run(async () => {
       await disconnectAndClear(user.id, acknowledged);
-      await queryClient.invalidateQueries({ queryKey: getGetDriveConnectionQueryKey() });
+      await refresh();
       close();
     });
 
@@ -138,6 +149,7 @@ export function DriveSection() {
           ) : (
             <DisconnectConfirm
               unsaved={unsaved}
+              left={left}
               pending={pending}
               error={error}
               onCancel={close}
@@ -152,12 +164,14 @@ export function DriveSection() {
 
 function DisconnectConfirm({
   unsaved,
+  left,
   pending,
   error,
   onCancel,
   onConfirm,
 }: {
   unsaved: number;
+  left: boolean;
   pending: boolean;
   error?: string;
   onCancel: () => void;
@@ -178,16 +192,22 @@ function DisconnectConfirm({
     >
       <div className="basis-full space-y-2">
         <div id={messageId} className="space-y-2">
-          <p className="font-semibold">Google Driveとの連携を解除しますか？</p>
+          <p className="font-semibold">
+            {left ? "保存していない変更を捨てますか？" : "Google Driveとの連携を解除しますか？"}
+          </p>
           {unsaved > 0 && (
             <p className="font-semibold text-danger">
-              {unsaved}件のデータに、Google
-              Driveへ保存していない変更があります。解除すると失われます。
+              {unsaved}件のデータに、Google Driveへ保存していない変更があります。
+              {left
+                ? "残しておくと、連携し直したときに保存を再開します。"
+                : "解除すると失われます。"}
             </p>
           )}
-          <p>
-            連携し直すまで、すべてのワークスペースの内容を開けません。Driveのファイルは残り、連携し直すと続きから使えます。
-          </p>
+          {!left && (
+            <p>
+              連携し直すまで、すべてのワークスペースの内容を開けません。Driveのファイルは残り、連携し直すと続きから使えます。
+            </p>
+          )}
         </div>
         {error && (
           <p role="alert" className="font-semibold text-danger">
@@ -207,7 +227,7 @@ function DisconnectConfirm({
           if (!pending) onCancel();
         }}
       >
-        やめる
+        {left ? "残す" : "やめる"}
       </Button>
       <Button
         type="button"
@@ -217,7 +237,15 @@ function DisconnectConfirm({
         aria-disabled={pending}
         onClick={onConfirm}
       >
-        {pending ? "解除しています…" : unsaved > 0 ? "変更を捨てて解除" : "解除する"}
+        {left
+          ? pending
+            ? "消しています…"
+            : "変更を捨てる"
+          : pending
+            ? "解除しています…"
+            : unsaved > 0
+              ? "変更を捨てて解除"
+              : "解除する"}
       </Button>
     </div>
   );

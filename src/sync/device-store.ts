@@ -75,6 +75,30 @@ export const openDeviceStore = (userId: string, onCleared?: () => void) =>
           }),
       );
 
+    type Stores = (name: "updates" | "saved") => IDBObjectStore;
+    // Driveに保存していない文書を、1つの取引の中で調べる。
+    const findUnsaved = (store: Stores, found: (keys: string[]) => void) => {
+      const updates = store("updates").getAll();
+      updates.onsuccess = () => {
+        const documents = new Map<string, Uint8Array[]>();
+        for (const { document, update } of updates.result as UpdateRecord[]) {
+          documents.set(document, [...(documents.get(document) ?? []), update]);
+        }
+        const unsaved: string[] = [];
+        let rest = documents.size;
+        if (rest === 0) return found(unsaved);
+        for (const [key, records] of documents) {
+          const saved = store("saved").get(key);
+          saved.onsuccess = () => {
+            const update = new Uint8Array(Y.mergeUpdates(records));
+            if (!isSavedToDrive(update, saved.result as SavedState | undefined)) unsaved.push(key);
+            rest -= 1;
+            if (rest === 0) found(unsaved);
+          };
+        }
+      };
+    };
+
     return {
       /** 残してある変更を1つにまとめて返す。なければundefined。 */
       load: (document: string) =>
@@ -130,20 +154,34 @@ export const openDeviceStore = (userId: string, onCleared?: () => void) =>
           done([...new Set((request.result as UpdateRecord[]).map(({ document }) => document))]);
       }),
 
-      /** すべて消して閉じる。別のタブで開いている分も閉じさせる。 */
-      clear: transact<void>("readwrite", (store) => {
-        store("updates").clear();
-        store("saved").clear();
-        store("shared").clear();
-      }).pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            db.close();
-            // 中身は消えている。入れ物の削除は、別のタブが閉じるのを待たない。
-            indexedDB.deleteDatabase(name);
-          }),
+      /** Driveに保存していない文書。 */
+      unsaved: transact<string[]>("readonly", findUnsaved),
+
+      /**
+       * すべて消して閉じる。別のタブで開いている分も閉じさせる。
+       * 未保存の文書がisAcceptedに合わなければ、何も消さずにfalseを返す。
+       * 調べてから消すまでを1つの取引にし、別のタブの変更を間に入れない。
+       */
+      clear: (isAccepted: (unsaved: string[]) => boolean = () => true) =>
+        transact<boolean>("readwrite", (store, done) => {
+          findUnsaved(store, (unsaved) => {
+            const accepted = isAccepted(unsaved);
+            done(accepted);
+            if (!accepted) return;
+            store("updates").clear();
+            store("saved").clear();
+            store("shared").clear();
+          });
+        }).pipe(
+          Effect.tap((cleared) =>
+            Effect.sync(() => {
+              if (!cleared) return;
+              db.close();
+              // 中身は消えている。入れ物の削除は、別のタブが閉じるのを待たない。
+              indexedDB.deleteDatabase(name);
+            }),
+          ),
         ),
-      ),
 
       close: () => db.close(),
     };

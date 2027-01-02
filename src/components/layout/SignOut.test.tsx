@@ -50,7 +50,7 @@ test("未保存の変更があれば、失われることを示し、選んだ�
   const unsaved = [2, 2, 3];
   vi.mocked(signOutAndClear).mockImplementation(async (_, acknowledged) => {
     const count = unsaved.shift() ?? 3;
-    if (count > acknowledged) throw new UnsavedChangesError(count);
+    if (count > acknowledged) throw new UnsavedChangesError(count, false);
   });
   await start();
   const dialog = await screen.findByRole("alertdialog");
@@ -67,6 +67,22 @@ test("未保存の変更があれば、失われることを示し、選んだ�
   await user.click(screen.getByRole("button", { name: "変更を捨ててログアウト" }));
   await waitFor(() => expect(pathname()).toBe("/login"));
 });
+
+test.each([
+  ["残してログイン画面へ", 1],
+  ["変更を捨てる", 2],
+])(
+  "ログアウトの途中で変更が増えたら、済んだことを示す。「%s」でログイン画面へ移る",
+  async (name, calls) => {
+    vi.mocked(signOutAndClear).mockRejectedValueOnce(new UnsavedChangesError(1, true));
+    await start();
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("まだ消していません");
+    await user.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(pathname()).toBe("/login"));
+    expect(signOutAndClear).toHaveBeenCalledTimes(calls);
+  },
+);
 
 test("端末の内容を消せなければ、画面に残して知らせる", async () => {
   vi.mocked(signOutAndClear).mockRejectedValue(new DeviceNotClearedError());

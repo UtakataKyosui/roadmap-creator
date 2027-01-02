@@ -1,9 +1,9 @@
-import { Effect, Semaphore } from "effect";
+import { Semaphore } from "effect";
 import type * as Y from "yjs";
 import { createDriveClient } from "@roadmapper/google-drive/client";
 import { runPromise } from "@/lib/effect";
 import { createAccessTokenSource } from "./access-token";
-import { isSavedToDrive, openDeviceStore } from "./device-store";
+import { openDeviceStore, type DeviceStore } from "./device-store";
 import {
   createDocumentSync,
   documentKey,
@@ -67,6 +67,21 @@ const openSession = async (userId: string) => {
     for (const member of members.values()) member.restart();
   };
 
+  // 消された後に、別のタブがログインし直して作った保存先も、数えて消せるようにする。
+  const withCurrentStore = async <A>(run: (store: DeviceStore) => Promise<A>) => {
+    if (!cleared) return run(store);
+    const current = await runPromise(openDeviceStore(userId));
+    try {
+      return await run(current);
+    } finally {
+      current.close();
+    }
+  };
+  const unsavedKeys = (isCounted: (document: DocumentSync) => boolean = () => true) =>
+    [...documents]
+      .filter(([, document]) => document.getStatus().unsaved && isCounted(document))
+      .map(([key]) => key);
+
   const stop = async () => {
     window.removeEventListener("online", syncAll);
     document.removeEventListener("visibilitychange", onVisible);
@@ -127,29 +142,27 @@ const openSession = async (userId: string) => {
         Promise.all(opened.map(save)),
         new Promise((resolve) => setTimeout(resolve, lastSaveMs)),
       ]);
-      const unsaved = new Set(
-        [...documents].filter(([, { getStatus }]) => getStatus().unsaved).map(([key]) => key),
-      );
-      if (cleared) return unsaved.size;
-      const stored = await runPromise(
-        Effect.gen(function* () {
-          const keys = yield* store.documents;
-          return yield* Effect.filter(keys, (key) =>
-            Effect.gen(function* () {
-              const update = yield* store.load(key);
-              return !!update && !isSavedToDrive(update, yield* store.getSaved(key));
-            }),
-          );
-        }),
-      );
-      for (const key of stored) unsaved.add(key);
-      return unsaved.size;
+      const stored = await withCurrentStore((current) => runPromise(current.unsaved));
+      return new Set([...unsavedKeys(), ...stored]).size;
     },
 
-    /** 保存をやめ、端末の内容と短期の許可を消す。 */
-    destroy: async () => {
+    /**
+     * 保存をやめ、端末の内容と短期の許可を消す。
+     * 未保存の文書がacknowledgedより多ければ、消さずに使い続け、その数を返す。消したら0を返す。
+     */
+    destroy: async (acknowledged: number) => {
+      await Promise.all([...documents.values()].map((opened) => opened.flushToDevice()));
+      let unsaved = 0;
+      const isAccepted = (stored: string[]) => {
+        const inMemory = unsavedKeys((opened) => opened.getStatus().device !== "saved");
+        unsaved = new Set([...inMemory, ...stored]).size;
+        return unsaved <= acknowledged;
+      };
+      tokens.clear();
+      const done = await withCurrentStore((current) => runPromise(current.clear(isAccepted)));
+      if (!done) return unsaved;
       await stop();
-      if (!cleared) await runPromise(store.clear);
+      return 0;
     },
 
     /** 保存をやめる。端末の内容は残す。 */
