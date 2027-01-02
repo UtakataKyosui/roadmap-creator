@@ -114,7 +114,9 @@ test("残った変更を端末に保存できていなければ、画面に留�
   expect(await stay()).toContain("ログアウトしましたが");
   await user.click(screen.getByRole("button", { name: "もう一度保存" }));
   await screen.findAllByRole("alert");
-  expect(await stay()).toContain("もう一度お試しください");
+  const text = await stay();
+  expect(text).toContain("もう一度お試しください");
+  expect(text).not.toContain("ログアウトできませんでした");
   expect(vi.mocked(signOutAndClear).mock.calls.map(([, acknowledged]) => acknowledged)).toEqual([
     0, 0, 0,
   ]);
