@@ -202,6 +202,9 @@ importers:
       '@roadmapper/kanban':
         specifier: workspace:*
         version: link:packages/kanban
+      '@roadmapper/kanban-ui':
+        specifier: workspace:*
+        version: link:packages/kanban-ui
       '@roadmapper/ui':
         specifier: workspace:*
         version: link:packages/ui

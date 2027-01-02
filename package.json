@@ -38,6 +38,7 @@
     "@roadmapper/domain": "workspace:*",
     "@roadmapper/google-drive": "workspace:*",
     "@roadmapper/kanban": "workspace:*",
+    "@roadmapper/kanban-ui": "workspace:*",
     "@roadmapper/ui": "workspace:*",
     "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-router": "^1.172.1",

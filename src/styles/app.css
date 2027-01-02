@@ -2,6 +2,7 @@
 @source "../../packages/ui/src";
 /* ステータスや優先度の色のクラス名は packages/domain が持つ。 */
 @source "../../packages/domain/src";
+@source "../../packages/kanban-ui/src";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 

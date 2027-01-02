@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
+import { screen, waitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { eq } from "drizzle-orm";
+import { act, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { TaskBoard } from "@/components/task/TaskBoard";
 import { createTask } from "@/server/tasks";
@@ -11,6 +12,28 @@ import { memberships, tasks } from "../../../db/schema";
 import { devFixtures } from "../../../db/dev-fixtures";
 
 // ボードの移動（ドラッグ、上下のボタン、ステータスのメニュー）の振る舞いを固定するテスト。
+
+// jsdomはレイアウトを計算しないため、dnd-kitの出来事を直接呼ぶ。実際のドラッグはブラウザーで確かめる。
+type DndProvider = ComponentProps<
+  typeof import("../../../packages/kanban-ui/node_modules/@dnd-kit/react").DragDropProvider
+>;
+const dnd = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock(
+  "../../../packages/kanban-ui/node_modules/@dnd-kit/react/index.js",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../../../packages/kanban-ui/node_modules/@dnd-kit/react")
+      >();
+    return {
+      ...actual,
+      DragDropProvider: (props: DndProvider) => {
+        dnd.current = props;
+        return <actual.DragDropProvider {...props} />;
+      },
+    };
+  },
+);
 
 const holder = vi.hoisted(() => ({ db: {} as object }));
 vi.mock("void/env", () => ({ env: {} }));
@@ -79,17 +102,36 @@ const column = (name: string) => screen.getByRole("region", { name });
 const titles = (name: string) =>
   [...column(name).querySelectorAll("[data-task-title]")].map((node) => node.textContent);
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
-const card = (title: string) => screen.getByRole("button", { name: title }).closest("li")!;
 const handle = (title: string) => button(`「${title}」を移動`);
 const announced = () =>
   screen.getAllByRole("status").find((node) => node.className === "sr-only")!.textContent;
-const transfer = () => ({ setData: vi.fn(), effectAllowed: "none" });
-// ドラッグの開始は、次のイベントの前に描画へ反映させる（ブラウザーでは別々のイベントになる）。
-const dragStart = async (title: string, dataTransfer = transfer()) => {
-  fireEvent.dragStart(handle(title), { dataTransfer });
-  await new Promise((resolve) => setTimeout(resolve));
-};
-const saved = () => waitFor(() => expect(screen.queryByText("移動を保存中…")).toBeNull());
+const provider = () => dnd.current as Record<string, (event: unknown) => void>;
+const operation = (id: string, target: unknown) => ({
+  operation: {
+    source: { id },
+    target,
+    activatorEvent: null,
+    position: { current: { x: 0, y: 0 } },
+  },
+  canceled: false,
+});
+// 落とす相手。列の余白か、カード（上半分）。
+const onColumn = (columnId: string) => ({ id: columnId, type: "column", data: { columnId } });
+const onCard = (id: string) => ({ id, type: "card", data: {} });
+const dragStart = (id: string) => act(async () => provider().onDragStart(operation(id, null)));
+const dragOver = (id: string, target: unknown) =>
+  act(async () => provider().onDragOver(operation(id, target)));
+const drop = (id: string, target: unknown) =>
+  act(async () => provider().onDragEnd(operation(id, target)));
+const saving = () => document.querySelector('[data-slot="kanban-status"][data-state="saving"]');
+// 保存と、その後の再取得が終わって、次の操作を受け付けるまで待つ。
+const saved = () =>
+  waitFor(() => {
+    expect(saving()).toBeNull();
+    const add = within(column("未着手")).getByRole("button", { name: "ステップを追加" });
+    expect(add.getAttribute("aria-disabled")).toBe("false");
+  });
+const handleLocked = (title: string) => handle(title).getAttribute("aria-disabled") === "true";
 
 const setup = async () => {
   const a = await add("甲");
@@ -156,16 +198,15 @@ describe("ボタンとメニューでの移動", () => {
 describe("ドラッグでの移動", () => {
   test("列に落とすと末尾へ移す", async () => {
     const { a, d } = await setup();
-    const dataTransfer = transfer();
-    await dragStart("甲", dataTransfer);
-    expect(dataTransfer.setData).toHaveBeenCalledWith("text/plain", a.id);
-    expect(dataTransfer.effectAllowed).toBe("move");
-    expect(card("甲").querySelector("article")!.className).toContain("opacity-50");
-    expect(fireEvent.dragOver(column("進行中"))).toBe(false);
-    expect(fireEvent.drop(column("進行中"))).toBe(false);
+    await dragStart(a.id);
+    await dragOver(a.id, onColumn("in_progress"));
+    // 落とす前から、移動後の並びを見せる。
+    expect(titles("進行中")).toEqual(["丁", "甲"]);
+    expect(patches).toEqual([]);
+    await drop(a.id, onColumn("in_progress"));
     await waitFor(() => expect(announced()).toBe("「甲」を進行中の2番目へ移動しました。"));
     await saved();
-    expect(card("甲").querySelector("article")!.className).not.toContain("opacity-50");
+    expect(titles("進行中")).toEqual(["丁", "甲"]);
     expect(patches).toEqual([
       {
         taskId: a.id,
@@ -176,9 +217,9 @@ describe("ドラッグでの移動", () => {
 
   test("カードに落とすと、そのカードの位置へ移す", async () => {
     const { a, b, c } = await setup();
-    await dragStart("丙");
-    expect(fireEvent.dragOver(card("乙"))).toBe(false);
-    fireEvent.drop(card("乙"));
+    await dragStart(c.id);
+    await dragOver(c.id, onCard(b.id));
+    await drop(c.id, onCard(b.id));
     await waitFor(() => expect(announced()).toBe("「丙」を未着手の2番目へ移動しました。"));
     await saved();
     expect(patches).toEqual([
@@ -190,21 +231,20 @@ describe("ドラッグでの移動", () => {
   });
 
   test("自分自身に落としても、ドラッグを終えた後に落としても、何もしない", async () => {
-    await setup();
-    await dragStart("甲");
-    expect(fireEvent.drop(card("甲"))).toBe(false);
-    fireEvent.dragEnd(handle("甲"));
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(fireEvent.dragOver(column("進行中"))).toBe(true);
-    fireEvent.drop(column("進行中"));
-    fireEvent.drop(card("丁"));
+    const { a, d } = await setup();
+    await dragStart(a.id);
+    await dragOver(a.id, onCard(a.id));
+    await drop(a.id, onCard(a.id));
+    await drop(a.id, onColumn("in_progress"));
+    await drop(a.id, onCard(d.id));
+    expect(titles("未着手")).toEqual(["甲", "乙", "丙"]);
     expect(patches).toEqual([]);
   });
 });
 
 describe("移動中と失敗", () => {
   test("移動中は次の移動を受け付けない", async () => {
-    await setup();
+    const { a } = await setup();
     let release = () => {};
     const waiting = new Promise<void>((resolve) => (release = resolve));
     intercept = async (send) => {
@@ -212,24 +252,23 @@ describe("移動中と失敗", () => {
       return send();
     };
     await userEvent.click(button("「丙」を上へ"));
-    await screen.findByText("移動を保存中…");
+    await waitFor(() => expect(saving()?.textContent).toBe("「丙」の移動を保存中…"));
     // 応答を待つ間も、移動後の並びを表示する。
     expect(titles("未着手")).toEqual(["甲", "丙", "乙"]);
     expect(button("「甲」を下へ").getAttribute("aria-disabled")).toBe("true");
-    expect(handle("甲").disabled).toBe(true);
-    expect(handle("甲").getAttribute("draggable")).toBe("false");
+    expect(handleLocked("甲")).toBe(true);
     await userEvent.click(button("「甲」を下へ"));
-    await dragStart("甲");
-    expect(fireEvent.dragOver(column("進行中"))).toBe(true);
-    fireEvent.drop(column("進行中"));
+    await dragStart(a.id);
+    await dragOver(a.id, onColumn("in_progress"));
+    expect(titles("未着手")).toEqual(["甲", "丙", "乙"]);
+    await drop(a.id, onColumn("in_progress"));
     await userEvent.click(within(column("未着手")).getByRole("button", { name: "ステップを追加" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(patches).toHaveLength(1);
 
     release();
     await saved();
-    expect(handle("甲").disabled).toBe(false);
-    expect(handle("甲").getAttribute("draggable")).toBe("true");
+    expect(handleLocked("甲")).toBe(false);
   });
 
   test("失敗したら元の並びに戻し、再試行は最新の一覧から移動先を決める", async () => {
@@ -269,10 +308,66 @@ describe("移動中と失敗", () => {
     const alert = await screen.findByRole("alert");
     await saved();
     await waitFor(() => expect(titles("未着手")).toEqual(["甲", "乙"]));
+    // 消えたタスクも、題名で示す。
+    expect(alert.textContent).toContain("「丙」の移動を保存できませんでした。");
     await userEvent.click(within(alert).getByRole("button", { name: "再試行" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     await saved();
     expect(patches).toHaveLength(1);
+  });
+
+  test("ステータスのメニューの移動も、保存中と失敗を同じように表示する", async () => {
+    await setup();
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    intercept = async () => {
+      await waiting;
+      return new Response("{}", { status: 500 });
+    };
+    await userEvent.click(button("「甲」のステータス：未着手"));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: "進行中" }));
+    await waitFor(() => expect(saving()?.textContent).toBe("「甲」の移動を保存中…"));
+    expect(titles("進行中")).toEqual(["丁", "甲"]);
+    release();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("サーバーでエラーが発生しました。");
+    await saved();
+    expect(titles("未着手")).toEqual(["甲", "乙", "丙"]);
+    await waitFor(() => expect(document.activeElement).toBe(button("「甲」のステータス：未着手")));
+  });
+
+  test("保存の後の再取得に失敗しても、保存した並びを出して伝える", async () => {
+    await setup();
+    const send = globalThis.fetch;
+    intercept = async (patch) => {
+      const response = await patch();
+      vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+        init.method === "GET" && input.includes("/tasks?")
+          ? Promise.resolve(new Response("{}", { status: 404 }))
+          : send(input, init),
+      );
+      return response;
+    };
+    await userEvent.click(button("「丙」を上へ"));
+    await saved();
+    await waitFor(() => expect(announced()).toBe("「丙」を未着手の2番目へ移動しました。"));
+    expect(titles("未着手")).toEqual(["甲", "丙", "乙"]);
+    expect(screen.queryByRole("alert")?.textContent ?? "").not.toContain("保存できませんでした");
+  });
+
+  test("成功した移動は、再取得を待つ間も、再取得の後も、元の並びに戻らない", async () => {
+    await setup();
+    const orders: string[] = [];
+    const observer = new MutationObserver(() => orders.push(titles("未着手").join("")));
+    observer.observe(document.body, { childList: true, subtree: true });
+    await userEvent.click(button("「丙」を上へ"));
+    await saved();
+    await waitFor(() => expect(announced()).toBe("「丙」を未着手の2番目へ移動しました。"));
+    observer.disconnect();
+    expect(orders).toContain("甲丙乙");
+    expect(orders.slice(orders.indexOf("甲丙乙")).filter((order) => order !== "甲丙乙")).toEqual(
+      [],
+    );
   });
 });
 
@@ -285,10 +380,5 @@ test("閲覧者には、移動の操作を出さない", async () => {
   expect(screen.queryByRole("button", { name: /ステータス：/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "ステップを追加" })).toBeNull();
   expect(screen.queryByRole("button", { name: "「甲」を移動" })).toBeNull();
-  const hidden = document.querySelector<HTMLButtonElement>('[aria-label="「甲」を移動"]')!;
-  expect([hidden.hidden, hidden.disabled, hidden.getAttribute("draggable")]).toEqual([
-    true,
-    true,
-    null,
-  ]);
+  expect(document.querySelector('[aria-label="「甲」を移動"]')).toBeNull();
 });

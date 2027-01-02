@@ -1,5 +1,5 @@
-import { CalendarDays, GripVertical, MessageSquare } from "lucide-react";
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import { CalendarDays, MessageSquare } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Label, Task, User } from "@roadmapper/api-contract/models";
 import { formatShortDate, isOverdue } from "@roadmapper/domain/calendar-date";
 import { STATUS_ACCENT } from "@roadmapper/domain/task";
@@ -12,8 +12,9 @@ type Props = {
   assignee?: Pick<User, "name" | "avatarUrl">;
   labels?: Label[];
   today: string;
-  // ドラッグ用のハンドルに渡す属性（ボードが dnd のリスナーを渡す）。
-  handleProps?: ComponentPropsWithoutRef<"button">;
+  // タイトルの前に置くドラッグのつまみと、後に置く状態の印（どちらもボードが渡す）。
+  handle?: ReactNode;
+  indicator?: ReactNode;
   // カード下部の操作（ボードのステータス選択・並べ替えボタン）。
   footer?: ReactNode;
   className?: string;
@@ -26,7 +27,8 @@ export function TaskCard({
   assignee,
   labels = [],
   today,
-  handleProps,
+  handle,
+  indicator,
   footer,
   className,
   onOpen,
@@ -41,16 +43,7 @@ export function TaskCard({
     >
       <div className={cn("space-y-2.5 border-l-3 px-3 pt-3 pb-2", STATUS_ACCENT[task.status])}>
         <div className="flex items-start gap-1.5">
-          {/* ドラッグはポインター専用のため、Tabの順には入れない。 */}
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={`「${task.title}」を移動`}
-            className="-ml-1 cursor-grab rounded-sm p-0.5 text-subtle-foreground hover:bg-surface-subtle disabled:cursor-default"
-            {...handleProps}
-          >
-            <GripVertical className="size-3.5" />
-          </button>
+          {handle}
           <h3 className="line-clamp-2 min-w-0 flex-1 leading-[1.5] font-semibold break-words">
             {onOpen ? (
               <button
@@ -65,6 +58,7 @@ export function TaskCard({
               task.title
             )}
           </h3>
+          {indicator}
         </div>
         {labels.length > 0 && (
           <ul className="flex min-w-0 flex-wrap gap-1">

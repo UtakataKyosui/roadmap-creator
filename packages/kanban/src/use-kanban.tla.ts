@@ -2,6 +2,7 @@
  * 1枚のカードの移動と保存のモデル（tla-ts で検査する。`vp run tla:check`）。
  *
  * 対象は `use-kanban.ts` の `move` と `retry`、それを使う `TaskBoard.tsx` の `onMove` と `onSettled`。
+ * `TaskBoard.tsx` は楽観的な更新をせず、保存に成功した応答でキャッシュを書き換える。
  * 1枚のカードを3つの位置の間で動かす。画面を閉じる、disabled を切り替える、別の人が1回だけ動かすか削除する、
  * 応答だけが失われる、再取得が失敗する、画面の更新が遅れて古いボタンが押される、を任意の順に挟む。
  * 対象を変えたら、このモデルも合わせて変える。
@@ -20,19 +21,20 @@ let serverAt: Place = "a";
 let serverVersion: Version = 1;
 let othersMoved = false;
 
-/** 画面が持つ内容。移動すると、応答を待たずに変える。 */
+/** 画面が持つ内容（一覧のキャッシュ）。保存中の並びは、部品が重ねて出す。 */
 let shownAt: Place = "a";
 let shownVersion: Version = 1;
-/** 失敗したときに戻す内容。 */
-let beforeAt: Place = "a";
-let beforeVersion: Version = 1;
+/** 送る要求の版。指示を受けた時点の内容から決める。 */
+let baseAt: Place = "a";
+let baseVersion: Version = 1;
+/** 成功の応答が持つ版。 */
+let writtenVersion: Version = 1;
 
 /** 次の移動を受け付けない印（ref）。すぐに変わる。 */
 let locked = false;
 /** 描かれているボタンの状態。描き直すまで遅れる。 */
 let drawnLocked = false;
-/** preparing は、onMove が進行中の再取得を止めるのを待つ間。 */
-let phase: "idle" | "preparing" | "sending" | "answered" | "settling" = "idle";
+let phase: "idle" | "sending" | "answered" | "settling" = "idle";
 let target: Place = "a";
 let answer: "none" | "ok" | "error" = "none";
 /** 表示している失敗。再試行で送る位置を覚えておく。 */
@@ -44,8 +46,6 @@ let disabled = false;
 let refetching = false;
 let refetchedAt: Place = "a";
 let refetchedVersion: Version = 1;
-/** 最後の再取得の失敗を、画面に示しているか。 */
-let refetchFailed = false;
 
 /** 検査用の記録。 */
 let inFlight: 0 | 1 | 2 = 0;
@@ -59,27 +59,12 @@ const send = (to: Place) => {
   if (locked || disabled || shownAt === "gone") return;
   locked = true;
   failure = "none";
-  // 進行中の再取得を止める。
-  refetching = false;
+  baseAt = shownAt;
+  baseVersion = shownVersion;
   target = to;
-  phase = "preparing";
+  phase = "sending";
   answer = "none";
   lastResult = "none";
-};
-
-/** 再取得を止め終わったら、その時点の内容をもとにする。 @fair */
-export const prepare = () => {
-  if (phase !== "preparing") return;
-  // 待つ間の再取得でカードが消えていたら、何も送らずに終わる。
-  if (shownAt === "gone") {
-    phase = "idle";
-    locked = false;
-    return;
-  }
-  beforeAt = shownAt;
-  beforeVersion = shownVersion;
-  shownAt = target;
-  phase = "sending";
   inFlight = inFlight === 0 ? 1 : 2;
 };
 
@@ -106,10 +91,11 @@ export const draw = () => {
 
 /** 要求が届き、書くか、409を返す。 */
 const serve = () => {
-  if (serverAt === "gone" || beforeVersion !== serverVersion || serverVersion === 4) return false;
-  if (beforeAt !== serverAt) overwroteUnseen = true;
+  if (serverAt === "gone" || baseVersion !== serverVersion || serverVersion === 4) return false;
+  if (baseAt !== serverAt) overwroteUnseen = true;
   serverAt = target;
   serverVersion = (serverVersion + 1) as Version;
+  writtenVersion = serverVersion;
   return true;
 };
 /** @fair */
@@ -140,10 +126,13 @@ export const receive = () => {
   if (phase !== "answered" || answer === "none") return;
   lastResult = answer;
   if (answer === "error") {
-    shownAt = beforeAt;
-    shownVersion = beforeVersion;
     failure = target;
+  } else {
+    shownAt = target;
+    shownVersion = writtenVersion;
   }
+  // 続けて onSettled が再取得を始め、進んでいた古い再取得は止まる。
+  refetching = false;
   phase = "settling";
 };
 
@@ -158,12 +147,10 @@ export const settleWithLatest = () => {
   if (phase !== "settling") return;
   shownAt = serverAt;
   shownVersion = serverVersion;
-  refetchFailed = false;
   settle();
 };
 export const settleWithoutLatest = () => {
   if (phase !== "settling") return;
-  refetchFailed = true;
   settle();
 };
 
@@ -178,7 +165,6 @@ export const finishRefetch = () => {
   refetching = false;
   shownAt = refetchedAt;
   shownVersion = refetchedVersion;
-  refetchFailed = false;
 };
 
 export const changeByOther = (to: Place) => {
@@ -214,14 +200,9 @@ export const noLostUpdate = () => !overwroteUnseen;
 export const failureIsShown = () =>
   phase !== "idle" || lastResult === "none" || (lastResult === "error") === (failure !== "none");
 
-/** 成功の後は、別の人が動かさず、再取得の失敗も示していなければ、画面はサーバーと同じ。 */
+/** 成功の後は、別の人が動かさなければ、再取得に失敗しても、画面はサーバーと同じ。 */
 export const successIsTrue = () =>
-  phase !== "idle" ||
-  lastResult !== "ok" ||
-  othersMoved ||
-  refetchFailed ||
-  refetching ||
-  shownAt === serverAt;
+  phase !== "idle" || lastResult !== "ok" || othersMoved || refetching || shownAt === serverAt;
 
 /**
  * 操作が止まれば、成功でも失敗でも、画面を閉じていても、保存は最後まで進み、次の操作を受け付ける。
