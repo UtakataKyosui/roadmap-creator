@@ -326,7 +326,7 @@ Drive の連携には `${API_ORIGIN}/drive/callback` も登録する（[設定�
 
 ### Google Drive の連携
 
-内容を各自の Google Drive に保存する構成（[設計](../openspec/changes/sync-workspaces-with-google-drive/design.md)）の準備。画面からはまだ使わない。処理は `src/server/drive-connection.ts`、Google への要求は `src/server/google-oauth.ts`。
+内容を各自の Google Drive に保存する構成（[設計](../openspec/changes/sync-workspaces-with-google-drive/design.md)）の準備。画面の部品（`src/components/drive/`）はあるが、アプリからはまだ使わない。処理は `src/server/drive-connection.ts`、Google への要求は `src/server/google-oauth.ts`。
 
 | 入口                                         | 内容                                                                                |
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |

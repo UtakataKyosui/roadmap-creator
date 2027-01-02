@@ -3,7 +3,7 @@ import { authClient } from "@/api/auth-client";
 import { createRoadmap } from "@roadmapper/domain/document/edit";
 import { createDocument, owner, read, workspaceId } from "@roadmapper/domain/document/testing";
 import { forgetDriveSession, openDriveSession } from "./drive-session";
-import { countUnsavedDocuments, signOutAndClear } from "./sign-out";
+import { countUnsavedDocuments, disconnectAndClear, signOutAndClear } from "./sign-out";
 import { createFakeDrive, finish, switchDevice, until, useTestClock } from "./testing";
 
 vi.mock("better-auth/react", () => ({ createAuthClient: () => ({ signOut: vi.fn() }) }));
@@ -16,6 +16,7 @@ let drive: ReturnType<typeof createFakeDrive>;
 let signedIn: string | undefined;
 let connected: boolean;
 let tokenRequests: number;
+let disconnects: number;
 let page: EventTarget;
 
 beforeEach(() => {
@@ -25,18 +26,25 @@ beforeEach(() => {
   signedIn = userId;
   connected = true;
   tokenRequests = 0;
+  disconnects = 0;
   page = Object.assign(new EventTarget(), { visibilityState: "visible" });
   vi.stubGlobal("window", new EventTarget());
   vi.stubGlobal("document", page);
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     if (!connected) throw new TypeError("断");
+    if (input === "/api/me/drive-connection") {
+      disconnects += 1;
+      return new Response(null, { status: 204 });
+    }
     if (input !== "/api/me/drive-connection/access-token") return drive.fetch(input, init);
     tokenRequests += 1;
     return signedIn
       ? Response.json({ userId: signedIn, accessToken: "token-1", expiresIn: 3599 })
       : Response.json({ code: "unauthorized", message: "未ログイン" }, { status: 401 });
   });
-  vi.mocked(authClient.signOut).mockResolvedValue({ data: { success: true }, error: null });
+  vi.mocked(authClient.signOut)
+    .mockClear()
+    .mockResolvedValue({ data: { success: true }, error: null });
 });
 afterEach(async () => {
   const session = await finish(openDriveSession(userId));
@@ -158,5 +166,25 @@ describe("ログアウト", () => {
     await finish(signOutAndClear(userId));
     expect(authClient.signOut).toHaveBeenCalled();
     switchDevice();
+  });
+});
+
+describe("連携の解除", () => {
+  test("ログアウトせずに端末の内容を消し、Driveのファイルは残す", async () => {
+    await openSaved();
+    const files = drive.files.size;
+    await finish(disconnectAndClear(userId));
+    expect(disconnects).toBe(1);
+    expect(authClient.signOut).not.toHaveBeenCalled();
+    expect(drive.files.size).toBe(files);
+    expect((await reopen()).getStatus().empty).toBe(true);
+  });
+
+  test("解除に失敗したら、端末の内容を消さない", async () => {
+    await openSaved();
+    connected = false;
+    await expect(finish(disconnectAndClear(userId))).rejects.toThrow();
+    await finish((await finish(openDriveSession(userId))).close());
+    expect((await reopen()).getStatus().empty).toBe(false);
   });
 });

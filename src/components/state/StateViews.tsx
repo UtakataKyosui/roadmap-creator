@@ -1,4 +1,12 @@
-import { CircleAlert, CloudOff, Inbox, Info, LoaderCircle, RefreshCw } from "lucide-react";
+import {
+  CircleAlert,
+  CloudOff,
+  Inbox,
+  Info,
+  LoaderCircle,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { apiErrorMessage, isRetryable } from "@/api/error-message";
 import { Button } from "@roadmapper/ui/components/ui/button";
@@ -98,6 +106,7 @@ export function RefetchNotice({ error, onRetry }: { error: unknown; onRetry: () 
 
 const NOTICE_TONE = {
   error: ["border-danger/25 bg-danger-tint text-danger", CircleAlert],
+  warning: ["border-amber/30 bg-amber-tint text-amber", TriangleAlert],
   progress: ["border-transparent bg-indigo-tint font-semibold text-indigo", LoaderCircle],
   info: ["border-transparent bg-surface-subtle text-muted-foreground", Info],
 } as const;
@@ -106,13 +115,18 @@ const NOTICE_TONE = {
 export function Notice({
   tone,
   children,
+  className,
   ...props
 }: { tone: keyof typeof NOTICE_TONE } & ComponentPropsWithoutRef<"div">) {
-  const [className, Icon] = NOTICE_TONE[tone];
+  const [color, Icon] = NOTICE_TONE[tone];
   return (
     <div
       {...props}
-      className={cn("flex items-center gap-2.5 rounded-sm border px-3 py-2 text-[13px]", className)}
+      className={cn(
+        "flex items-center gap-2.5 rounded-sm border px-3 py-2 text-[13px]",
+        color,
+        className,
+      )}
     >
       <Icon
         aria-hidden

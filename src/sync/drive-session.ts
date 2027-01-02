@@ -14,7 +14,7 @@ import { createMemberSync, type MemberSync } from "./member-sync";
 
 // ログイン中の利用者が使う、端末とDriveの保存先と、メンバーとの接続。ブラウザーだけで使う。
 
-const folderName = "Roadmapper";
+export const folderName = "Roadmapper";
 // ログアウトの前に、残りの変更の保存を待つ上限。
 const lastSaveMs = 5_000;
 

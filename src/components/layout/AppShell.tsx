@@ -36,6 +36,7 @@ export function AppShell({
   project,
   roadmap,
   trail,
+  saveStatus,
   children,
 }: {
   workspace: Named;
@@ -43,11 +44,18 @@ export function AppShell({
   roadmap?: Named;
   view?: View;
   trail: ReactNode[];
+  saveStatus?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="app-shell flex h-dvh flex-col">
-      <AppHeader trail={trail} workspace={workspace} project={project} roadmap={roadmap} />
+      <AppHeader
+        trail={trail}
+        workspace={workspace}
+        project={project}
+        roadmap={roadmap}
+        saveStatus={saveStatus}
+      />
       <div className="app-content flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {children}
       </div>
@@ -61,11 +69,14 @@ export function AppHeader({
   workspace,
   project,
   roadmap,
+  saveStatus,
 }: {
   trail: ReactNode[];
   workspace?: Named;
   project?: Named;
   roadmap?: Named;
+  // 開いている文書の保存と共有の状態。
+  saveStatus?: ReactNode;
 }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const workspaces = useListWorkspaces();
@@ -184,6 +195,7 @@ export function AppHeader({
             })}
           </ol>
         </nav>
+        {saveStatus}
         <RoadmapSwitcher
           workspace={selectedWorkspace}
           project={selectedProject}
