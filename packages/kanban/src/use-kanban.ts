@@ -45,6 +45,8 @@ export type KanbanFailure<ColumnId extends string, E = unknown> = {
 export type Kanban<Item, ColumnId extends string, E = unknown> = {
   columns: KanbanColumn<Item, ColumnId>[];
   moving: boolean;
+  // useKanban に渡した disabled。
+  disabled: boolean;
   draggingId: string | null;
   failure: KanbanFailure<ColumnId, E> | null;
   move: (move: KanbanMove<ColumnId>) => Promise<void>;
@@ -59,7 +61,8 @@ const attempt = <E>(run: () => unknown): Effect.Effect<void, E> => {
   try {
     result = run();
   } catch (error) {
-    return Effect.fail(error as E);
+    // Effect を返す前の例外は、型 E の失敗ではないため、defect にする。
+    return Effect.die(error);
   }
   if (Effect.isEffect(result)) return result as Effect.Effect<void, E>;
   const pending = Promise.resolve(result);
@@ -156,6 +159,7 @@ export const useKanban = <Item, ColumnId extends string, E = unknown>(
       },
     })),
     moving,
+    disabled,
     draggingId,
     failure,
     move,
