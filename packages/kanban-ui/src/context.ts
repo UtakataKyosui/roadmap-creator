@@ -8,6 +8,8 @@ export type KanbanContextValue = {
   labels: KanbanLabels;
   // 移動中か disabled で、次の移動を受け付けない。
   locked: boolean;
+  // ドラッグ中。画面は仮の並びで、そこから位置を数えると違う場所へ送るため、ボタンは受け付けない。
+  dragging: boolean;
   itemLabel: (itemId: string) => string;
   columnTitle: (columnId: string) => string;
   // 画面に出している並び（ドラッグ中と保存中は移動後）での、列の枚数。
