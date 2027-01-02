@@ -134,6 +134,25 @@ describe("保存", () => {
     expect(reopened.getStatus().problem).toBeUndefined();
   });
 
+  test("別のタブが端末に残した変更を取り込んだら、Driveに保存できるまで未保存と示す", async () => {
+    const network = offline();
+    const { add } = await savedDevice(network.client);
+    const other = await open({ client: network.client });
+    await settled(other);
+    network.setConnected(false);
+    add("別のタブ");
+    await until(() => opened[0].getStatus().device === "saved");
+
+    void other.sync();
+    await problem(other, "unavailable");
+    expect(names(other)).toEqual(["別のタブ"]);
+    expect(other.getStatus().unsaved).toBe(true);
+
+    network.setConnected(true);
+    await settled(other);
+    expect(other.getStatus().problem).toBeUndefined();
+  });
+
   test("2台がオフラインで別々に変えても、つながると両方に両方の変更が残る", async () => {
     const network = offline();
     const { sync: first, add } = await savedDevice(network.client);
