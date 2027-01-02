@@ -11,12 +11,14 @@ export class DeviceNotClearedError extends Error {
 /**
  * 確認したときより未保存の文書が多いため、端末の内容を消していない。数を示して確認し直す。
  * leftは、ログアウトか連携の解除そのものは済んでいるか。応答を待つ間に変更が増えるとtrueになる。
+ * keptは、変更がすべて端末に残っているか。falseなら、ページを移ると失われる。
  */
 export class UnsavedChangesError extends Error {
   readonly _tag = "UnsavedChangesError";
   constructor(
     readonly count: number,
     readonly left: boolean,
+    readonly kept: boolean,
   ) {
     super("保存していない変更があります");
   }
@@ -47,11 +49,16 @@ const sessionOf = (userId: string): Promise<DriveSession | undefined> =>
 export const countUnsavedDocuments = async (userId: string) =>
   (await (await sessionOf(userId))?.countUnsaved()) ?? 0;
 
+/** 未保存の変更が、すべて端末に残っているか。falseなら、ページを移ると失われる。 */
+export const areUnsavedChangesKept = async (userId: string) =>
+  (await (await sessionOf(userId))?.isKept()) ?? true;
+
 const clearAfter = async (userId: string, acknowledged: number, leave: () => Promise<unknown>) => {
   const session = await sessionOf(userId);
   // 確認を出している間にも、別のタブで変更が増えることがある。
   const count = (await session?.countUnsaved()) ?? 0;
-  if (count > acknowledged) throw new UnsavedChangesError(count, false);
+  const isKept = async () => (await session?.isKept()) ?? true;
+  if (count > acknowledged) throw new UnsavedChangesError(count, false, await isKept());
   // 先に抜ける。失敗したら、何も消さずに使い続けられる。
   await leave();
   let added: number;
@@ -63,7 +70,7 @@ const clearAfter = async (userId: string, acknowledged: number, leave: () => Pro
     throw new DeviceNotClearedError("端末の内容を消せませんでした", { cause });
   }
   // 応答を待つ間に増えた変更は残し、保存も続ける。
-  if (added > 0) throw new UnsavedChangesError(added, true);
+  if (added > 0) throw new UnsavedChangesError(added, true, await isKept());
   forgetDriveSession();
 };
 
