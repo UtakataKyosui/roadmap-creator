@@ -139,13 +139,29 @@ describe("設定での連携と解除", () => {
 
   test("確認した後に未保存の変更が増えたら、解除せずに、もう一度確認する", async () => {
     const dialog = await start();
-    vi.mocked(disconnectAndClear).mockRejectedValueOnce(new UnsavedChangesError(1));
+    vi.mocked(disconnectAndClear).mockRejectedValueOnce(new UnsavedChangesError(1, false));
     await click("解除する");
     expect(await alertText()).toContain("まだ解除していません");
     expect(dialog.textContent).toContain("1件");
     await click("変更を捨てて解除");
     await screen.findByText("連携していません");
     expect(disconnectAndClear).toHaveBeenLastCalledWith(devUser.id, 1);
+  });
+
+  test("解除の途中で変更が増えたら、解除済みと示し、残すか捨てるかを選べる", async () => {
+    const dialog = await start();
+    vi.mocked(disconnectAndClear).mockImplementationOnce(async () => {
+      status = "disconnected";
+      throw new UnsavedChangesError(1, true);
+    });
+    await click("解除する");
+    expect(await alertText()).toContain("連携は解除しました");
+    await screen.findByText("連携していません");
+    expect(dialog.textContent).toContain("連携し直したときに保存を再開します");
+    expect(screen.getByRole("button", { name: "変更を捨てる" })).toBeDefined();
+    await click("残す");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(disconnectAndClear).toHaveBeenCalledOnce();
   });
 
   test("端末の内容を確かめられなければ、確認を出さずに知らせる", async () => {

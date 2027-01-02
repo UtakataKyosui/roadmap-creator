@@ -8,10 +8,16 @@ export class DeviceNotClearedError extends Error {
   readonly _tag = "DeviceNotClearedError";
 }
 
-/** 確認したときより未保存の文書が多いため、まだ何もしていない。数を示して確認し直す。 */
+/**
+ * 確認したときより未保存の文書が多いため、端末の内容を消していない。数を示して確認し直す。
+ * leftは、ログアウトか連携の解除そのものは済んでいるか。応答を待つ間に変更が増えるとtrueになる。
+ */
 export class UnsavedChangesError extends Error {
   readonly _tag = "UnsavedChangesError";
-  constructor(readonly count: number) {
+  constructor(
+    readonly count: number,
+    readonly left: boolean,
+  ) {
     super("保存していない変更があります");
   }
 }
@@ -45,16 +51,20 @@ const clearAfter = async (userId: string, acknowledged: number, leave: () => Pro
   const session = await sessionOf(userId);
   // 確認を出している間にも、別のタブで変更が増えることがある。
   const count = (await session?.countUnsaved()) ?? 0;
-  if (count > acknowledged) throw new UnsavedChangesError(count);
+  if (count > acknowledged) throw new UnsavedChangesError(count, false);
   // 先に抜ける。失敗したら、何も消さずに使い続けられる。
   await leave();
+  let added: number;
   try {
-    await session?.destroy();
+    added = (await session?.destroy(acknowledged)) ?? 0;
   } catch (cause) {
-    throw new DeviceNotClearedError("端末の内容を消せませんでした", { cause });
-  } finally {
+    await session?.close();
     forgetDriveSession();
+    throw new DeviceNotClearedError("端末の内容を消せませんでした", { cause });
   }
+  // 応答を待つ間に増えた変更は残し、保存も続ける。
+  if (added > 0) throw new UnsavedChangesError(added, true);
+  forgetDriveSession();
 };
 
 /**

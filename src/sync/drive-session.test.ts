@@ -1,7 +1,7 @@
 import { Effect, Result } from "effect";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import type * as Y from "yjs";
+import { encodeStateAsUpdate, type Doc } from "yjs";
 import { authClient } from "@/api/auth-client";
 import { createRoadmap } from "@roadmapper/domain/document/edit";
 import { createPersonalDocument } from "@roadmapper/domain/document/format";
@@ -35,6 +35,8 @@ let connected: boolean;
 let revoked: boolean;
 let tokenRequests: number;
 let disconnects: number;
+/** 解除の応答を待つ間に起きること。 */
+let whileDisconnecting: () => Promise<void>;
 let page: EventTarget;
 
 beforeEach(() => {
@@ -46,6 +48,7 @@ beforeEach(() => {
   revoked = false;
   tokenRequests = 0;
   disconnects = 0;
+  whileDisconnecting = async () => {};
   page = Object.assign(new EventTarget(), { visibilityState: "visible" });
   vi.stubGlobal(
     "window",
@@ -56,6 +59,7 @@ beforeEach(() => {
     if (!connected) throw new TypeError("断");
     if (input === "/api/me/drive-connection") {
       disconnects += 1;
+      await whileDisconnecting();
       return new Response(null, { status: 204 });
     }
     if (input !== "/api/me/drive-connection/access-token") return drive.fetch(input, init);
@@ -271,6 +275,57 @@ describe("確認した後に増えた未保存の変更", () => {
   });
 });
 
+describe("応答を待つ間に増えた未保存の変更", () => {
+  /** 別のタブが、変更を端末だけに保存して閉じる。 */
+  const editInOtherTab = async () => {
+    const store = await Effect.runPromise(openDeviceStore(userId));
+    const key = (await Effect.runPromise(store.documents))[0]!;
+    const { doc, projectId } = createDocument();
+    createRoadmap(doc, owner, projectId, { name: "別のタブ" });
+    await Effect.runPromise(store.append(key, new Uint8Array(encodeStateAsUpdate(doc))));
+    store.close();
+  };
+  const leaves = [
+    ["ログアウト", signOutAndClear],
+    ["連携の解除", disconnectAndClear],
+  ] as const;
+  const during = (run: () => Promise<void>) => {
+    whileDisconnecting = run;
+    vi.mocked(authClient.signOut).mockImplementation(async () => {
+      await run();
+      return { data: { success: true }, error: null };
+    });
+  };
+  const kept = { _tag: "UnsavedChangesError", count: 1, left: true };
+
+  test.each(leaves)("%s: 別のタブの変更を消さずに残し、確認した後に消す", async (_name, leave) => {
+    await openSaved();
+    during(editInOtherTab);
+    await expect(finish(leave(userId, 0))).rejects.toMatchObject(kept);
+    const store = await finish(Effect.runPromise(openDeviceStore(userId)));
+    expect(await finish(Effect.runPromise(store.documents))).toHaveLength(1);
+    store.close();
+
+    during(async () => {});
+    connected = true;
+    revoked = true;
+    await finish(leave(userId, 1));
+    expect((await reopen()).getStatus().empty).toBe(true);
+  });
+
+  test.each(leaves)("%s: このタブの変更も残し、続けて保存できる", async (_name, leave) => {
+    const { add, sync } = await openSaved();
+    during(async () => {
+      revoked = true;
+      add("応答待ち");
+    });
+    await expect(finish(leave(userId, 0))).rejects.toMatchObject(kept);
+    revoked = false;
+    await finish(sync.sync());
+    expect(sync.getStatus()).toMatchObject({ unsaved: false, device: "saved" });
+  });
+});
+
 describe("別のタブでの消去", () => {
   class Socket {
     static readonly OPEN = 1;
@@ -299,7 +354,7 @@ describe("別のタブでの消去", () => {
     leave();
     const before = drive.requests.length;
     const other = await finish(Effect.runPromise(openDeviceStore(userId)));
-    await finish(Effect.runPromise(other.clear));
+    await finish(Effect.runPromise(other.clear()));
     await advance(1_000);
     // 編集しなくても、端末に残っていると示さない。
     expect(sync.getStatus().device).toBe("failed");
@@ -322,13 +377,37 @@ describe("別のタブでの消去", () => {
     const { add } = await openSaved();
     revoked = true;
     const other = await finish(Effect.runPromise(openDeviceStore(userId)));
-    await finish(Effect.runPromise(other.clear));
+    await finish(Effect.runPromise(other.clear()));
     await advance(1_000);
     expect(await finish(countUnsavedDocuments(userId))).toBe(0);
     add("消去後");
     expect(await finish(countUnsavedDocuments(userId))).toBe(1);
     await finish(signOutAndClear(userId, 1));
     expect(authClient.signOut).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    ["ログアウト", signOutAndClear],
+    ["連携の解除", disconnectAndClear],
+  ])("%s: 別のタブが作り直した保存先も、未保存を数えてから消し、知らせる", async (_name, leave) => {
+    await openSaved();
+    const before = await finish(Effect.runPromise(openDeviceStore(userId)));
+    await finish(Effect.runPromise(before.clear()));
+    await advance(1_000);
+
+    // 別のタブでログインし直し、文書を開く。
+    const onCleared = vi.fn();
+    const other = await finish(Effect.runPromise(openDeviceStore(userId, onCleared)));
+    const update = new Uint8Array(encodeStateAsUpdate(createDocument().doc));
+    await finish(Effect.runPromise(other.append("workspace-other", update)));
+
+    expect(await finish(countUnsavedDocuments(userId))).toBe(1);
+    await expect(finish(leave(userId, 0))).rejects.toMatchObject({ count: 1, left: false });
+    await finish(leave(userId, 1));
+    await until(() => onCleared.mock.calls.length === 1);
+    const store = await finish(Effect.runPromise(openDeviceStore(userId)));
+    expect(await finish(Effect.runPromise(store.documents))).toEqual([]);
+    store.close();
   });
 
   test("取得の途中で捨てた許可は、使わせない", async () => {
@@ -345,7 +424,7 @@ describe("別のタブでの消去", () => {
 
 describe("開いたままの読み直し", () => {
   /** 別の端末で開き、変更をDriveに保存する。 */
-  const editElsewhere = async (target: DocumentTarget, edit: (doc: Y.Doc) => void) => {
+  const editElsewhere = async (target: DocumentTarget, edit: (doc: Doc) => void) => {
     const here = indexedDB;
     switchDevice(new IDBFactory());
     const store = await finish(Effect.runPromise(openDeviceStore(userId)));
