@@ -1,9 +1,9 @@
 import handler from "@tanstack/react-start/server-entry";
 import { DurableObject } from "cloudflare:workers";
-import { ping, pong } from "./relay/protocol";
+import { ping, pong, type CloseReason } from "./relay/protocol";
 import { database } from "./server/database";
 import { connectToRelay, readVisitor, relayTarget } from "./server/relay-entry";
-import { createRelayRoom, findAccess } from "./server/relay-room";
+import { closeWith, createRelayRoom, findAccess } from "./server/relay-room";
 
 // Workerの入口（void.config.tsのmain）。中継への接続だけを先に受け、ほかは画面とAPIに任せる。
 
@@ -58,6 +58,13 @@ export class WorkspaceRelay extends DurableObject<Cloudflare.Env> {
   }
 }
 
+const refuse = (reason: CloseReason) => {
+  const { 0: client, 1: server } = new WebSocketPair();
+  server.accept();
+  closeWith(server, reason);
+  return new Response(null, { status: 101, webSocket: client });
+};
+
 export default {
   ...handler,
   fetch: (...args: Parameters<ExportedHandlerFetchHandler<Cloudflare.Env>>) => {
@@ -65,8 +72,12 @@ export default {
     const workspaceId = relayTarget(request);
     if (workspaceId === undefined)
       return handler.fetch(...(args as unknown as Parameters<typeof handler.fetch>));
-    return connectToRelay(database, request, workspaceId, (relayRequest) =>
-      env.WORKSPACE_RELAY.getByName(workspaceId).fetch(relayRequest),
+    return connectToRelay(
+      database,
+      request,
+      workspaceId,
+      (relayRequest) => env.WORKSPACE_RELAY.getByName(workspaceId).fetch(relayRequest),
+      refuse,
     );
   },
 };
