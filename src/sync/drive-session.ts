@@ -82,7 +82,18 @@ const openSession = async (userId: string) => {
       .filter(([, document]) => document.getStatus().unsaved && isCounted(document))
       .map(([key]) => key);
 
+  // 端末にも残せていない変更は、このページだけが持つ。
+  const onlyInMemory = () => unsavedKeys((opened) => opened.getStatus().device !== "saved");
+  const flushToDevice = () =>
+    Promise.all([...documents.values()].map((opened) => opened.flushToDevice()));
+  // Googleの画面への移動や再読み込みで失わせないよう、ブラウザーの確認を出す。
+  const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (onlyInMemory().length > 0) event.preventDefault();
+  };
+  window.addEventListener("beforeunload", onBeforeUnload);
+
   const stop = async () => {
+    window.removeEventListener("beforeunload", onBeforeUnload);
     window.removeEventListener("online", syncAll);
     document.removeEventListener("visibilitychange", onVisible);
     clearInterval(refresh);
@@ -90,7 +101,7 @@ const openSession = async (userId: string) => {
     members.clear();
     for (const opened of documents.values()) opened.close();
     // 途中の書き込みが、後から届かないようにする。
-    await Promise.all([...documents.values()].map((opened) => opened.flushToDevice()));
+    await flushToDevice();
     documents.clear();
     tokens.clear();
   };
@@ -146,21 +157,32 @@ const openSession = async (userId: string) => {
       return new Set([...unsavedKeys(), ...stored]).size;
     },
 
+    /** 未保存の変更が、すべて端末に残っているか。偽なら、ページを移ると失われる。 */
+    isKept: async () => {
+      await flushToDevice();
+      return onlyInMemory().length === 0;
+    },
+
     /**
      * 保存をやめ、端末の内容と短期の許可を消す。
      * 未保存の文書がacknowledgedより多ければ、消さずに使い続け、その数を返す。消したら0を返す。
      */
     destroy: async (acknowledged: number) => {
-      await Promise.all([...documents.values()].map((opened) => opened.flushToDevice()));
+      await flushToDevice();
       let unsaved = 0;
       const isAccepted = (stored: string[]) => {
-        const inMemory = unsavedKeys((opened) => opened.getStatus().device !== "saved");
-        unsaved = new Set([...inMemory, ...stored]).size;
+        unsaved = new Set([...onlyInMemory(), ...stored]).size;
         return unsaved <= acknowledged;
       };
       tokens.clear();
-      const done = await withCurrentStore((current) => runPromise(current.clear(isAccepted)));
-      if (!done) return unsaved;
+      try {
+        const done = await withCurrentStore((current) => runPromise(current.clear(isAccepted)));
+        if (!done) return unsaved;
+      } catch (error) {
+        // 端末を読み書きできなくても、確認していない変更は捨てない。
+        if (!isAccepted([])) return unsaved;
+        throw error;
+      }
       await stop();
       return 0;
     },
