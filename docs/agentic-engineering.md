@@ -43,7 +43,7 @@ pnpm tla -help
 
 使い分けの理由は状態の数。tla-ts は TypeScript で書けるが1スレッドで、40万状態ほどで1分近くかかる。並びを扱うモデルは100万状態を超えるため、TLA+ で書いて sTLA+（ネイティブ版の TLC、数秒）で調べる。sTLA+ は npm にないので、[`scripts/stla.mjs`](../scripts/stla.mjs) が版と sha256 を固定して GitHub Releases から取得し、`node_modules/.cache` に置く。Linux（glibc 2.34 以上）と macOS だけに対応し、ほかの環境では失敗する。
 
-カード4枚、3列の大きい範囲は、変更が大きいときに手で実行する（1分ほど）。
+カード4枚、3列の大きい範囲は、変更が大きいときに手で実行する（1分ほど）。状態が約1,000万になるため、「保存はいつか終わる」などの性質は、ふだんの範囲だけで調べる。
 
 ```sh
 node scripts/stla.mjs packages/kanban/model/KanbanBoard.tla -config KanbanBoard.big.cfg
