@@ -132,6 +132,11 @@ export const createMemberConnection = ({
       retries = 0;
       connect();
     },
+    /** いまの接続を切ってつなぎ直し、入口でログインとメンバーかを確かめ直させる。 */
+    restart: () => {
+      if (stopped || !socket) return;
+      disconnect();
+    },
     send: (frame: Uint8Array<ArrayBuffer>) => {
       if (welcomedAt !== undefined && socket?.readyState === WebSocket.OPEN) socket.send(frame);
     },

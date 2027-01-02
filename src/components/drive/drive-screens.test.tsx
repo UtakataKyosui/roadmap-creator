@@ -260,7 +260,7 @@ describe("ワークスペースから外されたとき", () => {
       });
       expect(
         screen.getByText(
-          `「${name}」は開けません。これまでに同期した内容は、あなたのGoogle Driveに残っています。共有していなかった変更は、他のメンバーには届きません。`,
+          `「${name}」は開けません。あなたのGoogle Driveに保存できた内容は、そのまま残っています。共有していなかった変更は、他のメンバーには届きません。`,
         ),
       ).toBeDefined();
       const link = screen.getByRole("link", { name: "ワークスペースの一覧へ" });

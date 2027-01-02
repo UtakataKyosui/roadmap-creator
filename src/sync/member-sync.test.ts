@@ -419,3 +419,65 @@ describe("メンバーとの同期", () => {
     expect(a.sync.getStatus().problem).toBeUndefined();
   });
 });
+
+describe("共有の記録を読むまで", () => {
+  test("共有済みと示さず、記録があれば読んだ後に共有済みにする", async () => {
+    const drive = createFakeDrive();
+    const device = new IDBFactory();
+    const { doc } = createDocument();
+    const first = await open(ownerId, { initial: doc, device, drive });
+    await finish(
+      Effect.runPromise(
+        first.store.setShared(workspaceId, new Uint8Array(Y.encodeSnapshot(Y.snapshot(doc)))),
+      ),
+    );
+    await finish(first.sync.flushToDevice());
+    first.close();
+
+    // 中継につながらないので、共有済みかは記録だけで決まる。
+    online = false;
+    switchDevice(device);
+    const store = await finish(Effect.runPromise(openDeviceStore(ownerId)));
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const client = fakeClient(drive);
+    const sync = createDocumentSync({
+      target,
+      client,
+      store,
+      folder: client.ensureFolder("Roadmapper"),
+      exclusive: (_, run) => run(),
+    });
+    const member = createMemberSync({
+      sync,
+      userId: ownerId,
+      store: {
+        ...store,
+        getShared: (id) => Effect.promise(() => gate).pipe(Effect.andThen(store.getShared(id))),
+      },
+    });
+    opened.push({
+      close: () => {
+        member.close();
+        sync.close();
+      },
+    });
+    await finish(sync.ready);
+    await advance(1_000);
+    expect(member.getStatus().unshared).toBe(true);
+    release();
+    await until(() => !member.getStatus().unshared);
+  });
+});
+
+describe("つなぎ直し", () => {
+  test("いまの接続を切り、改めてつなぐ", async () => {
+    const first = await open(ownerId, { initial: createDocument().doc });
+    await until(() => first.member.getStatus().connection === "connected");
+    const socket = first.socket();
+    first.member.restart();
+    expect(socket.readyState).toBe(3);
+    await until(() => first.socket() !== socket);
+    await until(() => first.member.getStatus().connection === "connected");
+  });
+});
