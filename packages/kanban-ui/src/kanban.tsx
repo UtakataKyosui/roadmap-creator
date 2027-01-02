@@ -77,6 +77,7 @@ export function Kanban<Item, ColumnId extends string>({
   const active = useRef(false);
   // 移動を指示してから描き直すまでの、次の指示を止める印。
   const sending = useRef(false);
+  const wasLocked = useRef(false);
   // 一度表示した題名。カードが消えた後の読み上げと失敗の表示で使う。
   const knownLabels = useRef(new Map<string, string>());
   for (const column of board.columns) {
@@ -199,6 +200,14 @@ export function Kanban<Item, ColumnId extends string>({
   };
 
   useLayoutEffect(() => {
+    // ドラッグ中に仮の位置を消すか戻したら、いまの位置を伝え直す。
+    if (wasLocked.current !== locked) {
+      wasLocked.current = locked;
+      if (preview && locate(columns, preview.itemId, getItemId)) {
+        setAnnouncement(describe(labels.movedTo, preview.itemId));
+      }
+    }
+
     // 移動が終わったか、無視されたら、指示した移動を捨てる。残すと、後の保存中に表示してしまう。
     if (!board.moving) {
       if (sent) {
