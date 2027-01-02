@@ -6,7 +6,7 @@ import {
 } from "@roadmapper/api-contract/zod/tasks/tasks.zod";
 import { z } from "zod";
 
-// AI向けのタスクのツール（画面のWebMCPと、サーバーのリモートMCP）が共用する入力と応答。
+// AI向けのタスクのツール（画面のWebMCP）の入力と応答。
 // 入力は契約のZodスキーマから作り、知らない項目は黙って捨てずに拒否する。
 // 並べ替え（before/afterTaskId）は受け付けない。
 export const ListTasksToolInput = ListTasksQueryParams.strict();

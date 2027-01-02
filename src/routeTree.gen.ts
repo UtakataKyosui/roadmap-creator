@@ -11,20 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MyTasksRouteImport } from './routes/my-tasks'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
-import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as ApiWorkspacesRouteImport } from './routes/api/workspaces'
 import { Route as DriveCallbackRouteImport } from './routes/drive.callback'
 import { Route as DriveConnectRouteImport } from './routes/drive.connect'
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
-import { Route as OauthApproveRouteImport } from './routes/oauth.approve'
-import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
-import { Route as OauthContinueRouteImport } from './routes/oauth.continue'
-import { Route as OauthSignInRouteImport } from './routes/oauth.sign-in'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiInvitationsTokenRouteImport } from './routes/api/invitations.$token'
 import { Route as ApiMeDriveConnectionRouteImport } from './routes/api/me.drive-connection'
@@ -70,11 +64,6 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const McpRoute = McpRouteImport.update({
-  id: '/mcp',
-  path: '/mcp',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MyTasksRoute = MyTasksRouteImport.update({
   id: '/my-tasks',
   path: '/my-tasks',
@@ -88,11 +77,6 @@ const NotificationsRoute = NotificationsRouteImport.update({
 const WorkspacesRoute = WorkspacesRouteImport.update({
   id: '/workspaces',
   path: '/workspaces',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
-  id: '/.well-known/$',
-  path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMeRoute = ApiMeRouteImport.update({
@@ -118,26 +102,6 @@ const DriveConnectRoute = DriveConnectRouteImport.update({
 const InvitationsTokenRoute = InvitationsTokenRouteImport.update({
   id: '/invitations/$token',
   path: '/invitations/$token',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OauthApproveRoute = OauthApproveRouteImport.update({
-  id: '/oauth/approve',
-  path: '/oauth/approve',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OauthConsentRoute = OauthConsentRouteImport.update({
-  id: '/oauth/consent',
-  path: '/oauth/consent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OauthContinueRoute = OauthContinueRouteImport.update({
-  id: '/oauth/continue',
-  path: '/oauth/continue',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OauthSignInRoute = OauthSignInRouteImport.update({
-  id: '/oauth/sign-in',
-  path: '/oauth/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -346,20 +310,14 @@ const ApiWorkspacesWorkspaceIdRoadmapsRoadmapIdTasksTaskIdCommentsCommentIdRoute
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
-  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/drive/callback': typeof DriveCallbackRoute
   '/drive/connect': typeof DriveConnectRoute
   '/invitations/$token': typeof InvitationsTokenRoute
-  '/oauth/approve': typeof OauthApproveRoute
-  '/oauth/consent': typeof OauthConsentRoute
-  '/oauth/continue': typeof OauthContinueRoute
-  '/oauth/sign-in': typeof OauthSignInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
   '/api/me/drive-connection': typeof ApiMeDriveConnectionRouteWithChildren
@@ -398,20 +356,14 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
-  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/drive/callback': typeof DriveCallbackRoute
   '/drive/connect': typeof DriveConnectRoute
   '/invitations/$token': typeof InvitationsTokenRoute
-  '/oauth/approve': typeof OauthApproveRoute
-  '/oauth/consent': typeof OauthConsentRoute
-  '/oauth/continue': typeof OauthContinueRoute
-  '/oauth/sign-in': typeof OauthSignInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
   '/api/me/drive-connection': typeof ApiMeDriveConnectionRouteWithChildren
@@ -450,20 +402,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/mcp': typeof McpRoute
   '/my-tasks': typeof MyTasksRoute
   '/notifications': typeof NotificationsRoute
   '/workspaces': typeof WorkspacesRoute
-  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/api/workspaces': typeof ApiWorkspacesRouteWithChildren
   '/drive/callback': typeof DriveCallbackRoute
   '/drive/connect': typeof DriveConnectRoute
   '/invitations/$token': typeof InvitationsTokenRoute
-  '/oauth/approve': typeof OauthApproveRoute
-  '/oauth/consent': typeof OauthConsentRoute
-  '/oauth/continue': typeof OauthContinueRoute
-  '/oauth/sign-in': typeof OauthSignInRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/invitations/$token': typeof ApiInvitationsTokenRouteWithChildren
   '/api/me/drive-connection': typeof ApiMeDriveConnectionRouteWithChildren
@@ -504,20 +450,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
-    | '/mcp'
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
-    | '/.well-known/$'
     | '/api/me'
     | '/api/workspaces'
     | '/drive/callback'
     | '/drive/connect'
     | '/invitations/$token'
-    | '/oauth/approve'
-    | '/oauth/consent'
-    | '/oauth/continue'
-    | '/oauth/sign-in'
     | '/api/auth/$'
     | '/api/invitations/$token'
     | '/api/me/drive-connection'
@@ -556,20 +496,14 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
-    | '/mcp'
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
-    | '/.well-known/$'
     | '/api/me'
     | '/api/workspaces'
     | '/drive/callback'
     | '/drive/connect'
     | '/invitations/$token'
-    | '/oauth/approve'
-    | '/oauth/consent'
-    | '/oauth/continue'
-    | '/oauth/sign-in'
     | '/api/auth/$'
     | '/api/invitations/$token'
     | '/api/me/drive-connection'
@@ -607,20 +541,14 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/login'
-    | '/mcp'
     | '/my-tasks'
     | '/notifications'
     | '/workspaces'
-    | '/.well-known/$'
     | '/api/me'
     | '/api/workspaces'
     | '/drive/callback'
     | '/drive/connect'
     | '/invitations/$token'
-    | '/oauth/approve'
-    | '/oauth/consent'
-    | '/oauth/continue'
-    | '/oauth/sign-in'
     | '/api/auth/$'
     | '/api/invitations/$token'
     | '/api/me/drive-connection'
@@ -660,20 +588,14 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
-  McpRoute: typeof McpRoute
   MyTasksRoute: typeof MyTasksRoute
   NotificationsRoute: typeof NotificationsRoute
   WorkspacesRoute: typeof WorkspacesRoute
-  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiMeRoute: typeof ApiMeRouteWithChildren
   ApiWorkspacesRoute: typeof ApiWorkspacesRouteWithChildren
   DriveCallbackRoute: typeof DriveCallbackRoute
   DriveConnectRoute: typeof DriveConnectRoute
   InvitationsTokenRoute: typeof InvitationsTokenRoute
-  OauthApproveRoute: typeof OauthApproveRoute
-  OauthConsentRoute: typeof OauthConsentRoute
-  OauthContinueRoute: typeof OauthContinueRoute
-  OauthSignInRoute: typeof OauthSignInRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiInvitationsTokenRoute: typeof ApiInvitationsTokenRouteWithChildren
   WWorkspaceIdMembersRoute: typeof WWorkspaceIdMembersRoute
@@ -697,13 +619,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/mcp': {
-      id: '/mcp'
-      path: '/mcp'
-      fullPath: '/mcp'
-      preLoaderRoute: typeof McpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/my-tasks': {
       id: '/my-tasks'
       path: '/my-tasks'
@@ -723,13 +638,6 @@ declare module '@tanstack/react-router' {
       path: '/workspaces'
       fullPath: '/workspaces'
       preLoaderRoute: typeof WorkspacesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.well-known/$': {
-      id: '/.well-known/$'
-      path: '/.well-known/$'
-      fullPath: '/.well-known/$'
-      preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/me': {
@@ -765,34 +673,6 @@ declare module '@tanstack/react-router' {
       path: '/invitations/$token'
       fullPath: '/invitations/$token'
       preLoaderRoute: typeof InvitationsTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oauth/approve': {
-      id: '/oauth/approve'
-      path: '/oauth/approve'
-      fullPath: '/oauth/approve'
-      preLoaderRoute: typeof OauthApproveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oauth/consent': {
-      id: '/oauth/consent'
-      path: '/oauth/consent'
-      fullPath: '/oauth/consent'
-      preLoaderRoute: typeof OauthConsentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oauth/continue': {
-      id: '/oauth/continue'
-      path: '/oauth/continue'
-      fullPath: '/oauth/continue'
-      preLoaderRoute: typeof OauthContinueRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oauth/sign-in': {
-      id: '/oauth/sign-in'
-      path: '/oauth/sign-in'
-      fullPath: '/oauth/sign-in'
-      preLoaderRoute: typeof OauthSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -1319,20 +1199,14 @@ const WWorkspaceIdPProjectIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
-  McpRoute: McpRoute,
   MyTasksRoute: MyTasksRoute,
   NotificationsRoute: NotificationsRoute,
   WorkspacesRoute: WorkspacesRoute,
-  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiMeRoute: ApiMeRouteWithChildren,
   ApiWorkspacesRoute: ApiWorkspacesRouteWithChildren,
   DriveCallbackRoute: DriveCallbackRoute,
   DriveConnectRoute: DriveConnectRoute,
   InvitationsTokenRoute: InvitationsTokenRoute,
-  OauthApproveRoute: OauthApproveRoute,
-  OauthConsentRoute: OauthConsentRoute,
-  OauthContinueRoute: OauthContinueRoute,
-  OauthSignInRoute: OauthSignInRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiInvitationsTokenRoute: ApiInvitationsTokenRouteWithChildren,
   WWorkspaceIdMembersRoute: WWorkspaceIdMembersRoute,

@@ -544,6 +544,15 @@ describe("タスクの更新", () => {
     expect(after).toMatchObject({ title: "先に更新", labelIds: [labelA], version: 2 });
   });
 
+  test("古いversionなら、日付が今の値に合わなくても409", async () => {
+    const task = await makeTask({ title: "t" });
+    const update = (version: number, patch: object) =>
+      updateTask(db, userId, workspaceId, roadmapId, task.id, { version, ...patch });
+    await update(1, { dueDate: "2026-01-10" });
+    expect(await status(update(1, { startDate: "2026-02-01" }))).toBe(409);
+    expect(await status(update(2, { startDate: "2026-02-01" }))).toBe(422);
+  });
+
   test("存在しないタスクは404", async () => {
     expect(
       await status(updateTask(db, userId, workspaceId, roadmapId, missingId, { version: 1 })),

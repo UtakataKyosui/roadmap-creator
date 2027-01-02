@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { handleAuthRequest } from "@/server/auth-handler";
 
-// Better Authのエンドポイント（Googleへの遷移、コールバック、セッション取得、ログアウト、OAuthの認可とトークン）。
+// Better Authのエンドポイント（Googleへの遷移、コールバック、セッション取得、ログアウト）。
 export const Route = createFileRoute("/api/auth/$")({
   server: {
     handlers: {
