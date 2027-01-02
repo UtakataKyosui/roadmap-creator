@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from "@testing-library/dom";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { eq } from "drizzle-orm";
 import { act, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { TaskBoard } from "@/components/task/TaskBoard";
-import { createTask } from "@/server/tasks";
+import { roadmapTasksOptions } from "@/api/roadmap-tasks";
+import { createTask, updateTask } from "@/server/tasks";
 import { createTestDb, seedTestDb } from "@/server/testing/test-db";
 import { connectApi, renderPage } from "@/testing/ui-harness";
 import { memberships, tasks } from "../../../db/schema";
@@ -91,10 +93,13 @@ afterEach(() => {
 const add = (title: string, status: "todo" | "in_progress" = "todo") =>
   createTask(db, userId, workspaceId, roadmapId, { title, status, priority: "medium" });
 
+let client: QueryClient;
+const Page = () => {
+  client = useQueryClient();
+  return <TaskBoard scope={{ workspaceId, roadmapId }} initialToday="2026-01-01" />;
+};
 const render = async () => {
-  const page = await renderPage(() => (
-    <TaskBoard scope={{ workspaceId, roadmapId }} initialToday="2026-01-01" />
-  ));
+  const page = await renderPage(Page);
   unmount = page.unmount;
 };
 
@@ -353,6 +358,32 @@ describe("移動中と失敗", () => {
     await waitFor(() => expect(announced()).toBe("「丙」を未着手の2番目へ移動しました。"));
     expect(titles("未着手")).toEqual(["甲", "丙", "乙"]);
     expect(screen.queryByRole("alert")?.textContent ?? "").not.toContain("保存できませんでした");
+  });
+
+  test("応答を待つ間に届いた新しい内容を、保存の応答で古い内容に戻さない", async () => {
+    const { b, c } = await setup();
+    const send = globalThis.fetch;
+    intercept = async (patch) => {
+      const response = await patch();
+      // 応答が届く前に、別の人が動かし、その内容を再取得する。
+      await updateTask(db, userId, workspaceId, roadmapId, c.id, {
+        version: 2,
+        status: "todo",
+        beforeTaskId: b.id,
+        afterTaskId: null,
+      });
+      await client.refetchQueries(roadmapTasksOptions(workspaceId, roadmapId));
+      // 保存の後の再取得は失敗する。
+      vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+        init.method === "GET" && input.includes("/tasks?")
+          ? Promise.resolve(new Response("{}", { status: 404 }))
+          : send(input, init),
+      );
+      return response;
+    };
+    await userEvent.click(button("「丙」を上へ"));
+    await saved();
+    expect(titles("未着手")).toEqual(["甲", "乙", "丙"]);
   });
 
   test("成功した移動は、再取得を待つ間も、再取得の後も、元の並びに戻らない", async () => {

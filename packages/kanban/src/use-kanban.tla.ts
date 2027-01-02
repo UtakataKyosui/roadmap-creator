@@ -130,7 +130,8 @@ export const receive = () => {
   lastResult = answer;
   if (answer === "error") {
     failure = target;
-  } else {
+  } else if (shownVersion < writtenVersion) {
+    // 応答を待つ間に、より新しい内容を読んでいれば、そちらを残す。
     shownAt = target;
     shownVersion = writtenVersion;
   }

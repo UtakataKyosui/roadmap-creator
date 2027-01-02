@@ -146,8 +146,9 @@ export function TaskBoard({
         catch: (error) => error as ErrorType<unknown>,
       });
       // 再取得を待つ間や、再取得に失敗した場合にも、保存前の並びに戻らないようにする。
+      // 応答を待つ間に、より新しい内容を読んでいれば、そちらを残す。
       client.setQueryData(queryOptions.queryKey, (current) =>
-        current?.map((t) => (t.id === data.id ? data : t)),
+        current?.map((t) => (t.id === data.id && t.version < data.version ? data : t)),
       );
     });
 
