@@ -15,22 +15,26 @@ export function useSignOut(redirect?: string) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
-  const [unsaved, setUnsaved] = useState(0);
+  const [unsaved, setUnsaved] = useState<UnsavedChangesError>();
   // 確認している間はボタンが無効になりフォーカスが外れるため、やめたときに戻す先を覚える。
   const trigger = useRef<HTMLElement>(null);
+
+  const leave = async () => {
+    clearUserCache(queryClient);
+    await router.navigate({ to: "/login", search: { redirect }, replace: true });
+  };
 
   const run = async (acknowledged: number) => {
     if (!user) return;
     setPending(true);
     setFailure(undefined);
-    setUnsaved(0);
+    setUnsaved(undefined);
     const resumeAgentTools = endAgentSession();
     try {
       await signOutAndClear(user.id, acknowledged);
-      clearUserCache(queryClient);
-      await router.navigate({ to: "/login", search: { redirect }, replace: true });
+      await leave();
     } catch (error) {
-      if (error instanceof UnsavedChangesError) return setUnsaved(error.count);
+      if (error instanceof UnsavedChangesError) return setUnsaved(error);
       setFailure(
         error instanceof DeviceNotClearedError
           ? "端末に保存した内容を消せませんでした。もう一度ログアウトしてください。"
@@ -50,26 +54,31 @@ export function useSignOut(redirect?: string) {
     },
     pending,
     failure,
-    confirm:
-      unsaved > 0 ? (
-        <UnsavedConfirm
-          count={unsaved}
-          onCancel={() => {
-            setUnsaved(0);
-            keepFocus(() => trigger.current);
-          }}
-          onConfirm={() => void run(unsaved)}
-        />
-      ) : null,
+    confirm: unsaved ? (
+      <UnsavedConfirm
+        count={unsaved.count}
+        left={unsaved.left}
+        onCancel={() => {
+          setUnsaved(undefined);
+          // ログアウトは済んでいるので、変更を残したままログイン画面へ移る。
+          if (unsaved.left) void leave();
+          else keepFocus(() => trigger.current);
+        }}
+        onConfirm={() => void run(unsaved.count)}
+      />
+    ) : null,
   };
 }
 
 function UnsavedConfirm({
   count,
+  left,
   onCancel,
   onConfirm,
 }: {
   count: number;
+  // ログアウトは済んでいて、応答を待つ間に増えた変更が残っているか。
+  left: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -95,18 +104,22 @@ function UnsavedConfirm({
       }}
     >
       <h2 id={titleId} className="text-lg font-bold">
-        Driveに保存していない変更があります
+        {left
+          ? "ログアウトしましたが、保存していない変更が残っています"
+          : "Driveに保存していない変更があります"}
       </h2>
       <p id={messageId} className="mt-2 text-sm text-muted-foreground">
-        {count}件のデータに、Google
-        Driveへ保存していない変更があります。ログアウトするとこの端末から消え、元に戻せません。
+        {count}件のデータに、Google Driveへ保存していない変更があります。
+        {left
+          ? "ログアウトの途中で増えたため、まだ消していません。同じアカウントでもう一度ログインすると、保存を再開します。"
+          : "ログアウトするとこの端末から消え、元に戻せません。"}
       </p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" size="lg" onClick={onCancel}>
-          ログアウトしない
+          {left ? "残してログイン画面へ" : "ログアウトしない"}
         </Button>
         <Button type="button" variant="destructive" size="lg" onClick={onConfirm}>
-          変更を捨ててログアウト
+          {left ? "変更を捨てる" : "変更を捨ててログアウト"}
         </Button>
       </div>
     </dialog>
