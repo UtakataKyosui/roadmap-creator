@@ -230,6 +230,14 @@ export const createDriveAccessToken = (
       );
       if (refreshToken === undefined) return yield* requireReconnect;
       return yield* refreshAccessToken(config.google, refreshToken).pipe(
+        // 待っている間に解除されていれば、渡さない。
+        Effect.tap(() =>
+          serverEffect(() => findConnection(db, userId)).pipe(
+            Effect.flatMap((latest) =>
+              latest?.refreshToken ? Effect.void : Effect.fail(driveNotConnected()),
+            ),
+          ),
+        ),
         Effect.map((token) => ({ userId, ...token })),
         Effect.catchTags({
           GoogleGrantRejectedError: () => requireReconnect,

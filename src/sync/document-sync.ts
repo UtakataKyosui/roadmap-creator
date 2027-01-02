@@ -213,10 +213,12 @@ export const createDocumentSync = ({
 
   const syncWithDrive = Effect.gen(function* () {
     // 別のタブの変更も一緒に保存する。端末から読めなくても、手元の内容は保存する。
-    yield* Effect.ignore(pullFromDevice);
+    const pulled = yield* Effect.result(pullFromDevice);
     const saved = yield* store.getSaved(key).pipe(Effect.orElseSucceed(() => undefined));
     // 取り込んだ変更がDriveにまだなければ、この後の通信に失敗しても「保存済み」と示さない。
-    if (!isSavedToDrive(stateOf(doc), saved)) setStatus({ unsaved: true });
+    if (Result.isSuccess(pulled) && !isSavedToDrive(stateOf(doc), saved)) {
+      setStatus({ unsaved: true });
+    }
     let snapshot: Uint8Array<ArrayBuffer> | undefined;
     let bytes = 0;
     const file = yield* syncFile({

@@ -3,7 +3,7 @@ import type * as Y from "yjs";
 import { createDriveClient } from "@roadmapper/google-drive/client";
 import { runPromise } from "@/lib/effect";
 import { createAccessTokenSource } from "./access-token";
-import { isSavedToDrive, openDeviceStore, type DeviceStore } from "./device-store";
+import { isSavedToDrive, openDeviceStore } from "./device-store";
 import {
   createDocumentSync,
   documentKey,
@@ -17,11 +17,17 @@ import { createMemberSync, type MemberSync } from "./member-sync";
 export const folderName = "Roadmapper";
 // ログアウトの前に、残りの変更の保存を待つ上限。
 const lastSaveMs = 5_000;
+// 開いたままでも別の端末の変更が届くよう読み直す。Driveを呼びすぎないよう、間隔は空ける。
+const refreshMs = 5 * 60_000;
 
 const exclusive = <A>(name: string, run: () => Promise<A>): Promise<A> =>
   navigator.locks ? navigator.locks.request(name, run) : run();
 
-const openSession = (userId: string, store: DeviceStore) => {
+const openSession = async (userId: string) => {
+  let onCleared = () => {};
+  // 消された後は、ログアウトした端末に内容を残さないよう、保存先を開き直さない。
+  let cleared = false;
+  const store = await runPromise(openDeviceStore(userId, () => onCleared()));
   const tokens = createAccessTokenSource(userId);
   const client = createDriveClient({ getAccessToken: tokens.getAccessToken });
   // 複数の文書を同時に初めて保存しても、フォルダーは1つにする。
@@ -40,10 +46,28 @@ const openSession = (userId: string, store: DeviceStore) => {
   };
   window.addEventListener("online", syncAll);
   document.addEventListener("visibilitychange", onVisible);
+  // 利用者の操作を待つ失敗は繰り返さない。unavailableは、文書ごとの再試行に任せる。
+  const refresh = setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    for (const opened of documents.values()) {
+      const { problem } = opened.getStatus();
+      if (problem === undefined || problem === "incomplete") void opened.sync();
+    }
+  }, refreshMs);
+
+  // 別のタブのログアウトや連携の解除。手元の許可は使わず、サーバーに確かめ直して画面に示す。
+  // 文書を閉じると表示が「保存済み」のまま固まるので、開いたままにする。
+  onCleared = () => {
+    cleared = true;
+    tokens.clear();
+    for (const opened of documents.values()) void opened.sync();
+    for (const member of members.values()) member.restart();
+  };
 
   const stop = async () => {
     window.removeEventListener("online", syncAll);
     document.removeEventListener("visibilitychange", onVisible);
+    clearInterval(refresh);
     for (const member of members.values()) member.close();
     members.clear();
     for (const opened of documents.values()) opened.close();
@@ -103,6 +127,7 @@ const openSession = (userId: string, store: DeviceStore) => {
       const unsaved = new Set(
         [...documents].filter(([, { getStatus }]) => getStatus().unsaved).map(([key]) => key),
       );
+      if (cleared) return unsaved.size;
       const stored = await runPromise(
         Effect.gen(function* () {
           const keys = yield* store.documents;
@@ -121,7 +146,7 @@ const openSession = (userId: string, store: DeviceStore) => {
     /** 保存をやめ、端末の内容と短期の許可を消す。 */
     destroy: async () => {
       await stop();
-      await runPromise(store.clear);
+      if (!cleared) await runPromise(store.clear);
     },
 
     /** 保存をやめる。端末の内容は残す。 */
@@ -132,7 +157,7 @@ const openSession = (userId: string, store: DeviceStore) => {
   };
 };
 
-export type DriveSession = ReturnType<typeof openSession>;
+export type DriveSession = Awaited<ReturnType<typeof openSession>>;
 
 let current: { userId: string; session: Promise<DriveSession> } | undefined;
 
@@ -141,7 +166,7 @@ export const openDriveSession = (userId: string): Promise<DriveSession> => {
   if (current?.userId === userId) return current.session;
   // ログアウトを通らずに利用者が替わった。前の人の内容は端末に残し、同期だけを止める。
   void current?.session.then((previous) => previous.close()).catch(() => {});
-  const session = runPromise(openDeviceStore(userId)).then((store) => openSession(userId, store));
+  const session = openSession(userId);
   const opened = { userId, session };
   current = opened;
   session.catch(() => {
