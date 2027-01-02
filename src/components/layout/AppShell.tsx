@@ -11,20 +11,17 @@ import {
   Building2,
   Users,
 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState, type ReactNode } from "react";
-import { signOut as signOutSession } from "@/api/auth-client";
-import { clearUserCache } from "@/api/cache";
+import { Fragment, type ReactNode } from "react";
 import { useListNotifications } from "@/api/generated/endpoints/notifications/notifications";
 import { useListRoadmaps } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { useListWorkspaces } from "@/api/generated/endpoints/workspaces/workspaces";
 import { useListProjects } from "@/api/generated/endpoints/projects/projects";
-import { endAgentSession } from "@/webmcp/screen-state";
 import { Avatar } from "@roadmapper/ui/task/Avatar";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import type { View } from "@roadmapper/domain/breadcrumb";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { Brand } from "./Brand";
+import { useSignOut } from "./SignOut";
 
 type Named = { id: string; name: string; archivedAt?: string | null };
 
@@ -39,6 +36,7 @@ export function AppShell({
   project,
   roadmap,
   trail,
+  saveStatus,
   children,
 }: {
   workspace: Named;
@@ -46,11 +44,18 @@ export function AppShell({
   roadmap?: Named;
   view?: View;
   trail: ReactNode[];
+  saveStatus?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="app-shell flex h-dvh flex-col">
-      <AppHeader trail={trail} workspace={workspace} project={project} roadmap={roadmap} />
+      <AppHeader
+        trail={trail}
+        workspace={workspace}
+        project={project}
+        roadmap={roadmap}
+        saveStatus={saveStatus}
+      />
       <div className="app-content flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {children}
       </div>
@@ -64,11 +69,14 @@ export function AppHeader({
   workspace,
   project,
   roadmap,
+  saveStatus,
 }: {
   trail: ReactNode[];
   workspace?: Named;
   project?: Named;
   roadmap?: Named;
+  // 開いている文書の保存と共有の状態。
+  saveStatus?: ReactNode;
 }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const workspaces = useListWorkspaces();
@@ -187,6 +195,7 @@ export function AppHeader({
             })}
           </ol>
         </nav>
+        {saveStatus}
         <RoadmapSwitcher
           workspace={selectedWorkspace}
           project={selectedProject}
@@ -221,36 +230,18 @@ function NotificationBell() {
   );
 }
 
-// ログイン中の利用者とログアウト。ログアウト後は利用者のキャッシュを破棄してログイン画面へ戻る。
+// ログイン中の利用者とログアウト。
 function UserMenu({ workspace, project }: { workspace?: Named; project?: Named }) {
   const { user } = useRouteContext({ from: "__root__" });
-  const queryClient = useQueryClient();
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const { signOut, pending, failure, confirm } = useSignOut();
   if (!user) return null;
-
-  const signOut = async () => {
-    setPending(true);
-    setFailed(false);
-    const resumeAgentTools = endAgentSession();
-    try {
-      await signOutSession();
-      clearUserCache(queryClient);
-      await router.navigate({ to: "/login", replace: true });
-    } catch {
-      setFailed(true);
-    } finally {
-      resumeAgentTools();
-      setPending(false);
-    }
-  };
 
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {failed && (
+      {confirm}
+      {failure && (
         <span role="alert" className="text-xs text-danger">
-          ログアウトできませんでした
+          {failure}
         </span>
       )}
       {workspace ? (

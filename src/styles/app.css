@@ -178,6 +178,7 @@
   margin-left: auto;
 }
 .header-context {
+  position: relative;
   display: flex;
   min-height: 48px;
   align-items: center;
@@ -332,6 +333,12 @@
   }
   .header-roadmap-select {
     width: 168px;
+  }
+  .header-context:has(.save-status) {
+    gap: 10px;
+  }
+  .header-context:has(.save-status) .header-roadmap-select {
+    width: 124px;
   }
   .timeline-table {
     --task-col: 148px;

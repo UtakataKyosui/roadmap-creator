@@ -16,6 +16,8 @@ tla-ts、react-tla、OpenSpec、AEL の用途とコマンドは [`docs/agentic-e
 
 Claude Code で開くと有効になる Mod と、起動前に必要な `PATH` の設定は [`docs/claude-mods.md`](docs/claude-mods.md) を参照。
 
+Codex に PR のレビューを頼む方法と観点は [`docs/code-review.md`](docs/code-review.md) を参照。
+
 コーディングエージェント向けの Skill の一覧と更新手順は [`docs/agent-skills.md`](docs/agent-skills.md) を参照。
 
 ## API 契約
@@ -75,5 +77,13 @@ Claude などのAIから、画面を開かずにロードマップを参照し�
 ## パッケージ境界
 
 ルートがアプリ本体です。`packages/api-contract` は生成された型と Zod、`packages/domain` は純粋なロジック、`packages/ui` は表示部品を持ちます。依存は API 契約 → domain → UI → アプリの順に利用され、逆方向の参照を lint と `ael:check`（相対パスの import）で禁止します。各パッケージは非公開で、TypeScript ソースを直接 export します。
+
+`packages/domain/src/document` は、各自の Google Drive に保存する文書（Yjs）の形式と操作です。画面からはまだ使っていません（[設計](openspec/changes/sync-workspaces-with-google-drive/design.md)）。
+
+`packages/google-drive` は Google Drive のファイルの読み書きと同期だけを担い、ほかのパッケージには依存しません。アプリからは `src/sync` が使い、文書を端末と Drive に保存し、同時に開いているメンバーと揃えます（中継は `src/worker.ts`）。画面はまだ切り替えておらず、いま動くのはログアウト時の未保存の確認と消去だけです。使い方は [パッケージの README](packages/google-drive/README.md) を参照してください。
+
+`packages/kanban` はカンバンの移動（列の並び、ドラッグ、失敗と再試行）を担う、見た目を持たない React フックです。移動の実行には Effect を使います。ほかのパッケージには依存せず、タスクやロードマップを知らないので、npm に公開できる形にしています（まだ公開していません）。使い方は [パッケージの README](packages/kanban/README.md) を参照してください。
+
+`packages/kanban-ui` は、その見た目とドラッグ（dnd-kit）を担う shadcn/ui の部品で、ルートの `registry.json` から shadcn CLI で配ります。`packages/ui` の `Button` と `cn` だけを使い（レジストリでは利用側のものに置き換わります）、アプリの内容は知りません。画面ではまだ使っていません。詳しくは [パッケージの README](packages/kanban-ui/README.md) を参照してください。
 
 移動と import の再適用、PR のマージ順は [workspace 移行手順](docs/workspace-migration.md) を参照してください。

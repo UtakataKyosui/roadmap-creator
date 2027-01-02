@@ -372,6 +372,16 @@ export const authVerifications = sqliteTable(
   (t) => [index("auth_verifications_identifier_idx").on(t.identifier)],
 );
 
+// Google Driveの連携。行がなければ未連携。ログイン用のアカウントのトークンとは別に持つ。
+export const driveConnections = sqliteTable("drive_connections", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  // BETTER_AUTH_SECRETで暗号化した更新トークン。Googleに拒否されたらnullにし、再連携を求める。
+  refreshToken: text("refresh_token"),
+  ...timestamps,
+});
+
 // 以下は外部のMCPクライアントにログインを提供するOAuthのテーブル（src/server/better-auth.ts のjwtとmcpプラグイン）。
 // 列の名前はプラグインのスキーマに合わせる。配列とJSONは、Better Authが文字列にして保存する。
 const authDate = (name: string) => integer(name, { mode: "timestamp_ms" });

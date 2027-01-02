@@ -298,6 +298,8 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 | 開発 | `http://localhost:3000/api/auth/callback/google` |
 | 本番 | `${API_ORIGIN}/api/auth/callback/google`         |
 
+Drive の連携には `${API_ORIGIN}/drive/callback` も登録する（[設定手順](./deployment.md#google-driveの連携)）。
+
 開発の値は `.env`、本番は `void secret put BETTER_AUTH_SECRET` などで設定する。
 
 ### データ
@@ -321,6 +323,34 @@ Google Cloud Console で OAuth クライアント（ウェブアプリケーシ�
 | キャンセル・失敗 | 認証の失敗は `/login?error=<コード>` に戻り、アカウントは作られない。文言は画面側で決め、再試行できる              |
 | ログアウト       | `signOut` の後に QueryClient のキャッシュを破棄して `/login` へ移る                                                |
 | セッション失効   | 保護 API が 401 を返すとキャッシュを破棄し、現在の画面を戻り先にして `/login` へ移る                               |
+
+### Google Drive の連携
+
+内容を各自の Google Drive に保存する構成（[設計](../openspec/changes/sync-workspaces-with-google-drive/design.md)）の準備。画面の部品（`src/components/drive/`）はあるが、アプリからはまだ使わない。処理は `src/server/drive-connection.ts`、Google への要求は `src/server/google-oauth.ts`。
+
+| 入口                                         | 内容                                                                                |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `POST /drive/connect`                        | フォームの `returnTo` を戻り先として、Google の許可画面へ移す                       |
+| `GET /drive/callback`                        | 許可を確かめて保存し、結果を `drive` クエリに付けて戻る                             |
+| `GET /api/me/drive-connection`               | 状態（`disconnected`、`connected`、`reconnect_required`）                           |
+| `DELETE /api/me/drive-connection`            | 預かった許可を消す。Drive のファイルと Google 側の許可は残る                        |
+| `POST /api/me/drive-connection/access-token` | 短期のトークンと残りの秒数。未連携か許可の取り消しは 409、Google に届かなければ 503 |
+
+- 求める権限は `openid` と `drive.file` だけ。ログインと同じ Google アカウントで、`drive.file` が許可されたときにだけ保存する。
+- `state` は `auth_verifications` にハッシュで置き、10 分で切れる。始めたセッションでだけ、一度だけ使える。
+- 更新トークンは `drive_connections` に暗号化して置き、ブラウザーにもログにも出さない。
+- `drive` クエリの値は `connected`、`denied`（許可しなかった）、`permission_missing`（Drive の権限を外した）、`wrong_account`、`expired`（最初からやり直す）、`failed`。
+
+### メンバー間の中継（WebSocket）
+
+同時に開いているメンバーの間で、文書の変更を中継する（[設計](../openspec/changes/sync-workspaces-with-google-drive/design.md)の決定5）。画面からはまだ使わない。
+
+- 入口は `/api/workspaces/{id}/relay`。TanStack Start のルートは WebSocket の応答を返せないため、`void.config.ts` の `cloudflare.main` に置いた `src/worker.ts` が先に受ける。ほかの要求はそのままアプリへ渡す。
+- ルートの共通の検査を通らないので、`src/server/relay-entry.ts` がオリジン（403）、ログイン（401）、メンバーであること（403、ワークスペースがなければ404）を確かめる。
+- ワークスペースごとの Durable Object（`WorkspaceRelay`）が `src/server/relay-room.ts` の規則で通す。閲覧者からは問い合わせだけを通す。通信の形式は `src/relay/protocol.ts`。
+- メンバーの変更・削除とワークスペースの削除の後に `notifyRelay` で知らせ、役割を確かめ直す。知らせに失敗しても元の操作は成功し、5 分ごとの確認で反映する。役割やメンバーを変える処理を足すときは、同じように知らせる。
+- 内容は D1 にも Durable Object の保存領域にも置かず、ログにも出さない。
+- 画面側は `src/sync/member-sync.ts`。中継の規則と合わせたテストは `src/sync/member-sync.test.ts`、手順のモデルは `pnpm tla:check` で検査する。
 
 ### 外部のアプリへのログインの提供（OAuth）
 

@@ -1,8 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { signOut } from "@/api/auth-client";
-import { clearUserCache } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
   useAcceptInvitation,
@@ -12,6 +10,7 @@ import { getListProjectsQueryOptions } from "@/api/generated/endpoints/projects/
 import { getListRoadmapsQueryOptions } from "@/api/generated/endpoints/roadmaps/roadmaps";
 import { ApiError } from "@/api/http";
 import { BrandedPanel } from "@/components/layout/Brand";
+import { useSignOut } from "@/components/layout/SignOut";
 import { ErrorState, LoadingState, Notice } from "@/components/state/StateViews";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { findFirstRoadmap } from "@roadmapper/domain/first-roadmap";
@@ -26,11 +25,10 @@ const unusable = {
 export function InvitationAcceptPage({ token, userEmail }: { token: string; userEmail: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const router = useRouter();
   const preview = useGetInvitationPreview(token, { query: { retry: false } });
   const accept = useAcceptInvitation();
-  const [switching, setSwitching] = useState(false);
-  const [switchFailed, setSwitchFailed] = useState(false);
+  // 別のアカウントでログインし直す。ログイン後はこの画面へ戻る。
+  const switching = useSignOut(`/invitations/${token}`);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<unknown>();
   const data = preview.data?.status === 200 ? preview.data.data : undefined;
@@ -71,25 +69,6 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
     }
   };
 
-  // 別のアカウントでログインし直す。ログイン後はこの画面へ戻る。
-  const switchAccount = async () => {
-    setSwitching(true);
-    setSwitchFailed(false);
-    try {
-      await signOut();
-      clearUserCache(queryClient);
-      await router.navigate({
-        to: "/login",
-        search: { redirect: `/invitations/${token}` },
-        replace: true,
-      });
-    } catch {
-      setSwitchFailed(true);
-    } finally {
-      setSwitching(false);
-    }
-  };
-
   const acceptError = joinError;
   const unverified = acceptError instanceof ApiError && acceptError.code === "email_not_verified";
   const reason =
@@ -103,12 +82,13 @@ export function InvitationAcceptPage({ token, userEmail }: { token: string; user
 
   const switchButton = (label: string) => (
     <>
-      {switchFailed && (
+      {switching.confirm}
+      {switching.failure && (
         <Notice tone="error" role="alert">
-          ログアウトできませんでした。もう一度お試しください。
+          {switching.failure}
         </Notice>
       )}
-      <Button size="lg" disabled={switching} onClick={() => void switchAccount()}>
+      <Button size="lg" disabled={switching.pending} onClick={switching.signOut}>
         {label}
       </Button>
     </>

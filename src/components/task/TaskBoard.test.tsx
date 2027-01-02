@@ -1,0 +1,294 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
+import userEvent from "@testing-library/user-event";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { TaskBoard } from "@/components/task/TaskBoard";
+import { createTask } from "@/server/tasks";
+import { createTestDb, seedTestDb } from "@/server/testing/test-db";
+import { connectApi, renderPage } from "@/testing/ui-harness";
+import { memberships, tasks } from "../../../db/schema";
+import { devFixtures } from "../../../db/dev-fixtures";
+
+// ボードの移動（ドラッグ、上下のボタン、ステータスのメニュー）の振る舞いを固定するテスト。
+
+const holder = vi.hoisted(() => ({ db: {} as object }));
+vi.mock("void/env", () => ({ env: {} }));
+vi.mock("void/db", () => ({
+  db: new Proxy(
+    {},
+    {
+      get: (_, key) => {
+        const value: unknown = Reflect.get(holder.db, key);
+        return typeof value === "function" ? (value.bind(holder.db) as unknown) : value;
+      },
+    },
+  ),
+}));
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const { userId, workspaceId, roadmapId } = devFixtures;
+
+let db: ReturnType<typeof createTestDb>["db"];
+let disconnect: () => void;
+let unmount: (() => void) | undefined;
+// 送ったPATCH（パスのタスクIDと本文）。
+let patches: { taskId: string; body: unknown }[];
+// PATCHの応答を差し替える。1回使うと元に戻る。
+let intercept: ((send: () => Promise<Response>) => Promise<Response>) | undefined;
+
+beforeEach(async () => {
+  const testDb = createTestDb();
+  seedTestDb(testDb.sqlite);
+  db = testDb.db;
+  holder.db = db;
+  disconnect = await connectApi();
+  patches = [];
+  intercept = undefined;
+  const send = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) => {
+    if (init.method !== "PATCH") return send(input, init);
+    patches.push({
+      taskId: input.split("/").at(-1)!,
+      body: JSON.parse(init.body as string) as unknown,
+    });
+    const respond = intercept;
+    intercept = undefined;
+    return respond ? respond(() => send(input, init)) : send(input, init);
+  });
+});
+
+afterEach(() => {
+  unmount?.();
+  unmount = undefined;
+  disconnect();
+});
+
+const add = (title: string, status: "todo" | "in_progress" = "todo") =>
+  createTask(db, userId, workspaceId, roadmapId, { title, status, priority: "medium" });
+
+const render = async () => {
+  const page = await renderPage(() => (
+    <TaskBoard scope={{ workspaceId, roadmapId }} initialToday="2026-01-01" />
+  ));
+  unmount = page.unmount;
+};
+
+const column = (name: string) => screen.getByRole("region", { name });
+const titles = (name: string) =>
+  [...column(name).querySelectorAll("[data-task-title]")].map((node) => node.textContent);
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const card = (title: string) => screen.getByRole("button", { name: title }).closest("li")!;
+const handle = (title: string) => button(`「${title}」を移動`);
+const announced = () =>
+  screen.getAllByRole("status").find((node) => node.className === "sr-only")!.textContent;
+const transfer = () => ({ setData: vi.fn(), effectAllowed: "none" });
+// ドラッグの開始は、次のイベントの前に描画へ反映させる（ブラウザーでは別々のイベントになる）。
+const dragStart = async (title: string, dataTransfer = transfer()) => {
+  fireEvent.dragStart(handle(title), { dataTransfer });
+  await new Promise((resolve) => setTimeout(resolve));
+};
+const saved = () => waitFor(() => expect(screen.queryByText("移動を保存中…")).toBeNull());
+
+const setup = async () => {
+  const a = await add("甲");
+  const b = await add("乙");
+  const c = await add("丙");
+  const d = await add("丁", "in_progress");
+  await render();
+  await screen.findByRole("button", { name: "甲" });
+  return { a, b, c, d };
+};
+
+describe("ボタンとメニューでの移動", () => {
+  test("上下のボタンで並べ替え、結果を読み上げて同じボタンへフォーカスを戻す", async () => {
+    const { a, b, c } = await setup();
+    await userEvent.click(button("「丙」を上へ"));
+    await waitFor(() => expect(announced()).toBe("「丙」を未着手の2番目へ移動しました。"));
+    await saved();
+    expect(titles("未着手")).toEqual(["甲", "丙", "乙"]);
+    expect(patches).toEqual([
+      {
+        taskId: c.id,
+        body: { version: 1, status: "todo", beforeTaskId: a.id, afterTaskId: b.id },
+      },
+    ]);
+    await waitFor(() => expect(document.activeElement).toBe(button("「丙」を上へ")));
+
+    await userEvent.click(button("「甲」を下へ"));
+    await waitFor(() => expect(announced()).toBe("「甲」を未着手の2番目へ移動しました。"));
+    await saved();
+    expect(titles("未着手")).toEqual(["丙", "甲", "乙"]);
+    expect(patches[1]).toEqual({
+      taskId: a.id,
+      body: { version: 1, status: "todo", beforeTaskId: c.id, afterTaskId: b.id },
+    });
+    await waitFor(() => expect(document.activeElement).toBe(button("「甲」を下へ")));
+  });
+
+  test("端では何も送らない", async () => {
+    await setup();
+    expect(button("「甲」を上へ").getAttribute("aria-disabled")).toBe("true");
+    expect(button("「丙」を下へ").getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(button("「甲」を上へ"));
+    await userEvent.click(button("「丙」を下へ"));
+    expect(patches).toEqual([]);
+  });
+
+  test("ステータスのメニューで、移動先の列の末尾へ移す", async () => {
+    const { a, d } = await setup();
+    await userEvent.click(button("「甲」のステータス：未着手"));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: "進行中" }));
+    await waitFor(() => expect(announced()).toBe("「甲」を進行中の2番目へ移動しました。"));
+    await saved();
+    expect(titles("進行中")).toEqual(["丁", "甲"]);
+    expect(patches).toEqual([
+      {
+        taskId: a.id,
+        body: { version: 1, status: "in_progress", beforeTaskId: d.id, afterTaskId: null },
+      },
+    ]);
+    await waitFor(() => expect(document.activeElement).toBe(button("「甲」のステータス：進行中")));
+  });
+});
+
+describe("ドラッグでの移動", () => {
+  test("列に落とすと末尾へ移す", async () => {
+    const { a, d } = await setup();
+    const dataTransfer = transfer();
+    await dragStart("甲", dataTransfer);
+    expect(dataTransfer.setData).toHaveBeenCalledWith("text/plain", a.id);
+    expect(dataTransfer.effectAllowed).toBe("move");
+    expect(card("甲").querySelector("article")!.className).toContain("opacity-50");
+    expect(fireEvent.dragOver(column("進行中"))).toBe(false);
+    expect(fireEvent.drop(column("進行中"))).toBe(false);
+    await waitFor(() => expect(announced()).toBe("「甲」を進行中の2番目へ移動しました。"));
+    await saved();
+    expect(card("甲").querySelector("article")!.className).not.toContain("opacity-50");
+    expect(patches).toEqual([
+      {
+        taskId: a.id,
+        body: { version: 1, status: "in_progress", beforeTaskId: d.id, afterTaskId: null },
+      },
+    ]);
+  });
+
+  test("カードに落とすと、そのカードの位置へ移す", async () => {
+    const { a, b, c } = await setup();
+    await dragStart("丙");
+    expect(fireEvent.dragOver(card("乙"))).toBe(false);
+    fireEvent.drop(card("乙"));
+    await waitFor(() => expect(announced()).toBe("「丙」を未着手の2番目へ移動しました。"));
+    await saved();
+    expect(patches).toEqual([
+      {
+        taskId: c.id,
+        body: { version: 1, status: "todo", beforeTaskId: a.id, afterTaskId: b.id },
+      },
+    ]);
+  });
+
+  test("自分自身に落としても、ドラッグを終えた後に落としても、何もしない", async () => {
+    await setup();
+    await dragStart("甲");
+    expect(fireEvent.drop(card("甲"))).toBe(false);
+    fireEvent.dragEnd(handle("甲"));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(fireEvent.dragOver(column("進行中"))).toBe(true);
+    fireEvent.drop(column("進行中"));
+    fireEvent.drop(card("丁"));
+    expect(patches).toEqual([]);
+  });
+});
+
+describe("移動中と失敗", () => {
+  test("移動中は次の移動を受け付けない", async () => {
+    await setup();
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    intercept = async (send) => {
+      await waiting;
+      return send();
+    };
+    await userEvent.click(button("「丙」を上へ"));
+    await screen.findByText("移動を保存中…");
+    // 応答を待つ間も、移動後の並びを表示する。
+    expect(titles("未着手")).toEqual(["甲", "丙", "乙"]);
+    expect(button("「甲」を下へ").getAttribute("aria-disabled")).toBe("true");
+    expect(handle("甲").disabled).toBe(true);
+    expect(handle("甲").getAttribute("draggable")).toBe("false");
+    await userEvent.click(button("「甲」を下へ"));
+    await dragStart("甲");
+    expect(fireEvent.dragOver(column("進行中"))).toBe(true);
+    fireEvent.drop(column("進行中"));
+    await userEvent.click(within(column("未着手")).getByRole("button", { name: "ステップを追加" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(patches).toHaveLength(1);
+
+    release();
+    await saved();
+    expect(handle("甲").disabled).toBe(false);
+    expect(handle("甲").getAttribute("draggable")).toBe("true");
+  });
+
+  test("失敗したら元の並びに戻し、再試行は最新の一覧から移動先を決める", async () => {
+    const { b, c } = await setup();
+    let latest = "";
+    intercept = async () => {
+      // 応答の前に、他の利用者が列の末尾に追加する。
+      await db.delete(tasks).where(eq(tasks.title, "甲"));
+      latest = (await add("戊")).id;
+      return new Response("{}", { status: 500 });
+    };
+    await userEvent.click(button("「丙」を上へ"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("サーバーでエラーが発生しました。");
+    await saved();
+    await waitFor(() => expect(titles("未着手")).toEqual(["乙", "丙", "戊"]));
+    expect(announced()).toBe("");
+    await waitFor(() => expect(document.activeElement).toBe(button("「丙」を上へ")));
+
+    await userEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(announced()).toBe("「丙」を未着手の2番目へ移動しました。"));
+    await saved();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(patches[1]).toEqual({
+      taskId: c.id,
+      body: { version: 1, status: "todo", beforeTaskId: b.id, afterTaskId: latest },
+    });
+  });
+
+  test("消えたタスクの再試行は、何も送らずに失敗の表示を消す", async () => {
+    await setup();
+    intercept = async () => {
+      await db.delete(tasks).where(eq(tasks.title, "丙"));
+      return new Response("{}", { status: 500 });
+    };
+    await userEvent.click(button("「丙」を上へ"));
+    const alert = await screen.findByRole("alert");
+    await saved();
+    await waitFor(() => expect(titles("未着手")).toEqual(["甲", "乙"]));
+    await userEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await saved();
+    expect(patches).toHaveLength(1);
+  });
+});
+
+test("閲覧者には、移動の操作を出さない", async () => {
+  await add("甲");
+  await db.update(memberships).set({ role: "viewer" }).where(eq(memberships.userId, userId));
+  await render();
+  await screen.findByRole("button", { name: "甲" });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "「甲」を下へ" })).toBeNull());
+  expect(screen.queryByRole("button", { name: /ステータス：/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "ステップを追加" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "「甲」を移動" })).toBeNull();
+  const hidden = document.querySelector<HTMLButtonElement>('[aria-label="「甲」を移動"]')!;
+  expect([hidden.hidden, hidden.disabled, hidden.getAttribute("draggable")]).toEqual([
+    true,
+    true,
+    null,
+  ]);
+});

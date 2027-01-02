@@ -24,6 +24,8 @@ tags:
     description: ログイン中のユーザー自身のプロフィール。
   - name: Notifications
     description: ログイン中のユーザー宛てのアプリ内通知と、その受け取り設定。
+  - name: Drive
+    description: ログイン中のユーザー自身のGoogle Driveの連携。連携の開始は画面の移動で行い、ここには含めない。
   - name: MyTasks
     description: ログイン中のユーザーが担当するタスク（マイタスク）。
 security:
@@ -253,6 +255,63 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/InternalError"
+  /me/drive-connection:
+    get:
+      operationId: getDriveConnection
+      summary: Google Driveの連携の状態
+      tags: [Drive]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DriveConnection"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteDriveConnection
+      summary: Google Driveの連携を解除する
+      description: サーバーが預かる許可を消す。Driveのファイルは消さない。未連携でも成功する。
+      tags: [Drive]
+      responses:
+        "204":
+          description: No Content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/drive-connection/access-token:
+    post:
+      operationId: createDriveAccessToken
+      summary: 自分のDriveを読み書きする短期のトークンを取得する
+      description: 応答はキャッシュさせない。更新用の長期のトークンは返さない。
+      tags: [Drive]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DriveAccessToken"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: 未連携、またはGoogleが許可を取り消した。連携の操作を示す。再試行しない。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DriveNotConnectedError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: Googleに接続できない。間隔をあけて再試行する。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DriveUnavailableError"
   /me/tasks:
     get:
       operationId: listMyTasks
@@ -1399,6 +1458,29 @@ components:
           type: boolean
         taskCommented:
           type: boolean
+    DriveConnection:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: reconnect_requiredは、Googleが許可を取り消したため連携し直す必要がある状態。
+          enum: [disconnected, connected, reconnect_required]
+    DriveAccessToken:
+      type: object
+      required: [userId, accessToken, expiresIn]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: 許可の持ち主。別のタブで利用者が替わったときに、他人のDriveへ保存しないよう確かめる。
+        accessToken:
+          type: string
+          minLength: 1
+        expiresIn:
+          type: integer
+          minimum: 1
+          description: 有効期限までの秒数。
     ProfileUpdate:
       type: object
       required: [name]
@@ -2019,6 +2101,8 @@ components:
           not_found,
           version_conflict,
           validation_failed,
+          drive_not_connected,
+          drive_unavailable,
           internal,
         ]
     ErrorDetail:
@@ -2090,6 +2174,26 @@ components:
             code:
               type: string
               enum: [validation_failed]
+    DriveNotConnectedError:
+      description: 短期のトークンを出せない409の応答本文。
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [drive_not_connected]
+    DriveUnavailableError:
+      description: Googleに接続できない503の応答本文。
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [drive_unavailable]
     InternalError:
       description: 500の応答本文。
       allOf:

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "roadmapper",
+  "homepage": "https://github.com/UtakataKyosui/roadmap-creator",
+  "items": [
+    {
+      "name": "use-kanban",
+      "type": "registry:hook",
+      "title": "useKanban",
+      "description": "Headless kanban board hook: moves, double-submit lock, failure and retry. Runs the save as an Effect.",
+      "dependencies": ["effect@^4.2.2"],
+      "files": [
+        {
+          "path": "packages/kanban/src/index.ts",
+          "type": "registry:hook",
+          "target": "@hooks/kanban/index.ts"
+        },
+        {
+          "path": "packages/kanban/src/use-kanban.ts",
+          "type": "registry:hook",
+          "target": "@hooks/kanban/use-kanban.ts"
+        },
+        {
+          "path": "packages/kanban/src/items.ts",
+          "type": "registry:hook",
+          "target": "@hooks/kanban/items.ts"
+        }
+      ]
+    },
+    {
+      "name": "kanban",
+      "type": "registry:component",
+      "title": "Kanban",
+      "description": "Kanban board components with dnd-kit that wait for saves, roll back on failure and offer retry.",
+      "dependencies": [
+        "@dnd-kit/collision@^0.5.4",
+        "@dnd-kit/dom@^0.5.4",
+        "@dnd-kit/react@^0.5.4",
+        "lucide-react"
+      ],
+      "registryDependencies": ["button", "UtakataKyosui/roadmap-creator/use-kanban"],
+      "files": [
+        {
+          "path": "packages/kanban-ui/src/index.ts",
+          "type": "registry:component",
+          "target": "@components/kanban/index.ts"
+        },
+        {
+          "path": "packages/kanban-ui/src/kanban.tsx",
+          "type": "registry:component",
+          "target": "@components/kanban/kanban.tsx"
+        },
+        {
+          "path": "packages/kanban-ui/src/column.tsx",
+          "type": "registry:component",
+          "target": "@components/kanban/column.tsx"
+        },
+        {
+          "path": "packages/kanban-ui/src/card.tsx",
+          "type": "registry:component",
+          "target": "@components/kanban/card.tsx"
+        },
+        {
+          "path": "packages/kanban-ui/src/status.tsx",
+          "type": "registry:component",
+          "target": "@components/kanban/status.tsx"
+        },
+        {
+          "path": "packages/kanban-ui/src/context.ts",
+          "type": "registry:component",
+          "target": "@components/kanban/context.ts"
+        },
+        {
+          "path": "packages/kanban-ui/src/columns.ts",
+          "type": "registry:component",
+          "target": "@components/kanban/columns.ts"
+        },
+        {
+          "path": "packages/kanban-ui/src/labels.ts",
+          "type": "registry:component",
+          "target": "@components/kanban/labels.ts"
+        },
+        {
+          "path": "packages/kanban-ui/src/types.ts",
+          "type": "registry:component",
+          "target": "@components/kanban/types.ts"
+        },
+        {
+          "path": "packages/kanban-ui/registry/ui-deps.ts",
+          "type": "registry:component",
+          "target": "@components/kanban/ui-deps.ts"
+        }
+      ]
+    }
+  ]
+}

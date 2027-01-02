@@ -21,6 +21,8 @@ export default defineConfig({
   fmt: { ignorePatterns: [".agents/**", ".claude/skills/**"] },
   lint: {
     ignorePatterns: [
+      // shadcn CLI が利用側の別名に書き換えるファイル。このリポジトリでは解決できない。
+      "packages/kanban-ui/registry/**",
       "src/api/generated/**",
       "packages/api-contract/src/**",
       ".agents/**",
@@ -29,9 +31,71 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: { "vite-plus/prefer-vite-plus-imports": "error" },
     // パッケージの依存は api-contract ← domain ← ui ← アプリ の一方向に保つ。
+    // google-driveとkanbanはどのパッケージにも依存せず、アプリだけが使う。
+    // kanban-uiは、uiのButtonとcnだけを使う（レジストリでは利用側のものに置き換わる）。
     overrides: [
       {
         files: ["packages/**"],
+        rules: { "no-restricted-imports": ["error", { patterns: [appImports] }] },
+      },
+      {
+        files: ["packages/google-drive/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                appImports,
+                {
+                  regex:
+                    "^(react|react-dom|@roadmapper/(api-contract|domain|ui|kanban|kanban-ui)|@tanstack/[^/]+|void)(/.*)?$",
+                  message:
+                    "google-driveはDriveの読み書きだけを担い、画面やアプリの内容を知らない。",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["packages/kanban/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                appImports,
+                {
+                  regex: "^(@roadmapper/[^/]+|@tanstack/[^/]+|void)(/.*)?$",
+                  message: "kanbanは公開できる汎用の部品で、アプリの内容を知らない。",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["packages/kanban-ui/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                appImports,
+                {
+                  regex:
+                    "^(@roadmapper/(api-contract|domain|google-drive|kanban)|@tanstack/[^/]+|void)(/.*)?$",
+                  message:
+                    "kanban-uiは公開できる画面の部品で、アプリの内容を知らない。boardの型は自分で定義する。",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      // テストでは、本物の useKanban と組み合わせて確かめる。
+      {
+        files: ["packages/kanban-ui/**/*.test.tsx"],
         rules: { "no-restricted-imports": ["error", { patterns: [appImports] }] },
       },
       {
@@ -43,7 +107,7 @@ export default defineConfig({
               patterns: [
                 appImports,
                 {
-                  regex: "^(react|react-dom|@roadmapper/ui)(/.*)?$",
+                  regex: "^(react|react-dom|@roadmapper/(ui|google-drive|kanban|kanban-ui))(/.*)?$",
                   message: "domainは画面に依存しない純粋なロジックに限る。",
                 },
               ],
@@ -60,7 +124,7 @@ export default defineConfig({
               patterns: [
                 appImports,
                 {
-                  group: ["@tanstack/**", "void", "void/**"],
+                  group: ["@tanstack/**", "void", "void/**", "@roadmapper/google-drive/**"],
                   message:
                     "uiは表示だけを担い、ルーティング・データ取得・サーバー機能はアプリに置く。",
                 },

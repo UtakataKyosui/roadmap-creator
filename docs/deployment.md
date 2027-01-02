@@ -148,7 +148,25 @@ Workerには環境ごとに次の4件をシークレットとして登録する�
 | `GOOGLE_CLIENT_ID`     | 環境専用のOAuthクライアント                             |
 | `GOOGLE_CLIENT_SECRET` | 同上                                                    |
 
-Googleの承認済みリダイレクトURIは `<APP_URL>/api/auth/callback/google`。
+Googleの承認済みリダイレクトURIは、ログイン用の `<APP_URL>/api/auth/callback/google` と、
+Driveの連携用の `<APP_URL>/drive/callback`。
+
+### Google Driveの連携
+
+環境ごとのGoogle Cloudのプロジェクトで、一度だけ設定する。
+
+1. 「APIとサービス」→「ライブラリ」で **Google Drive API** を有効にする。
+2. 「Google Auth Platform」→「データアクセス」で、スコープに `https://www.googleapis.com/auth/drive.file` を足す。
+   Drive全体を扱う `drive` は足さない。
+3. 「クライアント」で、ログインに使うOAuthクライアントに `<APP_URL>/drive/callback` を承認済みのリダイレクトURIとして足す。
+4. 「対象」の公開ステータスを「本番環境」にする。「テスト中」では、連携が7日で切れる
+   （[公式](https://developers.google.com/identity/protocols/oauth2)）。
+
+Workerのシークレットは増えない。更新トークンは `BETTER_AUTH_SECRET` で暗号化してD1に置くため、
+この値を替えると、全員が連携し直すことになる。
+
+確認: ログインして連携し、`GET /api/me/drive-connection` が `{"status":"connected"}` を返すこと。
+連携の画面はまだない。
 
 対象環境の `void.config.ts` と `void.lock.json` をルートに置き、`vp run void connect --platform cloudflare` 済みの
 チェックアウトで1件ずつ登録する。コマンドはルートの設定のWorkerを対象にするので、Worker名を先に確認する。
@@ -170,6 +188,18 @@ prodとpreviewは別SecretsとDBを使う。秘密値をコード・Issue・ロ�
 forkのPRを `pull_request_target` で配備しない。
 同一環境はconcurrencyで直列化し、実行中ジョブをキャンセルしない。
 古いmainからの配備は拒否する。失敗時はGitHubのジョブ結果を確認し、再実行前に配備状態を見る。
+
+### メンバー間の中継（Durable Object）
+
+`void.config.ts` の `cloudflare` とlockに、`main`、`durable_objects`、`migrations` を書く。値は
+`scripts/deployment-config.mjs` の `relayConfig` と同じにし、ルートと `deploy/prod/` が揃っていることを `deployment.test.ts` が確かめる。
+
+- 配備したことのあるWorkerにクラスを足すと、Voidが `--atomic` を求めて配備を止めることがある。CDは付けないので、
+  止まったら、対象のWorkerとコミットを示して承認を得てから、`vp run void deploy --platform cloudflare --atomic` を1度だけ実行する。
+- クラスを足した配備より前の版には切り戻せない。中継だけを止めたいときは、前進する修正を配備する。
+- 配備した `migrations` は、消したり並べ替えたりしない。変更は新しい `tag` で足す。
+- 中継のURL（`/api/workspaces/*/relay`）はAccessの対象から外さない。
+- Cloudflareへの実際の配備と、Durable Objectを持つプレビュー用Workerの削除は、まだ確かめていない。
 
 ## 確認、障害、切り戻し
 

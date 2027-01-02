@@ -80,6 +80,10 @@ https://github.com/UtakataKyosui/roadmap-creator/compare/main...YOUR_BRANCH?expa
 - 文書だけの変更でも、相対リンク・サンプル・手順の整合性を確認する。
 - スクリーンショット、ログ、プロンプトからトークン・Cookie・個人情報を除く。
 
+## Codexのレビューを受ける
+
+PRは、最新のコミットでCodexのレビューを受け、指摘に対応してからマージする。依頼の手順とマージの条件は [`code-review.md`](code-review.md) を参照。
+
 ## 画面の操作テスト
 
 `src/components/main-flows.test.tsx` で、タスクの作成・編集・競合、招待の受諾、ワークスペースの削除を確かめる。`vp run test --run`（`vp run verify` とCIを含む）で一緒に動き、単独では `vp run test --run main-flows` で実行する。ブラウザーや開発サーバーは要らない。

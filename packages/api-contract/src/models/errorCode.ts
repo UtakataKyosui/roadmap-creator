@@ -15,5 +15,7 @@ export const ErrorCode = {
   not_found: "not_found",
   version_conflict: "version_conflict",
   validation_failed: "validation_failed",
+  drive_not_connected: "drive_not_connected",
+  drive_unavailable: "drive_unavailable",
   internal: "internal",
 } as const;

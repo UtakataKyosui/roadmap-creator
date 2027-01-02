@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Bell, Pencil, Users } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { cacheProfile, cacheWorkspaceName } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import {
@@ -26,6 +26,7 @@ import { keepFocus, keepFocusAfterSave } from "@/lib/keep-focus";
 import { Avatar } from "@roadmapper/ui/task/Avatar";
 import { cn } from "@roadmapper/ui/lib/utils";
 import { Button, buttonVariants } from "@roadmapper/ui/components/ui/button";
+import { Row, Section } from "./Section";
 
 type Project = { id: string; name: string };
 
@@ -100,22 +101,6 @@ export function SettingsPage({
       </main>
     </div>
   );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="rounded-lg border bg-surface p-5">
-      <h2 id={id} className="mb-3 text-base font-bold">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Row({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center justify-between gap-3">{children}</div>;
 }
 
 // 表示名などの編集を開閉する状態。閉じたら「編集」ボタンへフォーカスを戻す。

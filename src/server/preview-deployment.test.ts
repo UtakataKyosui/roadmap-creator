@@ -179,6 +179,8 @@ describe("PR preview lifecycle", () => {
     expect(result.generated).toContain(name);
     expect(result.generated).not.toContain('"vars"');
     expect(result.generated).not.toContain("API_ORIGIN");
+    expect(result.generated).toContain('"class_name": "WorkspaceRelay"');
+    expect(result.generated).toContain('"main": "./src/worker.ts"');
     const conflict = run(
       "provision-preview.mjs",
       [...responses.slice(0, 2), { path: "/d1/database", result: [{ uuid: "existing" }] }],

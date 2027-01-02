@@ -1,4 +1,12 @@
-import { CircleAlert, CloudOff, Inbox, Info, LoaderCircle, RefreshCw } from "lucide-react";
+import {
+  CircleAlert,
+  CloudOff,
+  Inbox,
+  Info,
+  LoaderCircle,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { apiErrorMessage, isRetryable } from "@/api/error-message";
 import { Button } from "@roadmapper/ui/components/ui/button";
@@ -44,16 +52,19 @@ export function EmptyState({
   description,
   action,
   icon = <Inbox />,
+  titleAs: Title = "p",
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
   icon?: ReactNode;
+  /** 画面全体がこの表示だけのときは "h1" にして、画面の見出しにする。 */
+  titleAs?: "p" | "h1";
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
       <StateIcon className="bg-indigo-tint text-indigo">{icon}</StateIcon>
-      <p className="text-base font-bold">{title}</p>
+      <Title className="text-base font-bold">{title}</Title>
       {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action}
     </div>
@@ -98,6 +109,7 @@ export function RefetchNotice({ error, onRetry }: { error: unknown; onRetry: () 
 
 const NOTICE_TONE = {
   error: ["border-danger/25 bg-danger-tint text-danger", CircleAlert],
+  warning: ["border-amber/30 bg-amber-tint text-amber", TriangleAlert],
   progress: ["border-transparent bg-indigo-tint font-semibold text-indigo", LoaderCircle],
   info: ["border-transparent bg-surface-subtle text-muted-foreground", Info],
 } as const;
@@ -106,13 +118,18 @@ const NOTICE_TONE = {
 export function Notice({
   tone,
   children,
+  className,
   ...props
 }: { tone: keyof typeof NOTICE_TONE } & ComponentPropsWithoutRef<"div">) {
-  const [className, Icon] = NOTICE_TONE[tone];
+  const [color, Icon] = NOTICE_TONE[tone];
   return (
     <div
       {...props}
-      className={cn("flex items-center gap-2.5 rounded-sm border px-3 py-2 text-[13px]", className)}
+      className={cn(
+        "flex items-center gap-2.5 rounded-sm border px-3 py-2 text-[13px]",
+        color,
+        className,
+      )}
     >
       <Icon
         aria-hidden

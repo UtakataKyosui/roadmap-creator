@@ -21,6 +21,10 @@ export const apiErrorMessage = (error: unknown) => {
         return "他のユーザーが先に更新しました。最新の内容を読み込み直してください。";
       case "validation_failed":
         return "入力内容を確認してください。";
+      case "drive_not_connected":
+        return "Google Driveと連携していません。連携してから、もう一度お試しください。";
+      case "drive_unavailable":
+        return "Googleに接続できません。時間をおいてもう一度お試しください。";
       default:
         return "サーバーでエラーが発生しました。時間をおいてもう一度お試しください。";
     }

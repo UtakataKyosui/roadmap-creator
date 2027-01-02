@@ -9,6 +9,8 @@
   "dependencies": {
     "@roadmapper/api-contract": "workspace:*",
     "effect": "^4.2.2",
+    "fractional-indexing": "^4.0.0",
+    "yjs": "^13.6.33",
     "zod": "^4.4.3"
   },
   "devDependencies": {
