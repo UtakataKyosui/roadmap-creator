@@ -17,6 +17,8 @@ export type KanbanColumnState<Item, ColumnId extends string = string> = {
 export type KanbanBoardState<Item, ColumnId extends string = string> = {
   columns: KanbanColumnState<Item, ColumnId>[];
   moving: boolean;
+  // true の間は move を受け付けない（useKanban の disabled）。
+  disabled?: boolean;
   failure: { move: KanbanMoveCommand<ColumnId>; error: unknown; defect?: boolean } | null;
   move: (move: KanbanMoveCommand<ColumnId>) => Promise<void>;
   retry: () => Promise<void>;

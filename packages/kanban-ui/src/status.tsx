@@ -15,7 +15,7 @@ export function KanbanStatus({
   // 失敗の理由や、次にできること。
   detail?: ReactNode;
 }) {
-  const { labels, itemLabel, pendingId, failure, retry } = useKanbanContext();
+  const { labels, itemLabel, locked, pendingId, failure, retry } = useKanbanContext();
   if (pendingId !== null) {
     return (
       <div
@@ -50,7 +50,14 @@ export function KanbanStatus({
         <p>{format(labels.failed, { item: itemLabel(failure.itemId) })}</p>
         {detail && <p className="text-muted-foreground">{detail}</p>}
       </div>
-      <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={retry}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="ml-auto aria-disabled:opacity-50"
+        aria-disabled={locked}
+        onClick={retry}
+      >
         <RefreshCw aria-hidden />
         {labels.retry}
       </Button>

@@ -73,17 +73,32 @@ export function Kanban<Item, ColumnId extends string>({
   const root = useRef<HTMLDivElement>(null);
   // 別の列へ移るとカードの要素が作り直されるため、戻し先のフォーカスを覚えておく。
   const focusRequest = useRef<{ itemId: string; control: string } | null>(null);
-  const wasMoving = useRef(board.moving);
+  // 掴んでから放すまで。dnd-kit の dragover は、dragend より後に届くことがある。
+  const active = useRef(false);
+  // 移動を指示してから描き直すまでの、次の指示を止める印。
+  const sending = useRef(false);
+  const wasLocked = useRef(false);
+  // 一度表示した題名。カードが消えた後の読み上げと失敗の表示で使う。
+  const knownLabels = useRef(new Map<string, string>());
+  for (const column of board.columns) {
+    for (const item of column.items) knownLabels.current.set(getItemId(item), getItemLabel(item));
+  }
 
-  const pending = board.moving ? sent : null;
-  const columns = applyMove(board.columns, preview ?? pending, getItemId);
+  const locked = board.moving || board.disabled === true || disabled;
+  // 失敗した後は、onSettled（再取得など）が終わる前でも、元の並びを出す。
+  const pending = board.moving && !board.failure ? sent : null;
+  // 保存中の移動を反映した並びに、ドラッグの仮の位置を重ねる。
+  // 掴んでいる間に受け付けなくなったら、仮の位置は出さない。
+  const columns = applyMove(
+    applyMove(board.columns, pending, getItemId),
+    locked ? null : preview,
+    getItemId,
+  );
 
-  const itemLabel = (itemId: string) => {
-    const item = board.columns
-      .flatMap((column) => column.items)
-      .find((candidate) => getItemId(candidate) === itemId);
-    return item === undefined ? itemId : getItemLabel(item);
-  };
+  const itemLabel = (itemId: string) => knownLabels.current.get(itemId) ?? itemId;
+  // 落としても移動しないか。読み上げと onDragEnd で、同じ判断をする。
+  const refused = (itemId: string, target: unknown, canceled: boolean) =>
+    canceled || !target || locked || !locate(board.columns, itemId, getItemId);
   const columnTitle = (columnId: string) => columnTitles[columnId as ColumnId] ?? columnId;
   const describe = (template: string, itemId: string, view = columns) => {
     const at = locate(view, itemId, getItemId);
@@ -95,8 +110,8 @@ export function Kanban<Item, ColumnId extends string>({
     });
   };
   // 読み上げの部品は一度だけ作り、文言は最新のものを ref から読む。
-  const latest = useRef({ labels, describe });
-  latest.current = { labels, describe };
+  const latest = useRef({ labels, describe, refused });
+  latest.current = { labels, describe, refused };
   const [accessibility] = useState(() =>
     Accessibility.configure({
       screenReaderInstructions: {
@@ -112,7 +127,7 @@ export function Kanban<Item, ColumnId extends string>({
         dragend: ({ operation: { source, target }, canceled }: DragEndEvent) =>
           source
             ? latest.current.describe(
-                canceled || !target
+                latest.current.refused(String(source.id), target, canceled)
                   ? latest.current.labels.cancelled
                   : latest.current.labels.dropped,
                 String(source.id),
@@ -123,7 +138,8 @@ export function Kanban<Item, ColumnId extends string>({
   );
 
   const send = (move: KanbanMoveCommand<ColumnId>) => {
-    if (board.moving || disabled) return;
+    if (locked || sending.current) return;
+    sending.current = true;
     setSent(move);
     setAnnouncement("");
     void board.move(move);
@@ -131,6 +147,8 @@ export function Kanban<Item, ColumnId extends string>({
 
   const onDragStart = ({ operation }: DragStartEvent) => {
     if (!operation.source) return;
+    active.current = true;
+    setPreview(null);
     setDraggingId(String(operation.source.id));
     setAnnouncement("");
     const keyboard = operation.activatorEvent instanceof KeyboardEvent;
@@ -142,6 +160,8 @@ export function Kanban<Item, ColumnId extends string>({
 
   const onDragOver = ({ operation }: DragOverEvent) => {
     const { source, target, position } = operation;
+    // 放した後に届いた dragover で仮の位置を置くと、並びが古いまま残る。
+    if (!active.current) return;
     if (!source || !target) return;
     const itemId = String(source.id);
     const view = applyMove(board.columns, previewRef.current, getItemId);
@@ -159,32 +179,47 @@ export function Kanban<Item, ColumnId extends string>({
     );
     if (!next) return;
     setPreview(next);
+    if (locked) return;
     setAnnouncement(describe(labels.movedTo, itemId, applyMove(board.columns, next, getItemId)));
   };
 
   const onDragEnd = ({ operation, canceled }: DragEndEvent) => {
     const move = previewRef.current;
+    active.current = false;
     setPreview(null);
     setDraggingId(null);
     setKeyboardDragging(false);
     setAnnouncement("");
-    // Escape と、列の外で離したときは、何も送らない。
-    if (canceled || !operation.target || !move) return;
+    // Escape、列の外で離したとき、受け付けないときは、何も送らない。
+    if (!move || refused(move.itemId, operation.target, canceled)) return;
     const from = locate(board.columns, move.itemId, getItemId);
-    if (!from || (from.columnId === move.columnId && from.index === move.index)) return;
-    send(move);
+    // 掴んでいる間にカードが減ると位置がはみ出すため、反映した後の位置で比べる。
+    const to = locate(applyMove(board.columns, move, getItemId), move.itemId, getItemId);
+    if (!from || !to || (from.columnId === to.columnId && from.index === to.index)) return;
+    send({ ...move, index: to.index });
   };
 
   useLayoutEffect(() => {
-    if (wasMoving.current && !board.moving && sent) {
-      // 指示した位置に state が並んでいるときだけ、移動したと伝える。
-      const at = locate(board.columns, sent.itemId, getItemId);
-      if (!board.failure && at?.columnId === sent.columnId && at.index === sent.index) {
-        setAnnouncement(describe(labels.saved, sent.itemId, board.columns));
+    // ドラッグ中に仮の位置を消すか戻したら、いまの位置を伝え直す。
+    if (wasLocked.current !== locked) {
+      wasLocked.current = locked;
+      if (preview && locate(columns, preview.itemId, getItemId)) {
+        setAnnouncement(describe(labels.movedTo, preview.itemId));
       }
-      setSent(null);
     }
-    wasMoving.current = board.moving;
+
+    // 移動が終わったか、無視されたら、指示した移動を捨てる。残すと、後の保存中に表示してしまう。
+    if (!board.moving) {
+      if (sent) {
+        // 指示した位置に state が並んでいるときだけ、移動したと伝える。
+        const at = locate(board.columns, sent.itemId, getItemId);
+        if (!board.failure && at?.columnId === sent.columnId && at.index === sent.index) {
+          setAnnouncement(describe(labels.saved, sent.itemId, board.columns));
+        }
+        setSent(null);
+      }
+      sending.current = false;
+    }
 
     const request = focusRequest.current;
     const container = root.current;
@@ -204,17 +239,20 @@ export function Kanban<Item, ColumnId extends string>({
 
   const context: KanbanContextValue = {
     labels,
-    locked: board.moving || disabled,
+    locked,
+    dragging: draggingId !== null,
     itemLabel,
     columnTitle,
     count: (columnId) => columns.find((column) => column.id === columnId)?.items.length ?? 0,
     position: (itemId) => locate(columns, itemId, getItemId),
     move: (move) => {
+      if (draggingId !== null) return;
       if (move.control) focusRequest.current = { itemId: move.itemId, control: move.control };
       send(move as KanbanMoveCommand<ColumnId>);
     },
     retry: () => {
-      if (!board.failure || board.moving || disabled) return;
+      if (!board.failure || locked || sending.current || draggingId !== null) return;
+      sending.current = true;
       focusRequest.current = { itemId: board.failure.move.itemId, control: "handle" };
       setSent(board.failure.move);
       setAnnouncement("");

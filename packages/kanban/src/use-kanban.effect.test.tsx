@@ -120,6 +120,16 @@ describe("useKanban と Effect", () => {
     expect(onSettled).toHaveBeenCalledOnce();
   });
 
+  test("onMove が Effect を返す前に例外を投げたら、型の付いた失敗にせず defect にする", async () => {
+    const error = new Error("組み立ての失敗");
+    const view = render<Failure>(() => {
+      throw error;
+    });
+    await act(() => view.board.move(command));
+    expect(view.board.failure).toEqual({ error, defect: true, move: command });
+    expect(view.board.moving).toBe(false);
+  });
+
   test("アンマウントしても、送信中の保存を中断せず、後処理まで終える", async () => {
     let resolve = () => {};
     const request = new Promise<void>((done) => (resolve = done));

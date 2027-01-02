@@ -157,12 +157,13 @@ const message =
 | `moving`                 | 移動中か                                                                       |
 | `draggingId`             | ドラッグ中のカードの ID                                                        |
 | `failure`                | `{ error, move, defect? }` または `null`                                       |
+| `disabled`               | `useKanban` に渡した `disabled`                                                |
 | `move(move)`             | `{ itemId, columnId, index, control? }` で移動する。存在しないカードは無視する |
 | `retry()`                | 失敗した指示をもう一度 `onMove` に渡す                                         |
 | `getItemProps(itemId)`   | カードの要素に渡す `onDragOver` と `onDrop`                                    |
 | `getHandleProps(itemId)` | つまみに渡す `draggable`、`onDragStart`、`onDragEnd`                           |
 
-`failure.defect` が `true` のときは、Effect の想定外の例外（die）か中断です。型の付いた失敗ではないため、`error` は `unknown` です。Promise の reject と、同期的な例外は、`defect` なしで `error`（`unknown`）に入ります。
+`failure.defect` が `true` のときは、Effect の想定外の例外（die）か中断です。型の付いた失敗ではないため、`error` は `unknown` です。Promise の reject は、`defect` なしで `error`（`unknown`）に入ります。`onMove` が Promise や Effect を返す前に同期的に投げた例外は、型の付いた失敗ではないため、`defect: true` になります。
 
 `index` は、動かすカードを除いて数えた移動先の位置です。`control` はフックでは使いません。移動後のフォーカスの戻し先などを `onMove` に伝えるために使えます。
 

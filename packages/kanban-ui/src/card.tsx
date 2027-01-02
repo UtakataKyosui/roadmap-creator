@@ -98,11 +98,11 @@ export function KanbanCardHandle({ className, ...props }: ComponentProps<typeof 
 // ドラッグできない人と、ドラッグしづらい場面のための上下の移動。
 export function KanbanMoveButtons({ className, ...props }: ComponentProps<"div">) {
   const { itemId } = useCardContext();
-  const { labels, itemLabel, locked, position, move } = useKanbanContext();
+  const { labels, itemLabel, locked, dragging, position, move } = useKanbanContext();
   const at = position(itemId);
   const button = (control: "up" | "down") => {
     const index = (at?.index ?? 0) + (control === "up" ? -1 : 1);
-    const unavailable = locked || !at || index < 0 || index >= at.total;
+    const unavailable = locked || dragging || !at || index < 0 || index >= at.total;
     const Icon = control === "up" ? ArrowUp : ArrowDown;
     return (
       <Button
