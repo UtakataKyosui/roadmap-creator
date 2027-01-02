@@ -52,6 +52,8 @@ release. Add a tool name to select part of the graph. For example, run
 
 ## Code Review Rules
 
+PR は、最新のコミットで Codex のレビューを受け、指摘に対応してからマージする（[`docs/code-review.md`](docs/code-review.md) の「必ず守ること」）。
+
 PR をレビューするときは、先に [`docs/code-review.md`](docs/code-review.md) を読み、対象ごとの観点に沿う。
 
 - 指摘は日本語で書き、起きる条件、利用者への影響、該当する行を示す。
