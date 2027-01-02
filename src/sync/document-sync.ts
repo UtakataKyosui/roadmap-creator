@@ -16,6 +16,7 @@ import {
   nothingSaved,
   type DeviceStore,
   type DeviceStoreError,
+  type SavedState,
 } from "./device-store";
 
 // 1つの文書を、端末とDriveに保存し続ける。
@@ -211,6 +212,15 @@ export const createDocumentSync = ({
     if (update) Y.applyUpdate(doc, update, fromDevice);
   });
 
+  // Driveに手元の内容がそろっていないので、端末の記録も未保存に戻す。
+  // 記録できなくても、内容は失われない。
+  const markUnsaved = (saved: SavedState | undefined) => {
+    setStatus({ unsaved: true });
+    return saved
+      ? Effect.ignore(store.setSaved(key, { ...saved, snapshot: nothingSaved }))
+      : Effect.void;
+  };
+
   const syncWithDrive = Effect.gen(function* () {
     // 別のタブの変更も一緒に保存する。端末から読めなくても、手元の内容は保存する。
     const pulled = yield* Effect.result(pullFromDevice);
@@ -239,6 +249,13 @@ export const createDocumentSync = ({
           Y.applyUpdate(merged, stateOf(doc));
           const content = yield* mergeFiles(merged, contents, target);
           bytes = (content ?? contents[0])?.byteLength ?? 0;
+          // 保存済みの記録があっても書く内容があれば、Driveは巻き戻っている。
+          // 書けずに終わっても「保存済み」と示さないよう、書く前に記録を直す。
+          // Driveの内容を取り込むと記録にない変更が混ざるので、取り込む前の手元で判断する。
+          if (content) {
+            const claimed = saved && isSavedToDrive(stateOf(doc), saved) ? saved : undefined;
+            yield* markUnsaved(claimed);
+          }
           Y.applyUpdate(doc, stateOf(merged), fromDrive);
           if (content && content.byteLength > maxFileBytes) return yield* new FileTooLargeError();
           snapshot = new Uint8Array(Y.encodeSnapshot(Y.snapshot(merged)));
@@ -252,10 +269,7 @@ export const createDocumentSync = ({
           (error._tag === "DocumentUnreadableError" &&
             (error.reason === "broken" || error.reason === "mismatch"));
         if (!lost || isUninitialized(doc)) return Effect.void;
-        setStatus({ unsaved: true });
-        return saved
-          ? Effect.ignore(store.setSaved(key, { ...saved, snapshot: nothingSaved }))
-          : Effect.void;
+        return markUnsaved(saved);
       }),
     );
     if (!snapshot || !file) return;
