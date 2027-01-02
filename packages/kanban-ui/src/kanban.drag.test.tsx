@@ -215,13 +215,20 @@ describe("Kanban のドラッグ中の順序", () => {
     expect(view.moves).toHaveLength(1);
   });
 
-  test("掴んで別の列へ重ねた後に保存が始まったら、仮の位置を消す", () => {
-    const view = render();
+  test("掴んで別の列へ重ねた後に保存が始まったら、仮の位置を消し、終わったら戻して、どちらも読み上げる", async () => {
+    let finish!: () => void;
+    const view = render(() => new Promise<void>((resolve) => (finish = resolve)));
+    const spoken = () => document.querySelector("[data-slot=kanban-announcement]")?.textContent;
     view.start("x");
     view.over("x", view.column("done"));
     expect(view.order()).toBe("yz|x");
+    expect(spoken()).toBe("「カードx」は完了の1件中1番目です。");
     view.move({ itemId: "z", columnId: "todo", index: 1 });
     expect(view.order()).toBe("xyz|");
+    expect(spoken()).toBe("「カードx」は未着手の3件中1番目です。");
+    await act(async () => finish());
+    expect(view.order()).toBe("yz|x");
+    expect(spoken()).toBe("「カードx」は完了の1件中1番目です。");
   });
 
   test("useKanban の disabled で無視される移動を、後から表示しない", () => {
