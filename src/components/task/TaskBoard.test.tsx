@@ -362,6 +362,7 @@ describe("移動中と失敗", () => {
 
   test("応答を待つ間に届いた新しい内容を、保存の応答で古い内容に戻さない", async () => {
     const { b, c } = await setup();
+    let shown = false;
     const send = globalThis.fetch;
     intercept = async (patch) => {
       const response = await patch();
@@ -373,6 +374,10 @@ describe("移動中と失敗", () => {
         afterTaskId: null,
       });
       await client.refetchQueries(roadmapTasksOptions(workspaceId, roadmapId));
+      // 応答を待つ間も、新しい並びを出す。
+      await waitFor(() => expect(titles("未着手")).toEqual(["甲", "乙", "丙"]));
+      shown = true;
+      expect(saving()).not.toBeNull();
       // 保存の後の再取得は失敗する。
       vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
         init.method === "GET" && input.includes("/tasks?")
@@ -383,6 +388,7 @@ describe("移動中と失敗", () => {
     };
     await userEvent.click(button("「丙」を上へ"));
     await saved();
+    expect(shown).toBe(true);
     expect(titles("未着手")).toEqual(["甲", "乙", "丙"]);
   });
 

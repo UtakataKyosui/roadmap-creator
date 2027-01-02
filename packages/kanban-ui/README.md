@@ -95,21 +95,23 @@ return (
 
 列とカードは、`board.columns` ではなく、`Kanban` が `children` に渡す `columns` から描きます。ドラッグ中と保存中の並びは、こちらにだけ反映されます。
 
+カードに版があれば、`getItemVersion` を渡します。保存を待つ間に、動かしたカードの新しい版（別の人の変更など）が届いたら、指示した位置ではなく、届いた位置に表示します。
+
 ## 部品
 
-| 部品                  | 役割                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `Kanban`              | 全体。`board`、`columnTitles`、`labels`、`getItemId`、`getItemLabel`、`disabled`、`renderOverlay`、`children` |
-| `KanbanBoard`         | 列を横に並べる。狭い画面では横にスクロールする                                                                |
-| `KanbanColumn`        | 1つの列。`columnId` を渡す                                                                                    |
-| `KanbanColumnHeader`  | 列の見出しと枚数                                                                                              |
-| `KanbanCards`         | カードの一覧。空の列には、落とせる場所と文言を出す                                                            |
-| `KanbanCard`          | 1枚のカード。`itemId` を渡す。中身は自由                                                                      |
-| `KanbanCardHandle`    | ドラッグのつまみ。ここだけで掴む                                                                              |
-| `KanbanMoveButtons`   | 上へ・下へのボタン                                                                                            |
-| `KanbanStatus`        | 保存中と失敗の表示、再試行。`detail` に理由を渡せる                                                           |
-| `KanbanCardIndicator` | カードの保存中と失敗の印。`KanbanCard` に `indicator={false}` を渡し、好きな位置に置く                        |
-| `useKanbanCard`       | 自分で作るメニューやボタンから、`KanbanCard` の中のカードを移動する                                           |
+| 部品                  | 役割                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `Kanban`              | 全体。`board`、`columnTitles`、`labels`、`getItemId`、`getItemLabel`、`getItemVersion`、`disabled`、`renderOverlay`、`children` |
+| `KanbanBoard`         | 列を横に並べる。狭い画面では横にスクロールする                                                                                  |
+| `KanbanColumn`        | 1つの列。`columnId` を渡す                                                                                                      |
+| `KanbanColumnHeader`  | 列の見出しと枚数                                                                                                                |
+| `KanbanCards`         | カードの一覧。空の列には、落とせる場所と文言を出す                                                                              |
+| `KanbanCard`          | 1枚のカード。`itemId` を渡す。中身は自由                                                                                        |
+| `KanbanCardHandle`    | ドラッグのつまみ。ここだけで掴む                                                                                                |
+| `KanbanMoveButtons`   | 上へ・下へのボタン                                                                                                              |
+| `KanbanStatus`        | 保存中と失敗の表示、再試行。`detail` に理由を渡せる                                                                             |
+| `KanbanCardIndicator` | カードの保存中と失敗の印。`KanbanCard` に `indicator={false}` を渡し、好きな位置に置く                                          |
+| `useKanbanCard`       | 自分で作るメニューやボタンから、`KanbanCard` の中のカードを移動する                                                             |
 
 `KanbanCards` の `empty` で、空の列の文言（`children`）と `className` を変えられます。
 

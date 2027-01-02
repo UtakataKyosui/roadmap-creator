@@ -209,6 +209,7 @@ export function TaskBoard({
           labels={LABELS}
           getItemId={(task) => task.id}
           getItemLabel={(task) => task.title}
+          getItemVersion={(task) => task.version}
           disabled={readOnly}
           className="flex-1"
         >
