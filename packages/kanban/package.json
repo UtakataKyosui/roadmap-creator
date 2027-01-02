@@ -40,11 +40,13 @@
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.3",
+    "effect": "^4.2.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
+    "effect": "^4.2.2",
     "react": "^18 || ^19"
   }
 }

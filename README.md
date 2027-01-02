@@ -80,6 +80,8 @@ Claude などのAIから、画面を開かずにロードマップを参照し�
 
 `packages/google-drive` は Google Drive のファイルの読み書きと同期だけを担い、ほかのパッケージには依存しません。アプリからは `src/sync` が使い、文書を端末と Drive に保存し、同時に開いているメンバーと揃えます（中継は `src/worker.ts`）。画面はまだ切り替えておらず、いま動くのはログアウト時の未保存の確認と消去だけです。使い方は [パッケージの README](packages/google-drive/README.md) を参照してください。
 
-`packages/kanban` はカンバンの移動（列の並び、ドラッグ、失敗と再試行）を担う、見た目を持たない React フックです。ほかのパッケージには依存せず、タスクやロードマップを知らないので、npm に公開できる形にしています（まだ公開していません）。使い方は [パッケージの README](packages/kanban/README.md) を参照してください。
+`packages/kanban` はカンバンの移動（列の並び、ドラッグ、失敗と再試行）を担う、見た目を持たない React フックです。移動の実行には Effect を使います。ほかのパッケージには依存せず、タスクやロードマップを知らないので、npm に公開できる形にしています（まだ公開していません）。使い方は [パッケージの README](packages/kanban/README.md) を参照してください。
+
+`packages/kanban-ui` は、その見た目とドラッグ（dnd-kit）を担う shadcn/ui の部品で、ルートの `registry.json` から shadcn CLI で配ります。`packages/ui` の `Button` と `cn` だけを使い（レジストリでは利用側のものに置き換わります）、アプリの内容は知りません。画面ではまだ使っていません。詳しくは [パッケージの README](packages/kanban-ui/README.md) を参照してください。
 
 移動と import の再適用、PR のマージ順は [workspace 移行手順](docs/workspace-migration.md) を参照してください。

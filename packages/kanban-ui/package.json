@@ -1,0 +1,42 @@
+{
+  "name": "@roadmapper/kanban-ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "shadcn/ui kanban board components with dnd-kit that wait for saves, roll back on failure and offer retry.",
+  "keywords": [
+    "drag-and-drop",
+    "kanban",
+    "react",
+    "shadcn"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/UtakataKyosui/roadmap-creator.git",
+    "directory": "packages/kanban-ui"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@dnd-kit/collision": "^0.5.4",
+    "@dnd-kit/dom": "^0.5.4",
+    "@dnd-kit/react": "^0.5.4",
+    "@roadmapper/ui": "workspace:*",
+    "lucide-react": "^1.96.0"
+  },
+  "devDependencies": {
+    "@roadmapper/kanban": "workspace:*",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.0.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

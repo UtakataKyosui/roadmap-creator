@@ -1,12 +1,19 @@
+import { Cause, Effect, Result } from "effect";
 import { useRef, useState, type DragEvent } from "react";
 import { columnItems, type KanbanAccessors, type KanbanMove } from "./items";
 
-export type KanbanOptions<Item, ColumnId extends string> = KanbanAccessors<Item, ColumnId> & {
+export type KanbanOptions<Item, ColumnId extends string, E = unknown> = KanbanAccessors<
+  Item,
+  ColumnId
+> & {
   // 表示する順の列。
   columns: readonly ColumnId[];
   items: readonly Item[];
-  // 移動を実行する。移動の指示と同じ処理の中で、同期的に呼ぶ。reject すると failure に入る。
-  onMove: (move: KanbanMove<ColumnId>) => void | Promise<void>;
+  // 移動を実行する。移動の指示と同じ処理の中で、同期的に呼ぶ。失敗（reject、Effect の失敗）は failure に入る。
+  // Effect と Promise は、1つの関数の中で混ぜない（failure.error の型を保つため）。
+  onMove:
+    | ((move: KanbanMove<ColumnId>) => void | Promise<void>)
+    | ((move: KanbanMove<ColumnId>) => Effect.Effect<void, E>);
   // onMove の成功・失敗の後に呼ぶ。終わるまで次の移動を受け付けない（再取得などに使う）。
   onSettled?: (move: KanbanMove<ColumnId>) => void | Promise<void>;
   // true の間は、移動もドラッグも受け付けない。
@@ -30,50 +37,80 @@ export type KanbanColumn<Item, ColumnId extends string> = {
   props: KanbanDropProps;
 };
 
-export type KanbanFailure<ColumnId extends string> = {
-  error: unknown;
+// defect が true の失敗は、想定外の例外か中断で、error の型は分からない。
+export type KanbanFailure<ColumnId extends string, E = unknown> = {
   move: KanbanMove<ColumnId>;
-};
+} & ({ defect?: false; error: E } | { defect: true; error: unknown });
 
-export type Kanban<Item, ColumnId extends string> = {
+export type Kanban<Item, ColumnId extends string, E = unknown> = {
   columns: KanbanColumn<Item, ColumnId>[];
   moving: boolean;
   draggingId: string | null;
-  failure: KanbanFailure<ColumnId> | null;
+  failure: KanbanFailure<ColumnId, E> | null;
   move: (move: KanbanMove<ColumnId>) => Promise<void>;
   retry: () => Promise<void>;
   getItemProps: (itemId: string) => KanbanDropProps;
   getHandleProps: (itemId: string) => KanbanHandleProps;
 };
 
-export const useKanban = <Item, ColumnId extends string>(
-  options: KanbanOptions<Item, ColumnId>,
-): Kanban<Item, ColumnId> => {
+// 利用側の関数をすぐに呼び、結果が Effect でも Promise でも値でも、1つの Effect にそろえる。
+const attempt = <E>(run: () => unknown): Effect.Effect<void, E> => {
+  let result: unknown;
+  try {
+    result = run();
+  } catch (error) {
+    return Effect.fail(error as E);
+  }
+  if (Effect.isEffect(result)) return result as Effect.Effect<void, E>;
+  const pending = Promise.resolve(result);
+  return Effect.tryPromise({
+    try: async () => {
+      await pending;
+    },
+    catch: (error) => error as E,
+  });
+};
+
+const toFailure = <ColumnId extends string, E>(
+  cause: Cause.Cause<E>,
+  move: KanbanMove<ColumnId>,
+): KanbanFailure<ColumnId, E> => {
+  const error = Cause.findError(cause);
+  return !Cause.hasDies(cause) && Result.isSuccess(error)
+    ? { error: error.success, move }
+    : { error: Cause.squash(cause), defect: true, move };
+};
+
+export const useKanban = <Item, ColumnId extends string, E = unknown>(
+  options: KanbanOptions<Item, ColumnId, E>,
+): Kanban<Item, ColumnId, E> => {
   const { columns, items, getItemId, onMove, onSettled, disabled = false } = options;
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [failure, setFailure] = useState<KanbanFailure<ColumnId> | null>(null);
+  const [failure, setFailure] = useState<KanbanFailure<ColumnId, E> | null>(null);
   const [moving, setMoving] = useState(false);
   // 再描画の前に二重に呼ばれても、1回だけ実行する。
   const locked = useRef(false);
 
   const has = (itemId: string) => items.some((item) => getItemId(item) === itemId);
 
-  const move = async (command: KanbanMove<ColumnId>) => {
-    if (locked.current || disabled || !has(command.itemId)) return;
+  // コンポーネントがなくなっても中断しない。送信中の保存は最後まで進める。
+  const move = (command: KanbanMove<ColumnId>): Promise<void> => {
+    if (locked.current || disabled || !has(command.itemId)) return Promise.resolve();
     locked.current = true;
     setMoving(true);
     setFailure(null);
-    try {
-      try {
-        await onMove(command);
-      } catch (error) {
-        setFailure({ error, move: command });
-      }
-      await onSettled?.(command);
-    } finally {
-      locked.current = false;
-      setMoving(false);
-    }
+    return Effect.runPromise(
+      attempt<E>(() => onMove(command)).pipe(
+        Effect.catchCause((cause) => Effect.sync(() => setFailure(toFailure(cause, command)))),
+        Effect.andThen(Effect.suspend(() => attempt<unknown>(() => onSettled?.(command)))),
+        Effect.ensuring(
+          Effect.sync(() => {
+            locked.current = false;
+            setMoving(false);
+          }),
+        ),
+      ),
+    );
   };
 
   const retry = async () => {
