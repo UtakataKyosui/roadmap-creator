@@ -66,6 +66,23 @@ ael.Component("kanban") {
     ]
 }
 
+ael.Component("kanban_ui") {
+    title = "カンバンの表示部品"
+    statement = "カンバンの見た目、掴んで動かす操作、読み上げ、保存中と失敗の表示を担う。アプリの内容と保存先を知らない。"
+    uses = [
+        ael.Use(ref.component("react")) { purpose = "部品として提供する。" }
+        ael.Use(ref.component("ui")) { purpose = "ボタンと、classをまとめる関数だけを使う。shadcnで配るときは、利用側のものに置き換わる。" }
+        ael.Use(ref.component("kanban")) { purpose = "テストで、実際の移動の仕組みと組み合わせて確かめる。部品の本体では使わない。" }
+    ]
+    forbids = [
+        ael.Forbid(ref.component("api_contract")) { reason = "shadcnで配れるよう、アプリの内容を知らない。" }
+        ael.Forbid(ref.component("domain")) { reason = "shadcnで配れるよう、アプリの内容を知らない。" }
+        ael.Forbid(ref.component("google_drive")) { reason = "保存先を知らない。" }
+        ael.Forbid(ref.component("app")) { reason = "packagesからアプリのファイルは参照しない。" }
+        ael.Forbid(ref.component("app_frameworks")) { reason = "データ取得とサーバーの機能に依存しない。" }
+    ]
+}
+
 ael.Component("app") {
     title = "アプリ本体"
     statement = "ルーティング、データ取得、サーバー処理、DBスキーマを持つ。"
@@ -94,6 +111,7 @@ impl.Bind(ref.component("domain")) { owns = [impl.glob("packages/domain/**")] }
 impl.Bind(ref.component("ui")) { owns = [impl.glob("packages/ui/**")] }
 impl.Bind(ref.component("google_drive")) { owns = [impl.glob("packages/google-drive/**")] }
 impl.Bind(ref.component("kanban")) { owns = [impl.glob("packages/kanban/**")] }
+impl.Bind(ref.component("kanban_ui")) { owns = [impl.glob("packages/kanban-ui/**")] }
 impl.Bind(ref.component("app")) { owns = [impl.glob("src/**"), impl.glob("db/**"), impl.glob("env.ts")] }
 impl.Bind(ref.component("react")) { packages = ["react", "react-dom"] }
 impl.Bind(ref.component("app_frameworks")) {
