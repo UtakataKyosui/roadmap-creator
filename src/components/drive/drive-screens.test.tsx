@@ -15,6 +15,7 @@ import { DriveConnect } from "./DriveConnect";
 import { DriveSection } from "./DriveSection";
 import { SaveNotice, SaveStatus } from "./SaveStatus";
 import { useSaveStatus } from "./use-save-status";
+import { WorkspaceRemoved } from "./WorkspaceRemoved";
 
 vi.mock("@/server/better-auth", () => ({ getAuth: vi.fn() }));
 vi.mock("@/server/database", () => ({ database: {} }));
@@ -246,4 +247,24 @@ describe("保存の状態", () => {
     fireEvent.pointerDown(screen.getByText("内容"));
     await waitFor(() => expect(screen.queryByRole("region")).toBeNull());
   });
+});
+
+describe("ワークスペースから外されたとき", () => {
+  test.each(["応用情報 勉強会", "長い名前".repeat(25)])(
+    "開けないことと残るものを示し、一覧へ移れる（%s）",
+    async (name) => {
+      await open(() => <WorkspaceRemoved name={name} />);
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "このワークスペースのメンバーではなくなりました",
+      });
+      expect(
+        screen.getByText(
+          `「${name}」は開けません。これまでに同期した内容は、あなたのGoogle Driveに残っています。共有していなかった変更は、他のメンバーには届きません。`,
+        ),
+      ).toBeDefined();
+      const link = screen.getByRole("link", { name: "ワークスペースの一覧へ" });
+      expect(link.getAttribute("href")).toBe("/workspaces");
+    },
+  );
 });

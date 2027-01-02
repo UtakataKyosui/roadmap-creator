@@ -52,16 +52,19 @@ export function EmptyState({
   description,
   action,
   icon = <Inbox />,
+  titleAs: Title = "p",
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
   icon?: ReactNode;
+  /** 画面全体がこの表示だけのときは "h1" にして、画面の見出しにする。 */
+  titleAs?: "p" | "h1";
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
       <StateIcon className="bg-indigo-tint text-indigo">{icon}</StateIcon>
-      <p className="text-base font-bold">{title}</p>
+      <Title className="text-base font-bold">{title}</Title>
       {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action}
     </div>
