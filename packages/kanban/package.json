@@ -1,0 +1,50 @@
+{
+  "name": "@roadmapper/kanban",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Headless kanban board hook for React: columns, drag and drop, button-driven moves, failure and retry.",
+  "keywords": [
+    "drag-and-drop",
+    "headless",
+    "hooks",
+    "kanban",
+    "react"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/UtakataKyosui/roadmap-creator.git",
+    "directory": "packages/kanban"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack src/index.ts --no-config --dts --platform neutral --clean",
+    "prepack": "vp pack src/index.ts --no-config --dts --platform neutral --clean"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.0.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^18 || ^19"
+  }
+}

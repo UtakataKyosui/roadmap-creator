@@ -26,6 +26,6 @@ export default defineConfig({
     // forksのコード転送用一時ファイルで起きるENOENTを避け、スレッド間で直接渡す。
     pool: "threads",
     // 画面の操作テスト（.test.tsx）は、ファイル先頭でjsdomを指定する。
-    include: ["src/**/*.test.{ts,tsx}", "packages/*/src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "packages/*/src/**/*.test.{ts,tsx}"],
   },
 });

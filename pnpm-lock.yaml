@@ -199,6 +199,9 @@ importers:
       '@roadmapper/google-drive':
         specifier: workspace:*
         version: link:packages/google-drive
+      '@roadmapper/kanban':
+        specifier: workspace:*
+        version: link:packages/kanban
       '@roadmapper/ui':
         specifier: workspace:*
         version: link:packages/ui
@@ -361,6 +364,24 @@ importers:
         specifier: ^4.4.3
         version: 4.6.7
     devDependencies:
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.3.0(@noble/hashes@2.4.0))(tsx@4.23.15)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/kanban:
+    devDependencies:
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.3
+        version: 19.3.0(@types/react@19.3.4)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       vite-plus:
         specifier: 'catalog:'
         version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.3.0(@noble/hashes@2.4.0))(tsx@4.23.15)(typescript@6.0.3)(yaml@2.9.1)

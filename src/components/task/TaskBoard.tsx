@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { generateKeyBetween } from "fractional-indexing";
 import { ArrowDown, ArrowUp, Plus, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
+import { useKanban, type KanbanMove } from "@roadmapper/kanban";
 import { invalidateTasks } from "@/api/cache";
 import { apiErrorMessage } from "@/api/error-message";
 import { useUpdateTask } from "@/api/generated/endpoints/tasks/tasks";
@@ -22,14 +23,6 @@ import { TaskCard } from "@roadmapper/ui/task/TaskCard";
 import { StatusMenu } from "./StatusMenu";
 import { TaskEditor, type EditorSelection, type TaskScope } from "./TaskEditor";
 
-// control はキーボードでも操作できる部品。移動後に同じカードの同じ部品へフォーカスを戻す。
-type Move = {
-  taskId: string;
-  status: TaskStatus;
-  index: number;
-  control?: "up" | "down" | "status";
-};
-
 export function TaskBoard({
   scope,
   initialToday,
@@ -48,38 +41,30 @@ export function TaskBoard({
   const options = useWorkspaceOptions(scope.workspaceId);
   const update = useUpdateTask();
   const [selection, setSelection] = useState<EditorSelection | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [failure, setFailure] = useState<{ error: unknown; move: Move } | null>(null);
-  const [moving, setMoving] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  const locked = useRef(false);
+  // 移動の指示を送ったタスク。移動の後の再取得に使う。
+  const sentTaskId = useRef<string | null>(null);
   const today = useLocalToday(initialToday);
   const opened = selection ?? (linkedTaskId ? { taskId: linkedTaskId } : null);
   const readOnly = useReadOnly(scope.workspaceId);
 
-  const move = async (command: Move) => {
-    if (locked.current) return;
-    locked.current = true;
-    setMoving(true);
-    setFailure(null);
+  // control はキーボードでも操作できる部品。移動後に同じカードの同じ部品へフォーカスを戻す。
+  const move = async ({ itemId, columnId, index, control }: KanbanMove<TaskStatus>) => {
+    sentTaskId.current = null;
     setAnnouncement("");
-    const { control, taskId } = command;
-    if (control) keepFocus(() => document.getElementById(`${control}-${taskId}`));
+    if (control) keepFocus(() => document.getElementById(`${control}-${itemId}`));
     await client.cancelQueries({ queryKey: queryOptions.queryKey });
     const before = client.getQueryData(queryOptions.queryKey) ?? [];
-    const task = before.find((t) => t.id === command.taskId);
-    if (!task) {
-      locked.current = false;
-      setMoving(false);
-      return;
-    }
-    const destination = moveDestination(before, task.id, command.status, command.index);
+    const task = before.find((t) => t.id === itemId);
+    if (!task) return;
+    sentTaskId.current = task.id;
+    const destination = moveDestination(before, task.id, columnId, index);
     try {
       const lower = before.find((t) => t.id === destination.beforeTaskId)?.sortOrder ?? null;
       const upper = before.find((t) => t.id === destination.afterTaskId)?.sortOrder ?? null;
       const sortOrder = generateKeyBetween(lower, upper);
       const moved = before.map((t) =>
-        t.id === task.id ? { ...t, status: command.status, sortOrder } : t,
+        t.id === task.id ? { ...t, status: columnId, sortOrder } : t,
       );
       client.setQueryData(queryOptions.queryKey, moved);
       await update.mutateAsync({
@@ -87,23 +72,30 @@ export function TaskBoard({
         taskId: task.id,
         data: { version: task.version, ...destination },
       });
-      const at = columnTasks(moved, command.status).findIndex((t) => t.id === task.id) + 1;
-      setAnnouncement(
-        `「${task.title}」を${STATUS_LABEL[command.status]}の${at}番目へ移動しました。`,
-      );
+      const at = columnTasks(moved, columnId).findIndex((t) => t.id === task.id) + 1;
+      setAnnouncement(`「${task.title}」を${STATUS_LABEL[columnId]}の${at}番目へ移動しました。`);
     } catch (error) {
       client.setQueryData(queryOptions.queryKey, before);
-      setFailure({ error, move: command });
-    } finally {
-      await invalidateTasks(client, scope.workspaceId, scope.roadmapId, task.id);
-      locked.current = false;
-      setMoving(false);
+      throw error;
     }
   };
 
+  const board = useKanban({
+    columns: TASK_STATUSES,
+    // 列の中の並び順は domain の columnTasks で決める。
+    items: TASK_STATUSES.flatMap((status) => columnTasks(query.data ?? [], status)),
+    getItemId: (task) => task.id,
+    getColumnId: (task) => task.status,
+    onMove: move,
+    onSettled: async () => {
+      const taskId = sentTaskId.current;
+      if (taskId) await invalidateTasks(client, scope.workspaceId, scope.roadmapId, taskId);
+    },
+  });
+  const { moving, failure } = board;
+
   if (query.isPending) return <LoadingState />;
   if (!query.data) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
-  const tasks = query.data;
   return (
     <>
       <ViewToolbar
@@ -115,7 +107,7 @@ export function TaskBoard({
               aria-disabled={moving}
               className="aria-disabled:opacity-50"
               onClick={() => {
-                if (!locked.current) setSelection({ status: "todo" });
+                if (!moving) setSelection({ status: "todo" });
               }}
             >
               <Plus aria-hidden />
@@ -149,7 +141,7 @@ export function TaskBoard({
               size="sm"
               className="ml-auto"
               disabled={moving}
-              onClick={() => void move(failure.move)}
+              onClick={() => void board.retry()}
             >
               <RefreshCw aria-hidden />
               再試行
@@ -162,25 +154,13 @@ export function TaskBoard({
           </Notice>
         )}
         <div className="relative -mx-5 flex flex-1 snap-x snap-mandatory scroll-px-5 items-start gap-3 overflow-x-auto px-5 pb-2 md:mx-0 md:grid md:snap-none md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 xl:items-stretch">
-          {TASK_STATUSES.map((status) => {
-            const column = columnTasks(tasks, status);
-            const drop = (taskId: string, index: number) => {
-              setDragging(null);
-              void move({ taskId, status, index });
-            };
+          {board.columns.map(({ id: status, items: column, props }) => {
             return (
               <section
                 key={status}
                 aria-label={STATUS_LABEL[status]}
                 className="flex w-[84%] max-w-80 shrink-0 snap-start flex-col gap-3 rounded-xl bg-surface-subtle p-3 md:w-auto md:max-w-none md:min-w-0 md:shrink"
-                onDragOver={(e) => {
-                  if (dragging && !moving) e.preventDefault();
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragging && !moving)
-                    drop(dragging, column.filter((t) => t.id !== dragging).length);
-                }}
+                {...props}
               >
                 <h2 className="flex items-center gap-2 px-1 pt-1 text-sm font-bold">
                   <StatusDot status={status} />
@@ -194,29 +174,11 @@ export function TaskBoard({
                 </h2>
                 <ol className="space-y-2.5">
                   {column.map((task, index) => (
-                    <li
-                      key={task.id}
-                      onDragOver={(e) => {
-                        if (dragging && !moving) {
-                          e.preventDefault();
-                          e.stopPropagation();
-                        }
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (dragging && dragging !== task.id && !moving) {
-                          const at = column
-                            .filter((t) => t.id !== dragging)
-                            .findIndex((t) => t.id === task.id);
-                          drop(dragging, at);
-                        }
-                      }}
-                    >
+                    <li key={task.id} {...board.getItemProps(task.id)}>
                       <TaskCard
                         task={task}
                         today={today}
-                        className={cn(dragging === task.id && "opacity-50")}
+                        className={cn(board.draggingId === task.id && "opacity-50")}
                         assignee={
                           task.assigneeId ? options.memberById.get(task.assigneeId) : undefined
                         }
@@ -225,16 +187,7 @@ export function TaskBoard({
                         handleProps={
                           readOnly
                             ? { hidden: true, disabled: true }
-                            : {
-                                draggable: !moving,
-                                disabled: moving,
-                                onDragStart: (e) => {
-                                  e.dataTransfer.setData("text/plain", task.id);
-                                  e.dataTransfer.effectAllowed = "move";
-                                  setDragging(task.id);
-                                },
-                                onDragEnd: () => setDragging(null),
-                              }
+                            : { disabled: moving, ...board.getHandleProps(task.id) }
                         }
                         footer={
                           !readOnly && (
@@ -245,10 +198,10 @@ export function TaskBoard({
                                 status={task.status}
                                 locked={moving}
                                 onSelect={(next) =>
-                                  void move({
-                                    taskId: task.id,
-                                    status: next,
-                                    index: columnTasks(tasks, next).length,
+                                  void board.move({
+                                    itemId: task.id,
+                                    columnId: next,
+                                    index: board.columns.find((c) => c.id === next)!.items.length,
                                     control: "status",
                                   })
                                 }
@@ -262,9 +215,9 @@ export function TaskBoard({
                                 aria-disabled={moving || index === 0}
                                 onClick={() => {
                                   if (index > 0)
-                                    void move({
-                                      taskId: task.id,
-                                      status,
+                                    void board.move({
+                                      itemId: task.id,
+                                      columnId: status,
                                       index: index - 1,
                                       control: "up",
                                     });
@@ -281,9 +234,9 @@ export function TaskBoard({
                                 aria-disabled={moving || index === column.length - 1}
                                 onClick={() => {
                                   if (index < column.length - 1)
-                                    void move({
-                                      taskId: task.id,
-                                      status,
+                                    void board.move({
+                                      itemId: task.id,
+                                      columnId: status,
                                       index: index + 1,
                                       control: "down",
                                     });
@@ -317,7 +270,7 @@ export function TaskBoard({
                     className="w-full text-muted-foreground hover:bg-surface aria-disabled:opacity-50"
                     aria-disabled={moving}
                     onClick={() => {
-                      if (!locked.current) setSelection({ status });
+                      if (!moving) setSelection({ status });
                     }}
                   >
                     <Plus aria-hidden />

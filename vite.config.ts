@@ -29,7 +29,7 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: { "vite-plus/prefer-vite-plus-imports": "error" },
     // パッケージの依存は api-contract ← domain ← ui ← アプリ の一方向に保つ。
-    // google-driveはどのパッケージにも依存せず、アプリだけが使う。
+    // google-driveとkanbanはどのパッケージにも依存せず、アプリだけが使う。
     overrides: [
       {
         files: ["packages/**"],
@@ -45,9 +45,26 @@ export default defineConfig({
                 appImports,
                 {
                   regex:
-                    "^(react|react-dom|@roadmapper/(api-contract|domain|ui)|@tanstack/[^/]+|void)(/.*)?$",
+                    "^(react|react-dom|@roadmapper/(api-contract|domain|ui|kanban)|@tanstack/[^/]+|void)(/.*)?$",
                   message:
                     "google-driveはDriveの読み書きだけを担い、画面やアプリの内容を知らない。",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["packages/kanban/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                appImports,
+                {
+                  regex: "^(@roadmapper/[^/]+|@tanstack/[^/]+|void)(/.*)?$",
+                  message: "kanbanは公開できる汎用の部品で、アプリの内容を知らない。",
                 },
               ],
             },
@@ -63,7 +80,7 @@ export default defineConfig({
               patterns: [
                 appImports,
                 {
-                  regex: "^(react|react-dom|@roadmapper/(ui|google-drive))(/.*)?$",
+                  regex: "^(react|react-dom|@roadmapper/(ui|google-drive|kanban))(/.*)?$",
                   message: "domainは画面に依存しない純粋なロジックに限る。",
                 },
               ],
