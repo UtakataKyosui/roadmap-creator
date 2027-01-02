@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import { createRoadmap } from "@roadmapper/domain/document/edit";
 import { createDocument, owner, workspaceId } from "@roadmapper/domain/document/testing";
 import { createFakeDrive } from "@roadmapper/google-drive/testing";
+import { DeviceStoreError } from "@/sync/device-store";
 import { forgetDriveSession, openDriveSession } from "@/sync/drive-session";
 import type { MemberStatus, MemberSync } from "@/sync/member-sync";
 import { countUnsavedDocuments, DeviceNotClearedError, disconnectAndClear } from "@/sync/sign-out";
@@ -128,6 +129,15 @@ describe("設定での連携と解除", () => {
     await click("連携を解除");
     await click("変更を捨てて解除");
     await screen.findByText("連携していません");
+  });
+
+  test("端末の内容を確かめられなければ、確認を出さずに知らせる", async () => {
+    vi.mocked(countUnsavedDocuments).mockRejectedValue(new DeviceStoreError({ cause: "失敗" }));
+    await open(DriveSection);
+    await click("連携を解除");
+    expect(await alertText()).toContain("連携を解除していません。もう一度お試しください");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(disconnectAndClear).not.toHaveBeenCalled();
   });
 
   test("端末の内容を消せなければ、確認を残して知らせる", async () => {
