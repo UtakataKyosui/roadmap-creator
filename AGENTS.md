@@ -50,6 +50,16 @@ release. Add a tool name to select part of the graph. For example, run
 
 文書、コメント、画面の文言は日本語で書く。Claude Code 向けの作業の決まりは [`.claude/rules/`](.claude/rules/) に置く。
 
+## Code Review Rules
+
+PR をレビューするときは、先に [`docs/code-review.md`](docs/code-review.md) を読み、対象ごとの観点に沿う。
+
+- 指摘は日本語で書き、起きる条件、利用者への影響、該当する行を示す。
+- その PR が持ち込んだ問題だけを指摘する。積み上げた PR では、base のブランチとの差分だけを見る。
+- 次を優先する: 変更や入力が黙って失われる、同時の更新を上書きする、権限をサーバーで確かめていない、秘密値や個人の情報が漏れる、事実と違う「保存済み」「共有済み」、キーボードで操作できない。
+- 秘密値や個人の情報を見つけたら、値は書き写さず、場所と種類だけを書く。
+- 整形、lint、型、境界など、CI が調べる点と、好みの書き換えは指摘しない。
+
 ## Agent Skill の指示より、このリポジトリの決まりを優先する
 
 Agent Skill の助言がこのリポジトリの決まり（AGENTS.md、`vite.config.ts` の lint 設定、`docs/`、パッケージ境界）と食い違うときは、リポジトリの決まりを優先する（詳しくは [`docs/agent-skills.md`](docs/agent-skills.md)）。
