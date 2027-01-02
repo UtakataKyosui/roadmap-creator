@@ -26,12 +26,12 @@ const STATUS = {
   disconnected: "連携していません",
 };
 
-const failureMessage = (error: unknown) => {
+const failureMessage = (error: unknown, left: boolean) => {
   if (error instanceof DeviceNotClearedError) {
     return "連携は解除しましたが、端末に保存した内容を消せませんでした。もう一度お試しください。";
   }
   if (error instanceof UnsavedChangesError) {
-    return error.left
+    return left
       ? "連携は解除しました。途中で増えた変更は、まだ消していません。"
       : "確認した後に、保存していない変更が増えました。まだ解除していません。";
   }
@@ -52,6 +52,8 @@ export function DriveSection() {
   const [unsaved, setUnsaved] = useState<number>();
   // 連携の解除は済み、途中で増えた変更だけが残っているか。
   const [left, setLeft] = useState(false);
+  // 残っている変更が、端末に保存できているか。
+  const [kept, setKept] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const status = connection.data?.data.status;
@@ -67,12 +69,15 @@ export function DriveSection() {
     try {
       await work();
     } catch (cause) {
+      // 一度解除した後は、確かめ直しても「まだ解除していない」とは示さない。
+      const done = left || (cause instanceof UnsavedChangesError && cause.left);
       if (cause instanceof UnsavedChangesError) {
         setUnsaved(cause.count);
-        setLeft(cause.left);
+        setLeft(done);
+        setKept(cause.kept);
         if (cause.left) await refresh();
       }
-      setError(failureMessage(cause));
+      setError(failureMessage(cause, done));
     } finally {
       setPending(false);
     }
@@ -150,6 +155,7 @@ export function DriveSection() {
             <DisconnectConfirm
               unsaved={unsaved}
               left={left}
+              kept={kept}
               pending={pending}
               error={error}
               onCancel={close}
@@ -165,6 +171,7 @@ export function DriveSection() {
 function DisconnectConfirm({
   unsaved,
   left,
+  kept,
   pending,
   error,
   onCancel,
@@ -172,6 +179,7 @@ function DisconnectConfirm({
 }: {
   unsaved: number;
   left: boolean;
+  kept: boolean;
   pending: boolean;
   error?: string;
   onCancel: () => void;
@@ -198,9 +206,11 @@ function DisconnectConfirm({
           {unsaved > 0 && (
             <p className="font-semibold text-danger">
               {unsaved}件のデータに、Google Driveへ保存していない変更があります。
-              {left
-                ? "残しておくと、連携し直したときに保存を再開します。"
-                : "解除すると失われます。"}
+              {!left
+                ? "解除すると失われます。"
+                : kept
+                  ? "残しておくと、連携し直したときに保存を再開します。"
+                  : "この端末にも保存できていないため、このタブを閉じたり移動したりすると失われます。「残す」を選び、このタブを開いたまま、別のタブで連携し直してください。戻ると保存を再開します。"}
             </p>
           )}
           {!left && (

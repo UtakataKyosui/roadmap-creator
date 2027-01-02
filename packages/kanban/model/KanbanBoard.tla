@@ -297,6 +297,11 @@ NoLostUpdate ==
 VersionsAreTrue ==
   /\ \A c \in Cards : seen[c] <= ver[c]
   /\ ~moving => Current(data, seen, ver) = Current(server, seen, ver)
+(* 保存に成功して終わったら、サーバーは指示した列へ移していて、画面はその版を持つ。古い版のまま終えない。 *)
+SavedIsShown ==
+  [][(moving /\ failure = None /\ ~moving') =>
+       /\ \E i \in 1..Len(server'[req.col]) : server'[req.col][i] = req.card
+       /\ ver'[req.card] = baseSeen[req.card] + 1 /\ seen'[req.card] = ver'[req.card]]_vars
 (* 並び順の値の順に並べると、サーバーの並びになる。どの保存の結果にも値を付けられ、調べる対象から漏れない。 *)
 RankIsTrue ==
   /\ ByRank(rank, ver) = server

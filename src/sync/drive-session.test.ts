@@ -1,5 +1,5 @@
 import { Effect, Result } from "effect";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBDatabase, IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { encodeStateAsUpdate, type Doc } from "yjs";
 import { authClient } from "@/api/auth-client";
@@ -11,7 +11,12 @@ import { createAccessTokenSource } from "./access-token";
 import { openDeviceStore } from "./device-store";
 import { createDocumentSync, type DocumentTarget } from "./document-sync";
 import { forgetDriveSession, openDriveSession } from "./drive-session";
-import { countUnsavedDocuments, disconnectAndClear, signOutAndClear } from "./sign-out";
+import {
+  areUnsavedChangesKept,
+  countUnsavedDocuments,
+  disconnectAndClear,
+  signOutAndClear,
+} from "./sign-out";
 import {
   advance,
   createFakeDrive,
@@ -296,7 +301,39 @@ describe("応答を待つ間に増えた未保存の変更", () => {
       return { data: { success: true }, error: null };
     });
   };
-  const kept = { _tag: "UnsavedChangesError", count: 1, left: true };
+  const kept = { _tag: "UnsavedChangesError", count: 1, left: true, kept: true };
+  const leavingPage = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  test.each(leaves)(
+    "%s: 端末にも保存できなければ、残っていないと知らせ、ページの移動を止める",
+    async (_name, leave) => {
+      const { add, sync } = await openSaved();
+      expect(leavingPage()).toBe(false);
+      // 容量不足などで、端末への読み書きがすべて失敗する。
+      const transaction = vi.spyOn(IDBDatabase.prototype, "transaction");
+      during(async () => {
+        revoked = true;
+        transaction.mockImplementation(() => {
+          throw new DOMException("容量不足", "QuotaExceededError");
+        });
+        add("応答待ち");
+      });
+      await expect(finish(leave(userId, 0))).rejects.toMatchObject({ ...kept, kept: false });
+      expect(await finish(areUnsavedChangesKept(userId))).toBe(false);
+      expect(leavingPage()).toBe(true);
+
+      // 端末に書けるようになり、別のタブで許可を得てから、もう一度保存する。
+      transaction.mockRestore();
+      revoked = false;
+      await finish(sync.sync());
+      expect(sync.getStatus()).toMatchObject({ unsaved: false, device: "saved" });
+      expect(leavingPage()).toBe(false);
+    },
+  );
 
   test.each(leaves)("%s: 別のタブの変更を消さずに残し、確認した後に消す", async (_name, leave) => {
     await openSaved();

@@ -139,7 +139,7 @@ describe("設定での連携と解除", () => {
 
   test("確認した後に未保存の変更が増えたら、解除せずに、もう一度確認する", async () => {
     const dialog = await start();
-    vi.mocked(disconnectAndClear).mockRejectedValueOnce(new UnsavedChangesError(1, false));
+    vi.mocked(disconnectAndClear).mockRejectedValueOnce(new UnsavedChangesError(1, false, true));
     await click("解除する");
     expect(await alertText()).toContain("まだ解除していません");
     expect(dialog.textContent).toContain("1件");
@@ -152,7 +152,7 @@ describe("設定での連携と解除", () => {
     const dialog = await start();
     vi.mocked(disconnectAndClear).mockImplementationOnce(async () => {
       status = "disconnected";
-      throw new UnsavedChangesError(1, true);
+      throw new UnsavedChangesError(1, true, true);
     });
     await click("解除する");
     expect(await alertText()).toContain("連携は解除しました");
@@ -162,6 +162,23 @@ describe("設定での連携と解除", () => {
     await click("残す");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(disconnectAndClear).toHaveBeenCalledOnce();
+  });
+
+  test("残った変更を端末に保存できていなければ、別のタブでの連携を案内する", async () => {
+    const dialog = await start();
+    vi.mocked(disconnectAndClear)
+      .mockImplementationOnce(async () => {
+        status = "disconnected";
+        throw new UnsavedChangesError(1, true, false);
+      })
+      .mockRejectedValueOnce(new UnsavedChangesError(2, false, false));
+    await click("解除する");
+    await waitFor(() => expect(dialog.textContent).toContain("別のタブで連携し直してください"));
+    expect(dialog.textContent).not.toContain("連携し直したときに");
+    // 捨てる前にさらに増えても、解除は済んだままと示す。
+    await click("変更を捨てる");
+    await waitFor(() => expect(dialog.textContent).toContain("2件"));
+    expect(await alertText()).toContain("連携は解除しました");
   });
 
   test("端末の内容を確かめられなければ、確認を出さずに知らせる", async () => {

@@ -2,7 +2,12 @@
 import { screen, waitFor } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { DeviceNotClearedError, signOutAndClear, UnsavedChangesError } from "@/sync/sign-out";
+import {
+  areUnsavedChangesKept,
+  DeviceNotClearedError,
+  signOutAndClear,
+  UnsavedChangesError,
+} from "@/sync/sign-out";
 import { devUser, renderPage } from "@/testing/ui-harness";
 import { useSignOut } from "./SignOut";
 
@@ -12,6 +17,7 @@ vi.mock("@/server/database", () => ({ database: {} }));
 vi.mock("@/sync/sign-out", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/sync/sign-out")>()),
   signOutAndClear: vi.fn(),
+  areUnsavedChangesKept: vi.fn(),
 }));
 
 const user = userEvent.setup();
@@ -30,6 +36,7 @@ function Page() {
 
 beforeEach(async () => {
   vi.mocked(signOutAndClear).mockResolvedValue();
+  vi.mocked(areUnsavedChangesKept).mockResolvedValue(true);
   page = await renderPage(Page);
 });
 afterEach(() => {
@@ -50,7 +57,7 @@ test("未保存の変更があれば、失われることを示し、選んだ�
   const unsaved = [2, 2, 3];
   vi.mocked(signOutAndClear).mockImplementation(async (_, acknowledged) => {
     const count = unsaved.shift() ?? 3;
-    if (count > acknowledged) throw new UnsavedChangesError(count, false);
+    if (count > acknowledged) throw new UnsavedChangesError(count, false, true);
   });
   await start();
   const dialog = await screen.findByRole("alertdialog");
@@ -74,7 +81,7 @@ test.each([
 ])(
   "ログアウトの途中で変更が増えたら、済んだことを示す。「%s」でログイン画面へ移る",
   async (name, calls) => {
-    vi.mocked(signOutAndClear).mockRejectedValueOnce(new UnsavedChangesError(1, true));
+    vi.mocked(signOutAndClear).mockRejectedValueOnce(new UnsavedChangesError(1, true, true));
     await start();
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("まだ消していません");
@@ -83,6 +90,47 @@ test.each([
     expect(signOutAndClear).toHaveBeenCalledTimes(calls);
   },
 );
+
+const stay = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(pathname()).toBe("/");
+  return screen.getByRole("alertdialog").textContent;
+};
+
+test("残った変更を端末に保存できていなければ、画面に留まり、保存できてから移る", async () => {
+  vi.mocked(signOutAndClear)
+    .mockRejectedValueOnce(new UnsavedChangesError(1, true, false))
+    // 保存し直しても残っている。
+    .mockRejectedValueOnce(new UnsavedChangesError(1, false, false))
+    .mockRejectedValueOnce(new TypeError("断"));
+  await start();
+  await screen.findByRole("alertdialog");
+  expect(screen.queryByRole("button", { name: "残してログイン画面へ" })).toBeNull();
+  expect(screen.getByRole("link").getAttribute("target")).toBe("_blank");
+  await user.keyboard("{Escape}");
+  expect(await stay()).toContain("別のタブで");
+
+  await user.click(screen.getByRole("button", { name: "もう一度保存" }));
+  expect(await stay()).toContain("ログアウトしましたが");
+  await user.click(screen.getByRole("button", { name: "もう一度保存" }));
+  await screen.findAllByRole("alert");
+  expect(await stay()).toContain("もう一度お試しください");
+  expect(vi.mocked(signOutAndClear).mock.calls.map(([, acknowledged]) => acknowledged)).toEqual([
+    0, 0, 0,
+  ]);
+
+  await user.click(screen.getByRole("button", { name: "もう一度保存" }));
+  await waitFor(() => expect(pathname()).toBe("/login"));
+});
+
+test("「残して」を選んだときに端末へ保存できなくなっていたら、移らない", async () => {
+  vi.mocked(signOutAndClear).mockRejectedValueOnce(new UnsavedChangesError(1, true, true));
+  vi.mocked(areUnsavedChangesKept).mockResolvedValue(false);
+  await start();
+  await user.click(await screen.findByRole("button", { name: "残してログイン画面へ" }));
+  await screen.findByRole("button", { name: "もう一度保存" });
+  await stay();
+});
 
 test("端末の内容を消せなければ、画面に残して知らせる", async () => {
   vi.mocked(signOutAndClear).mockRejectedValue(new DeviceNotClearedError());
