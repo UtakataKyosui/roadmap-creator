@@ -183,6 +183,18 @@ describe("Kanban の失敗の後", () => {
 });
 
 describe("Kanban のドラッグ中の順序", () => {
+  test("放した後に届いた dragover では、並びを変えない", () => {
+    const view = render();
+    view.start("x");
+    view.drop("x", null);
+    view.over("x", view.column("done"));
+    expect(view.order()).toBe("xyz|");
+    // 次のドラッグへ持ち越さず、重ねずに放しても送らない。
+    view.start("x");
+    view.drop("x", view.column("done"));
+    expect(view.moves).toEqual([]);
+  });
+
   test("ドラッグ中は上下のボタンを受け付けない（仮の並びから位置を数えない）", () => {
     const view = render();
     view.start("x");

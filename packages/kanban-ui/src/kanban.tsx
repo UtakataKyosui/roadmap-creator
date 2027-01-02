@@ -73,6 +73,8 @@ export function Kanban<Item, ColumnId extends string>({
   const root = useRef<HTMLDivElement>(null);
   // 別の列へ移るとカードの要素が作り直されるため、戻し先のフォーカスを覚えておく。
   const focusRequest = useRef<{ itemId: string; control: string } | null>(null);
+  // 掴んでから放すまで。dnd-kit の dragover は、dragend より後に届くことがある。
+  const active = useRef(false);
   // 移動を指示してから描き直すまでの、次の指示を止める印。
   const sending = useRef(false);
   // 一度表示した題名。カードが消えた後の読み上げと失敗の表示で使う。
@@ -144,6 +146,8 @@ export function Kanban<Item, ColumnId extends string>({
 
   const onDragStart = ({ operation }: DragStartEvent) => {
     if (!operation.source) return;
+    active.current = true;
+    setPreview(null);
     setDraggingId(String(operation.source.id));
     setAnnouncement("");
     const keyboard = operation.activatorEvent instanceof KeyboardEvent;
@@ -155,6 +159,8 @@ export function Kanban<Item, ColumnId extends string>({
 
   const onDragOver = ({ operation }: DragOverEvent) => {
     const { source, target, position } = operation;
+    // 放した後に届いた dragover で仮の位置を置くと、並びが古いまま残る。
+    if (!active.current) return;
     if (!source || !target) return;
     const itemId = String(source.id);
     const view = applyMove(board.columns, previewRef.current, getItemId);
@@ -178,6 +184,7 @@ export function Kanban<Item, ColumnId extends string>({
 
   const onDragEnd = ({ operation, canceled }: DragEndEvent) => {
     const move = previewRef.current;
+    active.current = false;
     setPreview(null);
     setDraggingId(null);
     setKeyboardDragging(false);
