@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { expectedUserParam, formatParam } from "@/relay/protocol";
+import { expectedUserParam, formatParam, type CloseReason } from "@/relay/protocol";
 import { assertIds, requireMember } from "./access";
 import { resolveActorId } from "./auth";
 import { ensureAuthProfile } from "./auth-profile";
 import { getAuth } from "./better-auth";
 import type { Db } from "./db";
-import { forbidden, toErrorResponse } from "./errors";
+import { forbidden, HttpError, toErrorResponse } from "./errors";
 import type { Visitor } from "./relay-room";
 
 // 中継への接続の入口。TanStack Startのルートは101の応答を返せないため、その手前で受ける。
@@ -41,11 +41,19 @@ export const connectToRelay = async (
   request: Request,
   workspaceId: string,
   connect: (request: Request) => Promise<Response>,
+  /** つないですぐ、理由を知らせて閉じる。画面は、つながる前に断られた理由を読めないため。 */
+  refuse: (reason: CloseReason) => Response,
 ) => {
+  let refusal: CloseReason | undefined;
   try {
     const url = new URL(request.url);
     // ブラウザーは、別のサイトからの接続でもCookieを送る。
     if (request.headers.get("origin") !== url.origin) throw forbidden();
+    const format = Number(url.searchParams.get(formatParam));
+    if (!Number.isInteger(format) || format < 1) throw forbidden();
+    assertIds(workspaceId);
+
+    refusal = "signed_out";
     let sessionId: string | undefined;
     const userId = await resolveActorId({
       readSession: async () => {
@@ -58,12 +66,12 @@ export const connectToRelay = async (
     });
     // 別のタブで利用者が替わっていたら、前の人の内容を別の人として送らせない。
     if (url.searchParams.get(expectedUserParam) !== userId) throw forbidden();
-    const format = Number(url.searchParams.get(formatParam));
-    if (!Number.isInteger(format) || format < 1) throw forbidden();
-    assertIds(workspaceId);
+
+    refusal = "removed";
     await requireMember(db, workspaceId, userId);
     return await connect(toRelayRequest(request, { userId, sessionId, format }));
   } catch (error) {
-    return toErrorResponse(error);
+    // DBの障害などは、つなぎ直せば直りうるので、断ったことにしない。
+    return refusal && error instanceof HttpError ? refuse(refusal) : toErrorResponse(error);
   }
 };

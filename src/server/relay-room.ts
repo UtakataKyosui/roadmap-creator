@@ -73,6 +73,16 @@ const maxBytesPerWindow = 96 * 1024 * 1024;
 const maxUncheckedMs = 15 * 60_000;
 const closeCode = 4000;
 
+/** 閉じた通知が相手に届かないことがあるため、理由を先に通信で送ってから閉じる。 */
+export const closeWith = (socket: Pick<RelaySocket, "send" | "close">, reason: CloseReason) => {
+  try {
+    socket.send(JSON.stringify({ type: "closing", reason } satisfies Notice));
+    socket.close(closeCode, reason);
+  } catch {
+    // すでに閉じている。
+  }
+};
+
 const toPeer = ({ id, userId, format, role }: Connection & { role: MembershipRole }): Peer => ({
   id,
   userId,
@@ -121,15 +131,9 @@ export const createRelayRoom = ({
     }
   };
 
-  // 閉じた通知が相手に届かないことがあるため、理由を先に通信で送る。
   const close = (socket: RelaySocket, reason: CloseReason) => {
-    notify(socket, { type: "closing", reason });
     leave(socket);
-    try {
-      socket.close(closeCode, reason);
-    } catch {
-      // すでに閉じている。
-    }
+    closeWith(socket, reason);
   };
 
   const admit = (socket: RelaySocket, connection: Connection, role: MembershipRole) => {

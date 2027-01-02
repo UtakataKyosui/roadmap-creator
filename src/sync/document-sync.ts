@@ -247,7 +247,8 @@ export const createDocumentSync = ({
       Effect.tapError((error) => {
         const lost =
           error._tag === "FileMissingError" ||
-          (error._tag === "DocumentUnreadableError" && error.reason === "broken");
+          (error._tag === "DocumentUnreadableError" &&
+            (error.reason === "broken" || error.reason === "mismatch"));
         if (!lost || isUninitialized(doc)) return Effect.void;
         setStatus({ unsaved: true });
         return saved
