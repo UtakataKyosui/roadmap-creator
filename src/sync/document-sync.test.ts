@@ -370,6 +370,33 @@ describe("上書きしない", () => {
     expect(names(sync)).toEqual(["変更"]);
   });
 
+  test("別の文書のファイルに置き換わっていたら、変更がなくても未保存として扱う", async () => {
+    const { sync, add } = await savedDevice();
+    add("端末に残る内容");
+    await settled(sync);
+    const file = fileNamed(stateName)!;
+    const other = new Y.Doc();
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(sync.doc));
+    other.getMap("meta").set("id", crypto.randomUUID());
+    const gzip = new Blob([new Uint8Array(Y.encodeStateAsUpdate(other))])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip"));
+    file.content = new Uint8Array(await new Response(gzip).arrayBuffer());
+    file.version += 1;
+    const { version } = file;
+
+    void sync.sync();
+    await problem(sync, "broken");
+    expect(file.version).toBe(version);
+    expect(sync.getStatus().unsaved).toBe(true);
+    // 端末が唯一の写しになったので、開き直しても未保存として扱う。
+    sync.close();
+    const reopened = await open();
+    await problem(reopened, "broken");
+    expect(reopened.getStatus().unsaved).toBe(true);
+    expect(names(reopened)).toEqual(["端末に残る内容"]);
+  });
+
   test("新しい形式のファイルには書かない", async () => {
     const { sync, add } = await savedDevice();
     switchDevice();
