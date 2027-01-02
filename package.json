@@ -61,7 +61,7 @@
   "devDependencies": {
     "@0no-co/react-tla": "0.0.1",
     "@0xff-ai/ael": "^0.2.0",
-    "@fission-ai/openspec": "^2.4.2",
+    "@fission-ai/openspec": "^2.5.0",
     "@google/stitch": "^0.14.2",
     "@redocly/cli": "^2.99.0",
     "@tailwindcss/vite": "^4.3.5",
