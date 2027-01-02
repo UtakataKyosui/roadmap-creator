@@ -179,6 +179,17 @@ describe("設定での連携と解除", () => {
     await click("変更を捨てる");
     await waitFor(() => expect(dialog.textContent).toContain("2件"));
     expect(await alertText()).toContain("連携は解除しました");
+
+    // 端末やサーバーの失敗で捨てられなくても、解除していないとは示さない。
+    for (const cause of [new DeviceStoreError({ cause: undefined }), new TypeError("断")]) {
+      vi.mocked(disconnectAndClear).mockRejectedValueOnce(cause);
+      await click("変更を捨てる");
+      await waitFor(() => expect(dialog.textContent).toContain("捨てられませんでした"));
+      expect(await alertText()).toContain("連携は解除しました");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "変更を捨てる" }).ariaDisabled).not.toBe("true"),
+      );
+    }
   });
 
   test("端末の内容を確かめられなければ、確認を出さずに知らせる", async () => {

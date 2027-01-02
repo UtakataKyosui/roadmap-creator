@@ -51,7 +51,9 @@ export function useSignOut(redirect?: string) {
       setFailure(
         notCleared
           ? "端末に保存した内容を消せませんでした。もう一度ログアウトしてください。"
-          : "ログアウトできませんでした。もう一度お試しください。",
+          : unsaved?.left
+            ? "残った変更を処理できませんでした。もう一度お試しください。"
+            : "ログアウトできませんでした。もう一度お試しください。",
       );
     } finally {
       resumeAgentTools();
