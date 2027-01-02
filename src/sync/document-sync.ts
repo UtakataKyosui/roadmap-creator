@@ -396,6 +396,8 @@ export const createDocumentSync = ({
       recreate = true;
       return sync();
     },
+    /** 端末の内容が消された。書き直しを試み、書けなければ保存できないと示す。 */
+    onDeviceCleared: () => writeToDevice(),
     /** 端末への保存を待つ。 */
     flushToDevice: () => writes,
     close: () => {

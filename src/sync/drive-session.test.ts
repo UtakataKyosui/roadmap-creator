@@ -280,6 +280,8 @@ describe("別のタブでの消去", () => {
     const other = await finish(Effect.runPromise(openDeviceStore(userId)));
     await finish(Effect.runPromise(other.clear));
     await advance(1_000);
+    // 編集しなくても、端末に残っていると示さない。
+    expect(sync.getStatus().device).toBe("failed");
     add("消去後");
     await advance(10_000);
     expect(drive.requests.length).toBe(before);
@@ -287,6 +289,12 @@ describe("別のタブでの消去", () => {
     // 中継は、つなぎ直して入口の確認を受ける。
     expect(Socket.opened[0]!.closed).toBe(true);
     expect(Socket.opened.length).toBeGreaterThan(1);
+
+    // 別のタブでログインか再連携をすれば、このタブの変更を保存できる。
+    signedIn = userId;
+    revoked = false;
+    await finish(sync.sync());
+    expect(sync.getStatus()).toMatchObject({ problem: undefined, unsaved: false });
   });
 
   test("消去の後に残った変更を数え、このタブからもログアウトできる", async () => {
