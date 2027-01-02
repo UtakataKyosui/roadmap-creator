@@ -52,6 +52,20 @@ ael.Component("google_drive") {
     ]
 }
 
+ael.Component("kanban") {
+    title = "カンバンの移動の仕組み"
+    statement = "列の並び、ドラッグ、失敗と再試行だけを担う。見た目とアプリの内容を知らない。"
+    uses = [ael.Use(ref.component("react")) { purpose = "フックとして提供する。" }]
+    forbids = [
+        ael.Forbid(ref.component("api_contract")) { reason = "npmに公開できるよう、アプリの内容を知らない。" }
+        ael.Forbid(ref.component("domain")) { reason = "npmに公開できるよう、アプリの内容を知らない。" }
+        ael.Forbid(ref.component("ui")) { reason = "見た目を持たない。" }
+        ael.Forbid(ref.component("google_drive")) { reason = "保存先を知らない。" }
+        ael.Forbid(ref.component("app")) { reason = "packagesからアプリのファイルは参照しない。" }
+        ael.Forbid(ref.component("app_frameworks")) { reason = "データ取得とサーバーの機能に依存しない。" }
+    ]
+}
+
 ael.Component("app") {
     title = "アプリ本体"
     statement = "ルーティング、データ取得、サーバー処理、DBスキーマを持つ。"
@@ -59,6 +73,7 @@ ael.Component("app") {
         ael.Use(ref.component("api_contract")) { purpose = "API の型と Zod スキーマを使う。" }
         ael.Use(ref.component("domain")) { purpose = "ドメインロジックを呼ぶ。" }
         ael.Use(ref.component("ui")) { purpose = "画面を組み立てる。" }
+        ael.Use(ref.component("kanban")) { purpose = "ステップ一覧の移動に使う。" }
     ]
 }
 
@@ -78,6 +93,7 @@ impl.Bind(ref.component("api_contract")) { owns = [impl.glob("packages/api-contr
 impl.Bind(ref.component("domain")) { owns = [impl.glob("packages/domain/**")] }
 impl.Bind(ref.component("ui")) { owns = [impl.glob("packages/ui/**")] }
 impl.Bind(ref.component("google_drive")) { owns = [impl.glob("packages/google-drive/**")] }
+impl.Bind(ref.component("kanban")) { owns = [impl.glob("packages/kanban/**")] }
 impl.Bind(ref.component("app")) { owns = [impl.glob("src/**"), impl.glob("db/**"), impl.glob("env.ts")] }
 impl.Bind(ref.component("react")) { packages = ["react", "react-dom"] }
 impl.Bind(ref.component("app_frameworks")) {
