@@ -26,13 +26,12 @@ export const createAccessTokenSource = (userId: string) => {
     const { data } = await createDriveAccessToken();
     // 別のタブで利用者が替わっていたら使わない。この人の内容を、別の人のDriveに書いてしまう。
     if (data.userId !== userId) throw new UserChangedError();
-    // 取得中にログアウトしたら残さない。
-    if (started === generation) {
-      current = {
-        token: data.accessToken,
-        expiresAt: Date.now() + data.expiresIn * 1000 - marginMs,
-      };
-    }
+    // 取得中にログアウトか連携の解除があれば、残さず、使わせもしない。
+    if (started !== generation) throw new Error("取得中に、許可を捨てました");
+    current = {
+      token: data.accessToken,
+      expiresAt: Date.now() + data.expiresIn * 1000 - marginMs,
+    };
     return data.accessToken;
   };
 

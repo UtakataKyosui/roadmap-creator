@@ -8,7 +8,9 @@ import { createDriveClient } from "@roadmapper/google-drive/client";
 // IndexedDBと圧縮は実際の時間で動くため、タイマーだけを模擬の時計にする。
 
 export const useTestClock = () =>
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+  });
 
 const realSetTimeout = globalThis.setTimeout;
 const realTick = () => new Promise<void>((resolve) => setImmediate(resolve));

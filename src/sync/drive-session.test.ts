@@ -1,10 +1,26 @@
+import { Effect, Result } from "effect";
+import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import type * as Y from "yjs";
 import { authClient } from "@/api/auth-client";
 import { createRoadmap } from "@roadmapper/domain/document/edit";
+import { createPersonalDocument } from "@roadmapper/domain/document/format";
+import { markNotificationRead } from "@roadmapper/domain/document/notifications";
 import { createDocument, owner, read, workspaceId } from "@roadmapper/domain/document/testing";
+import { createAccessTokenSource } from "./access-token";
+import { openDeviceStore } from "./device-store";
+import { createDocumentSync, type DocumentTarget } from "./document-sync";
 import { forgetDriveSession, openDriveSession } from "./drive-session";
 import { countUnsavedDocuments, disconnectAndClear, signOutAndClear } from "./sign-out";
-import { createFakeDrive, finish, switchDevice, until, useTestClock } from "./testing";
+import {
+  advance,
+  createFakeDrive,
+  fakeClient,
+  finish,
+  switchDevice,
+  until,
+  useTestClock,
+} from "./testing";
 
 vi.mock("better-auth/react", () => ({ createAuthClient: () => ({ signOut: vi.fn() }) }));
 
@@ -15,6 +31,8 @@ const target = { kind: "workspace", id: workspaceId } as const;
 let drive: ReturnType<typeof createFakeDrive>;
 let signedIn: string | undefined;
 let connected: boolean;
+/** サーバーで連携が解除されている。 */
+let revoked: boolean;
 let tokenRequests: number;
 let disconnects: number;
 let page: EventTarget;
@@ -25,10 +43,14 @@ beforeEach(() => {
   drive = createFakeDrive();
   signedIn = userId;
   connected = true;
+  revoked = false;
   tokenRequests = 0;
   disconnects = 0;
   page = Object.assign(new EventTarget(), { visibilityState: "visible" });
-  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { location: { href: "https://app.example.com/" } }),
+  );
   vi.stubGlobal("document", page);
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     if (!connected) throw new TypeError("断");
@@ -38,6 +60,9 @@ beforeEach(() => {
     }
     if (input !== "/api/me/drive-connection/access-token") return drive.fetch(input, init);
     tokenRequests += 1;
+    if (revoked) {
+      return Response.json({ code: "drive_not_connected", message: "未連携" }, { status: 409 });
+    }
     return signedIn
       ? Response.json({ userId: signedIn, accessToken: "token-1", expiresIn: 3599 })
       : Response.json({ code: "unauthorized", message: "未ログイン" }, { status: 401 });
@@ -186,5 +211,129 @@ describe("連携の解除", () => {
     await expect(finish(disconnectAndClear(userId))).rejects.toThrow();
     await finish((await finish(openDriveSession(userId))).close());
     expect((await reopen()).getStatus().empty).toBe(false);
+  });
+});
+
+describe("別のタブでの消去", () => {
+  class Socket {
+    static readonly OPEN = 1;
+    static opened: Socket[] = [];
+    readyState = 0;
+    closed = false;
+    constructor() {
+      Socket.opened.push(this);
+    }
+    send() {}
+    close() {
+      this.closed = true;
+    }
+  }
+
+  test.each([
+    ["ログアウト", "signed_out", () => (signedIn = undefined)],
+    ["連携の解除", "reconnect", () => (revoked = true)],
+  ])("%s: 短期の許可を捨て、サーバーに確かめ直す", async (_name, problem, leave) => {
+    Socket.opened = [];
+    vi.stubGlobal("WebSocket", Socket);
+    const { session, sync, add } = await openSaved();
+    session.joinMembers(sync);
+    await until(() => Socket.opened.length === 1);
+
+    leave();
+    const before = drive.requests.length;
+    const other = await finish(Effect.runPromise(openDeviceStore(userId)));
+    await finish(Effect.runPromise(other.clear));
+    await advance(1_000);
+    add("消去後");
+    await advance(10_000);
+    expect(drive.requests.length).toBe(before);
+    expect(sync.getStatus()).toMatchObject({ problem, unsaved: true });
+    // 中継は、つなぎ直して入口の確認を受ける。
+    expect(Socket.opened[0]!.closed).toBe(true);
+    expect(Socket.opened.length).toBeGreaterThan(1);
+  });
+
+  test("消去の後に残った変更を数え、このタブからもログアウトできる", async () => {
+    const { add } = await openSaved();
+    revoked = true;
+    const other = await finish(Effect.runPromise(openDeviceStore(userId)));
+    await finish(Effect.runPromise(other.clear));
+    await advance(1_000);
+    expect(await finish(countUnsavedDocuments(userId))).toBe(0);
+    add("消去後");
+    expect(await finish(countUnsavedDocuments(userId))).toBe(1);
+    await finish(signOutAndClear(userId));
+    expect(authClient.signOut).toHaveBeenCalledOnce();
+  });
+
+  test("取得の途中で捨てた許可は、使わせない", async () => {
+    const tokens = createAccessTokenSource(userId);
+    const get = () => Effect.runPromise(Effect.result(tokens.getAccessToken({ refresh: false })));
+    const pending = get();
+    tokens.clear();
+    const result = await finish(pending);
+    expect(Result.isFailure(result) && result.failure._tag).toBe("DriveUnavailableError");
+    expect(Result.isSuccess(await finish(get()))).toBe(true);
+    expect(tokenRequests).toBe(2);
+  });
+});
+
+describe("開いたままの読み直し", () => {
+  /** 別の端末で開き、変更をDriveに保存する。 */
+  const editElsewhere = async (target: DocumentTarget, edit: (doc: Y.Doc) => void) => {
+    const here = indexedDB;
+    switchDevice(new IDBFactory());
+    const store = await finish(Effect.runPromise(openDeviceStore(userId)));
+    const client = fakeClient(drive);
+    const sync = createDocumentSync({
+      target,
+      store,
+      client,
+      folder: client.ensureFolder("Roadmapper"),
+      exclusive: (_, run) => run(),
+    });
+    await until(() => !sync.getStatus().empty && !sync.getStatus().syncing);
+    edit(sync.doc);
+    await until(() => !sync.getStatus().unsaved && !sync.getStatus().syncing);
+    sync.close();
+    store.close();
+    switchDevice(here);
+  };
+
+  test("ワークスペースに、別の端末の変更が届く", async () => {
+    const { sync } = await openSaved();
+    await editElsewhere(target, (doc) => {
+      createRoadmap(doc, owner, read(doc).projects[0]!.id, { name: "別の端末" });
+    });
+    await advance(5 * 60_000);
+    await until(() => read(sync.doc).roadmaps.length === 1);
+  }, 30_000);
+
+  test("個人用の文書に、別の端末の変更が届く", async () => {
+    const session = await finish(openDriveSession(userId));
+    const personal = { kind: "personal", id: userId } as const;
+    const sync = session.open(personal, { initial: createPersonalDocument(userId) });
+    await until(() => sync.getStatus().loaded && !sync.getStatus().unsaved);
+    await editElsewhere(personal, (doc) => markNotificationRead(doc, "n1"));
+    await advance(5 * 60_000);
+    await until(() => sync.doc.getMap("read").has("n1"));
+  }, 30_000);
+
+  test("画面が隠れている間は、読み直さない", async () => {
+    await openSaved();
+    Object.assign(page, { visibilityState: "hidden" });
+    const before = drive.requests.length;
+    await advance(11 * 60_000);
+    expect(drive.requests.length).toBe(before);
+  });
+
+  test("利用者の操作を待つ文書は、読み直さない", async () => {
+    const session = await finish(openDriveSession(userId));
+    signedIn = undefined;
+    const sync = session.open(target, { initial: createDocument().doc });
+    await until(() => sync.getStatus().problem === "signed_out");
+    const before = tokenRequests;
+    await advance(11 * 60_000);
+    expect(tokenRequests).toBe(before);
   });
 });

@@ -39,12 +39,17 @@ const openDatabase = (name: string) =>
     request.onerror = () => reject(request.error);
   });
 
-export const openDeviceStore = (userId: string) =>
+/** onClearedは、別のタブが端末の内容を消した（ログアウトか連携の解除）ときに呼ぶ。 */
+export const openDeviceStore = (userId: string, onCleared?: () => void) =>
   attempt(async () => {
     const name = databaseName(userId);
     const db = await openDatabase(name);
     // 別のタブがログアウトして消すときに、妨げない。以後の保存は失敗として伝わる。
-    db.onversionchange = () => db.close();
+    db.onversionchange = ({ newVersion }) => {
+      db.close();
+      // 版を上げる場合は消去ではない。消すときは、次の版がない。
+      if (newVersion === null) onCleared?.();
+    };
 
     // 取引の完了まで待つ。要求が成功しても、容量不足などで取引ごと取り消されることがある。
     const transact = <A>(
