@@ -11,7 +11,12 @@ import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/st
 import { keepFocus } from "@/lib/keep-focus";
 import { DeviceStoreError } from "@/sync/device-store";
 import { folderName } from "@/sync/drive-session";
-import { countUnsavedDocuments, DeviceNotClearedError, disconnectAndClear } from "@/sync/sign-out";
+import {
+  countUnsavedDocuments,
+  DeviceNotClearedError,
+  disconnectAndClear,
+  UnsavedChangesError,
+} from "@/sync/sign-out";
 import { Button } from "@roadmapper/ui/components/ui/button";
 import { ConnectForm, useConnectFailure } from "./connect-form";
 
@@ -24,6 +29,9 @@ const STATUS = {
 const failureMessage = (error: unknown) => {
   if (error instanceof DeviceNotClearedError) {
     return "連携は解除しましたが、端末に保存した内容を消せませんでした。もう一度お試しください。";
+  }
+  if (error instanceof UnsavedChangesError) {
+    return "確認した後に、保存していない変更が増えました。まだ解除していません。";
   }
   if (error instanceof DeviceStoreError) {
     return "端末に保存した内容を確かめられないため、連携を解除していません。もう一度お試しください。";
@@ -53,6 +61,7 @@ export function DriveSection() {
     try {
       await work();
     } catch (cause) {
+      if (cause instanceof UnsavedChangesError) setUnsaved(cause.count);
       setError(failureMessage(cause));
     } finally {
       setPending(false);
@@ -63,9 +72,9 @@ export function DriveSection() {
     setError(undefined);
     keepFocus(() => buttonRef.current);
   };
-  const disconnect = () =>
+  const disconnect = (acknowledged: number) =>
     run(async () => {
-      await disconnectAndClear(user.id);
+      await disconnectAndClear(user.id, acknowledged);
       await queryClient.invalidateQueries({ queryKey: getGetDriveConnectionQueryKey() });
       close();
     });
@@ -132,7 +141,7 @@ export function DriveSection() {
               pending={pending}
               error={error}
               onCancel={close}
-              onConfirm={() => void disconnect()}
+              onConfirm={() => void disconnect(unsaved)}
             />
           )}
         </div>

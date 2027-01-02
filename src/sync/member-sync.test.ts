@@ -39,6 +39,7 @@ let db: ReturnType<typeof createTestDb>["db"];
 let sqlite: ReturnType<typeof createTestDb>["sqlite"];
 let relay: ReturnType<typeof createTestRoom>;
 let online: boolean;
+let signedIn: boolean;
 let attempts: number;
 /** 次に開く画面が扱う文書の形式。 */
 let format: number;
@@ -77,6 +78,8 @@ class FakeWebSocket {
   private async connect() {
     if (!online) return this.end();
     this.readyState = 1;
+    // 入口は、つないですぐ理由を知らせて閉じる。
+    if (!signedIn) return this.deliver(JSON.stringify({ type: "closing", reason: "signed_out" }));
     relay.sockets.push(this.server);
     await relay.room.join(this.server, {
       userId: this.url.searchParams.get("user")!,
@@ -135,6 +138,7 @@ beforeEach(() => {
   }
   relay = createTestRoom(db, workspaceId);
   online = true;
+  signedIn = true;
   attempts = 0;
   format = DOCUMENT_FORMAT;
   delivered = 0;
@@ -471,6 +475,33 @@ describe("共有の記録を読むまで", () => {
 });
 
 describe("つなぎ直し", () => {
+  test("ログインが切れたら繰り返さず、ログインした後に確かめ直すと、共有を再開する", async () => {
+    const { doc, projectId } = createDocument();
+    const a = await open(ownerId, { initial: doc });
+    const b = await open(memberId);
+    await until(() => same(a.doc, b.doc));
+    signedIn = false;
+    a.member.restart();
+    const connection = () => a.member.getStatus().connection;
+    await until(() => connection() === "signed_out");
+    createRoadmap(doc, owner, projectId, { name: "切れた後" });
+    const before = attempts;
+    await advance(120_000);
+    expect(attempts).toBe(before);
+
+    // まだログインしていなければ、確かめる間も表示を変えず、繰り返さない。
+    const shown = new Set<string>();
+    a.member.subscribe(() => shown.add(connection()));
+    a.member.reconnect();
+    await advance(120_000);
+    expect(attempts).toBe(before + 1);
+    expect([...shown].filter((state) => state !== "signed_out")).toEqual([]);
+
+    signedIn = true;
+    a.member.reconnect();
+    await until(() => connection() === "connected" && names(b.doc).includes("切れた後"));
+  });
+
   test("いまの接続を切り、改めてつなぐ", async () => {
     const first = await open(ownerId, { initial: createDocument().doc });
     await until(() => first.member.getStatus().connection === "connected");

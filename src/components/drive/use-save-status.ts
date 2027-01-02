@@ -21,6 +21,7 @@ export const useSaveStatus = (
   const onAction: RunSaveAction = (type) => {
     if (type === "reload") return window.location.reload();
     void (type === "restore" ? document.restore() : document.sync());
+    member?.reconnect();
   };
   return {
     view: sync.loaded ? describeSave({ sync, members, ...context }) : undefined,

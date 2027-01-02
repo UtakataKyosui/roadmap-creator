@@ -2,7 +2,7 @@
 import { screen, waitFor } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
-import { countUnsavedDocuments, DeviceNotClearedError, signOutAndClear } from "@/sync/sign-out";
+import { DeviceNotClearedError, signOutAndClear, UnsavedChangesError } from "@/sync/sign-out";
 import { devUser, renderPage } from "@/testing/ui-harness";
 import { useSignOut } from "./SignOut";
 
@@ -11,7 +11,6 @@ vi.mock("@/server/better-auth", () => ({ getAuth: vi.fn() }));
 vi.mock("@/server/database", () => ({ database: {} }));
 vi.mock("@/sync/sign-out", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/sync/sign-out")>()),
-  countUnsavedDocuments: vi.fn(),
   signOutAndClear: vi.fn(),
 }));
 
@@ -30,7 +29,6 @@ function Page() {
 }
 
 beforeEach(async () => {
-  vi.mocked(countUnsavedDocuments).mockResolvedValue(0);
   vi.mocked(signOutAndClear).mockResolvedValue();
   page = await renderPage(Page);
 });
@@ -44,23 +42,30 @@ const pathname = () => page.router.state.location.pathname;
 test("未保存の変更がなければ、確認せずにログアウトする", async () => {
   await start();
   await waitFor(() => expect(pathname()).toBe("/login"));
-  expect(signOutAndClear).toHaveBeenCalledExactlyOnceWith(devUser.id);
+  expect(signOutAndClear).toHaveBeenCalledExactlyOnceWith(devUser.id, 0);
 });
 
 test("未保存の変更があれば、失われることを示し、選んだときだけログアウトする", async () => {
-  vi.mocked(countUnsavedDocuments).mockResolvedValue(2);
+  // 確認している間に、別のタブで増えることがある。
+  const unsaved = [2, 2, 3];
+  vi.mocked(signOutAndClear).mockImplementation(async (_, acknowledged) => {
+    const count = unsaved.shift() ?? 3;
+    if (count > acknowledged) throw new UnsavedChangesError(count);
+  });
   await start();
   const dialog = await screen.findByRole("alertdialog");
   expect(dialog.textContent).toContain("2件");
   await user.click(screen.getByRole("button", { name: "ログアウトしない" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(signOutAndClear).not.toHaveBeenCalled();
+  expect(pathname()).toBe("/");
   await waitFor(() => expect(document.activeElement?.textContent).toBe("ログアウト"));
 
   await start();
   await user.click(await screen.findByRole("button", { name: "変更を捨ててログアウト" }));
+  await waitFor(() => expect(screen.getByRole("alertdialog").textContent).toContain("3件"));
+  expect(pathname()).toBe("/");
+  await user.click(screen.getByRole("button", { name: "変更を捨ててログアウト" }));
   await waitFor(() => expect(pathname()).toBe("/login"));
-  expect(signOutAndClear).toHaveBeenCalledOnce();
 });
 
 test("端末の内容を消せなければ、画面に残して知らせる", async () => {

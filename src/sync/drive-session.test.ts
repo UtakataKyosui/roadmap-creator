@@ -140,7 +140,7 @@ describe("ログアウト", () => {
   test("保存済みなら確認は要らず、端末の内容が消える", async () => {
     await openSaved();
     expect(await finish(countUnsavedDocuments(userId))).toBe(0);
-    await finish(signOutAndClear(userId));
+    await finish(signOutAndClear(userId, 0));
     expect((await reopen()).getStatus().empty).toBe(true);
   });
 
@@ -165,7 +165,7 @@ describe("ログアウト", () => {
   test("ログアウトに失敗したら、端末の内容を消さず保存も続ける", async () => {
     const { sync, add } = await openSaved();
     vi.mocked(authClient.signOut).mockRejectedValue(new TypeError("断"));
-    await expect(finish(signOutAndClear(userId))).rejects.toThrow("断");
+    await expect(finish(signOutAndClear(userId, 0))).rejects.toThrow("断");
     add("続き");
     await until(() => !sync.getStatus().unsaved);
     await finish(sync.flushToDevice());
@@ -175,7 +175,7 @@ describe("ログアウト", () => {
 
   test("ログアウトした後は、短期の許可を使わない", async () => {
     const { add } = await openSaved();
-    await finish(signOutAndClear(userId));
+    await finish(signOutAndClear(userId, 0));
     const before = drive.requests.length;
     add("ログアウト後");
     await vi.advanceTimersByTimeAsync(60_000);
@@ -188,7 +188,7 @@ describe("ログアウト", () => {
   test("IndexedDBを使えない端末でも、ログアウトできる", async () => {
     vi.stubGlobal("indexedDB", undefined);
     expect(await finish(countUnsavedDocuments(userId))).toBe(0);
-    await finish(signOutAndClear(userId));
+    await finish(signOutAndClear(userId, 0));
     expect(authClient.signOut).toHaveBeenCalled();
     switchDevice();
   });
@@ -198,7 +198,7 @@ describe("ログアウト", () => {
       throw new DOMException("禁止", "SecurityError");
     });
     expect(await finish(countUnsavedDocuments(userId))).toBe(0);
-    await finish(signOutAndClear(userId));
+    await finish(signOutAndClear(userId, 0));
     expect(authClient.signOut).toHaveBeenCalled();
     switchDevice();
   });
@@ -217,15 +217,15 @@ describe("ログアウト", () => {
 
     const failure = { _tag: "DeviceStoreError", cause: { name: "UnknownError" } };
     await expect(finish(countUnsavedDocuments(userId))).rejects.toMatchObject(failure);
-    await expect(finish(signOutAndClear(userId))).rejects.toMatchObject(failure);
-    await expect(finish(disconnectAndClear(userId))).rejects.toMatchObject(failure);
+    await expect(finish(signOutAndClear(userId, 0))).rejects.toMatchObject(failure);
+    await expect(finish(disconnectAndClear(userId, 0))).rejects.toMatchObject(failure);
     expect(authClient.signOut).not.toHaveBeenCalled();
     expect(disconnects).toBe(0);
 
     open.mockRestore();
     connected = false;
     expect(await finish(countUnsavedDocuments(userId))).toBe(1);
-    await finish(signOutAndClear(userId));
+    await finish(signOutAndClear(userId, 1));
     expect(authClient.signOut).toHaveBeenCalledOnce();
   });
 });
@@ -234,7 +234,7 @@ describe("連携の解除", () => {
   test("ログアウトせずに端末の内容を消し、Driveのファイルは残す", async () => {
     await openSaved();
     const files = drive.files.size;
-    await finish(disconnectAndClear(userId));
+    await finish(disconnectAndClear(userId, 0));
     expect(disconnects).toBe(1);
     expect(authClient.signOut).not.toHaveBeenCalled();
     expect(drive.files.size).toBe(files);
@@ -244,9 +244,30 @@ describe("連携の解除", () => {
   test("解除に失敗したら、端末の内容を消さない", async () => {
     await openSaved();
     connected = false;
-    await expect(finish(disconnectAndClear(userId))).rejects.toThrow();
+    await expect(finish(disconnectAndClear(userId, 0))).rejects.toThrow();
     await finish((await finish(openDriveSession(userId))).close());
     expect((await reopen()).getStatus().empty).toBe(false);
+  });
+});
+
+describe("確認した後に増えた未保存の変更", () => {
+  test.each([
+    ["ログアウト", signOutAndClear],
+    ["連携の解除", disconnectAndClear],
+  ])("%s: 何も消さずに、いまの数を返す", async (_name, leave) => {
+    const { add, sync } = await openSaved();
+    expect(await finish(countUnsavedDocuments(userId))).toBe(0);
+    connected = false;
+    add("確認の後");
+    await expect(finish(leave(userId, 0))).rejects.toMatchObject({
+      _tag: "UnsavedChangesError",
+      count: 1,
+    });
+    expect(authClient.signOut).not.toHaveBeenCalled();
+    expect(disconnects).toBe(0);
+    connected = true;
+    await finish(sync.sync());
+    expect(sync.getStatus()).toMatchObject({ unsaved: false, device: "saved" });
   });
 });
 
@@ -306,7 +327,7 @@ describe("別のタブでの消去", () => {
     expect(await finish(countUnsavedDocuments(userId))).toBe(0);
     add("消去後");
     expect(await finish(countUnsavedDocuments(userId))).toBe(1);
-    await finish(signOutAndClear(userId));
+    await finish(signOutAndClear(userId, 1));
     expect(authClient.signOut).toHaveBeenCalledOnce();
   });
 

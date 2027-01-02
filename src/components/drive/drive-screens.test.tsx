@@ -10,7 +10,12 @@ import { createFakeDrive } from "@roadmapper/google-drive/testing";
 import { DeviceStoreError } from "@/sync/device-store";
 import { forgetDriveSession, openDriveSession } from "@/sync/drive-session";
 import type { MemberStatus, MemberSync } from "@/sync/member-sync";
-import { countUnsavedDocuments, DeviceNotClearedError, disconnectAndClear } from "@/sync/sign-out";
+import {
+  countUnsavedDocuments,
+  DeviceNotClearedError,
+  disconnectAndClear,
+  UnsavedChangesError,
+} from "@/sync/sign-out";
 import { devUser, renderPage } from "@/testing/ui-harness";
 import { DriveConnect } from "./DriveConnect";
 import { DriveSection } from "./DriveSection";
@@ -115,7 +120,7 @@ describe("設定での連携と解除", () => {
     expect(dialog.textContent).not.toContain("失われます");
     await click("解除する");
     await screen.findByText("連携していません");
-    expect(disconnectAndClear).toHaveBeenCalledExactlyOnceWith(devUser.id);
+    expect(disconnectAndClear).toHaveBeenCalledExactlyOnceWith(devUser.id, 0);
     expect(screen.getByRole("button", { name: "Google Driveと連携" })).toBeDefined();
   });
 
@@ -129,6 +134,18 @@ describe("設定での連携と解除", () => {
     await click("連携を解除");
     await click("変更を捨てて解除");
     await screen.findByText("連携していません");
+    expect(disconnectAndClear).toHaveBeenCalledExactlyOnceWith(devUser.id, 2);
+  });
+
+  test("確認した後に未保存の変更が増えたら、解除せずに、もう一度確認する", async () => {
+    const dialog = await start();
+    vi.mocked(disconnectAndClear).mockRejectedValueOnce(new UnsavedChangesError(1));
+    await click("解除する");
+    expect(await alertText()).toContain("まだ解除していません");
+    expect(dialog.textContent).toContain("1件");
+    await click("変更を捨てて解除");
+    await screen.findByText("連携していません");
+    expect(disconnectAndClear).toHaveBeenLastCalledWith(devUser.id, 1);
   });
 
   test("端末の内容を確かめられなければ、確認を出さずに知らせる", async () => {
@@ -158,6 +175,7 @@ describe("設定での連携と解除", () => {
 });
 
 describe("保存の状態", () => {
+  const reconnectMembers = vi.fn();
   const openWorkspace = async (shared: Partial<MemberStatus> = {}) => {
     const session = await openDriveSession(devUser.id);
     const { doc, projectId } = createDocument();
@@ -169,7 +187,11 @@ describe("保存の状態", () => {
       tooLarge: false,
       ...shared,
     };
-    const member = { getStatus: () => members, subscribe: () => () => {} } as unknown as MemberSync;
+    const member = {
+      getStatus: () => members,
+      subscribe: () => () => {},
+      reconnect: reconnectMembers,
+    } as unknown as MemberSync;
     await open(() => {
       const { view, onAction } = useSaveStatus(sync, member, {
         role: "owner",
@@ -235,6 +257,8 @@ describe("保存の状態", () => {
     expect(drive.files.size).toBe(0);
     await click("作り直す");
     await shows("保存済み");
+    // もう一度保存するときは、メンバーとの接続も確かめ直す。
+    expect(reconnectMembers).toHaveBeenCalledOnce();
     expect(drive.files.size).toBeGreaterThan(0);
   });
 

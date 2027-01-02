@@ -82,6 +82,10 @@ Pending == IF moving /\ failure = None THEN sent ELSE None
 (* 画面の並び。保存中の移動に、受け付ける間だけドラッグの仮の位置を重ねる。 *)
 Visible == Apply(Apply(data, Pending), IF Locked THEN None ELSE Preview)
 
+(* 版が同じカードだけの並び。並び順の値が同じなので、画面とサーバーで列も順序も一致する。 *)
+Current(board, mine, theirs) ==
+  [k \in Columns |-> SelectSeq(board[k], LAMBDA c : mine[c] = theirs[c])]
+
 Start == [k \in Columns |-> IF k = "todo" THEN InitialCards ELSE <<>>]
 
 Init ==
@@ -162,21 +166,23 @@ Retry ==
 (* 送信の記録は、終わったら使わない。状態の数を減らすため、最初の値に戻す。 *)
 Forget == req' = None /\ base' = Start /\ baseSeen' = [c \in Cards |-> 0]
 
-(* 送った移動を board に入れた結果。移す先の列が送ったときと違えば、すべての位置。 *)
-Placed(board) ==
-  LET rest == Without(board[req.col], req.card)
-  IN IF rest = Without(base[req.col], req.card) THEN {Apply(board, req)}
-     ELSE {Apply(board, Move(req.card, req.col, i)) : i \in 0..Len(rest)}
+(* 送ったカードを、移す先の列に入れた結果のすべて。 *)
+Placements(board) ==
+  {Apply(board, Move(req.card, req.col, i)) : i \in 0..Len(Without(board[req.col], req.card))}
+(* サーバーが入れる位置。移す先の列が送ったときと同じなら、送った位置だけ。 *)
+Placed ==
+  IF Without(server[req.col], req.card) = Without(base[req.col], req.card)
+  THEN {Apply(server, req)} ELSE Placements(server)
 
 (* 動かすカードを送った後に別の人が変えていたら、書かずに失敗する。 *)
 Saved ==
   /\ moving /\ failure = None
   /\ Has(server, req.card) /\ baseSeen[req.card] = ver[req.card]
-  /\ server' \in Placed(server) /\ ver' = [ver EXCEPT ![req.card] = @ + 1]
+  /\ server' \in Placed /\ ver' = [ver EXCEPT ![req.card] = @ + 1]
   /\ \/ data' = server' /\ seen' = ver'                   \* 最新の内容を読み直した
-     \/ /\ data' \in Placed(data)                         \* 応答のカードだけを入れ替えた
+     \/ /\ data' \in Placements(data)                     \* 応答のカードだけを入れ替えた
         /\ seen' = [seen EXCEPT ![req.card] = ver'[req.card]]
-        /\ seen' = ver' => data' = server'               \* 並び順の値は、応答が持つ1つだけ
+        /\ Current(data', seen', ver') = Current(server', seen', ver')
   /\ moving' = FALSE /\ sent' = None /\ Forget
   /\ UNCHANGED <<optimistic, drag, failure, said, moves, othersLeft, uiOff, hookOff>>
 
@@ -261,10 +267,10 @@ NoLostUpdate ==
   [][(server' # server /\ moving /\ ~moving') =>
        /\ baseSeen[req.card] = ver[req.card] /\ Has(server, req.card)
        /\ \A k \in Columns : Without(server'[k], req.card) = Without(server[k], req.card)]_vars
-(* 画面が持つ版は、サーバーより新しくならない。全部同じなら、並びも同じ。 *)
+(* 画面が持つ版は、サーバーより新しくならない。版が同じカードどうしは、列も順序も同じ。 *)
 VersionsAreTrue ==
   /\ \A c \in Cards : seen[c] <= ver[c]
-  /\ (seen = ver /\ ~moving) => data = server
+  /\ ~moving => Current(data, seen, ver) = Current(server, seen, ver)
 (* 失敗の表示は、次に送るか、対象がなくなるまで消えない。 *)
 FailureStays ==
   [][(failure # None /\ failure' = None) => (~moving /\ moving') \/ ~Has(data, failure.card)]_vars

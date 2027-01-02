@@ -26,7 +26,7 @@ export type ConnectionState =
   | "offline"
   /** メンバーではないため、つなぎ直さない。 */
   | "removed"
-  /** ログインが切れたため、つなぎ直さない。 */
+  /** ログインが切れた。自動ではつなぎ直さず、画面に戻ったときなどに確かめ直す。 */
   | "signed_out";
 
 const openSocket = (workspaceId: string, userId: string, format: number) => {
@@ -56,6 +56,7 @@ export const createMemberConnection = ({
   let welcomedAt: number | undefined;
   let retries = 0;
   let stopped = false;
+  let signedOut = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let watchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,13 +84,11 @@ export const createMemberConnection = ({
   const disconnect = (reason?: CloseReason) => {
     discard();
     if (stopped) return;
-    if (reason === "removed" || reason === "signed_out") {
-      stopped = true;
-      onState(reason);
-      return;
-    }
     if (welcomedAt !== undefined && Date.now() - welcomedAt > stableMs) retries = 0;
     welcomedAt = undefined;
+    stopped = reason === "removed";
+    signedOut = reason === "signed_out";
+    if (reason === "removed" || reason === "signed_out") return onState(reason);
     onState("offline");
     // 中継の再起動などで全員が同時に切れても、一斉につなぎ直さないようにずらす。
     const delay = Math.min(retryBaseMs * 2 ** retries, retryMaxMs);
@@ -101,7 +100,8 @@ export const createMemberConnection = ({
   const connect = () => {
     clearTimeout(retryTimer);
     if (stopped || socket) return;
-    onState("connecting");
+    // ログインを確かめ直す間は、ログインを求める表示を消さない。
+    if (!signedOut) onState("connecting");
     socket = openSocket(workspaceId, userId, format);
     socket.binaryType = "arraybuffer";
     watch(openTimeoutMs, () => disconnect());
@@ -115,6 +115,7 @@ export const createMemberConnection = ({
       if (notice.type === "closing") return disconnect(notice.reason);
       if (notice.type === "welcome") {
         welcomedAt = Date.now();
+        signedOut = false;
         watch(pingMs, sendPing);
         onState("connected");
       }
@@ -124,7 +125,10 @@ export const createMemberConnection = ({
 
   return {
     connect,
-    /** 通信が戻ったときや、画面に戻ったときに呼ぶ。つながっていれば、切れていないかを確かめる。 */
+    /**
+     * 通信が戻ったとき、画面に戻ったとき、利用者がもう一度保存するときに呼ぶ。
+     * つながっていれば、切れていないかを確かめる。ログインが切れていれば、別のタブでログインしたかを確かめ直す。
+     */
     reconnect: () => {
       if (stopped) return;
       if (welcomedAt !== undefined) return sendPing();
