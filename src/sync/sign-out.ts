@@ -8,6 +8,14 @@ export class DeviceNotClearedError extends Error {
   readonly _tag = "DeviceNotClearedError";
 }
 
+/** 確認したときより未保存の文書が多いため、まだ何もしていない。数を示して確認し直す。 */
+export class UnsavedChangesError extends Error {
+  readonly _tag = "UnsavedChangesError";
+  constructor(readonly count: number) {
+    super("保存していない変更があります");
+  }
+}
+
 const isSecurityError = (error: unknown) =>
   error instanceof DOMException && error.name === "SecurityError";
 
@@ -33,8 +41,11 @@ const sessionOf = (userId: string): Promise<DriveSession | undefined> =>
 export const countUnsavedDocuments = async (userId: string) =>
   (await (await sessionOf(userId))?.countUnsaved()) ?? 0;
 
-const clearAfter = async (userId: string, leave: () => Promise<unknown>) => {
+const clearAfter = async (userId: string, acknowledged: number, leave: () => Promise<unknown>) => {
   const session = await sessionOf(userId);
+  // 確認を出している間にも、別のタブで変更が増えることがある。
+  const count = (await session?.countUnsaved()) ?? 0;
+  if (count > acknowledged) throw new UnsavedChangesError(count);
   // 先に抜ける。失敗したら、何も消さずに使い続けられる。
   await leave();
   try {
@@ -46,9 +57,13 @@ const clearAfter = async (userId: string, leave: () => Promise<unknown>) => {
   }
 };
 
-/** ログアウトし、端末の内容とDriveの短期の許可を消す。 */
-export const signOutAndClear = (userId: string) => clearAfter(userId, signOut);
+/**
+ * ログアウトし、端末の内容とDriveの短期の許可を消す。
+ * 失われることを利用者が確認した文書の数（acknowledged）より未保存の文書が多ければ、UnsavedChangesErrorで止まる。
+ */
+export const signOutAndClear = (userId: string, acknowledged: number) =>
+  clearAfter(userId, acknowledged, signOut);
 
-/** Driveの連携を解除し、端末の内容と短期の許可を消す。Driveのファイルは残る。 */
-export const disconnectAndClear = (userId: string) =>
-  clearAfter(userId, () => deleteDriveConnection());
+/** Driveの連携を解除し、端末の内容と短期の許可を消す。Driveのファイルは残る。止まる条件はログアウトと同じ。 */
+export const disconnectAndClear = (userId: string, acknowledged: number) =>
+  clearAfter(userId, acknowledged, () => deleteDriveConnection());

@@ -103,6 +103,27 @@ describe("保存の状態", () => {
     expect(view(failed).notice).toContain("空き容量");
   });
 
+  test.each<[DriveProblem, string, string]>([
+    ["missing", "作り直せます", "restore"],
+    ["quota", "Google Driveの空き容量が足りません", "save"],
+    ["too_large", "使い終えたロードマップを削除", "save"],
+    ["broken", "前の版に戻して", "save"],
+    // 再読み込みすると変更が失われるので、ボタンは出さない。
+    ["newer", "再読み込みすると失われます", "save"],
+  ])("端末に保存できない間も、Driveの原因（%s）と直し方を示す", (problem, notice, action) => {
+    const shown = view({ device: "failed", problem, unsaved: true });
+    expect(shown).toMatchObject({ tone: "danger", label: "端末に保存できません" });
+    expect(shown.notice).toContain("画面を閉じると、変更が失われる");
+    expect(shown.notice).toContain(notice);
+    expect(shown.notice).not.toContain("端末に残って");
+    expect(shown.drive.startsWith("未保存。")).toBe(true);
+    expect(shown.action?.type).toBe(action);
+  });
+
+  test("端末に保存できなくても、Driveに保存済みなら再読み込みできる", () => {
+    expect(view({ device: "failed", problem: "newer" }).action?.type).toBe("reload");
+  });
+
   test("未保存の変更がなければ、未保存と書かない", () => {
     expect(view({ problem: "reconnect" }).drive).toBe("再連携が必要です");
     expect(view({ device: "failed" }).drive).toBe("保存済み");

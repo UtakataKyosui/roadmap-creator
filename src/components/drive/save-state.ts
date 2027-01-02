@@ -67,29 +67,7 @@ const signedOut: Situation = {
   action: { type: "login", label: "ログイン" },
 };
 
-// 端末にないときは、この画面を移ると変更が失われるので、別のタブで済ませてもらう。
-const deviceFailedAdvice = ({ sync, members }: SaveContext) => {
-  if (members?.connection === "signed_out" || sync.problem === "signed_out") {
-    return "別のタブでログインしてから、もう一度保存してください。";
-  }
-  if (sync.problem === "reconnect") {
-    return "別のタブでGoogle Driveと再連携してから、もう一度保存してください。";
-  }
-  return "ブラウザーの空き容量を確かめてください。";
-};
-
-const situationOf = (context: SaveContext): Situation => {
-  const { sync, members } = context;
-  if (sync.device === "failed") {
-    return {
-      tone: "danger",
-      label: "端末に保存できません",
-      shortLabel: "保存不可",
-      drive: sync.unsaved ? "まだ保存していません" : "保存済み",
-      notice: `この端末に保存できません。画面を閉じると、変更が失われることがあります。${deviceFailedAdvice(context)}`,
-      action: { type: "save", label: "もう一度保存" },
-    };
-  }
+const driveSituationOf = ({ sync, members }: SaveContext): Situation => {
   if (members?.connection === "signed_out") return signedOut;
   switch (sync.problem) {
     case "signed_out":
@@ -187,6 +165,78 @@ const situationOf = (context: SaveContext): Situation => {
   };
 };
 
+type Remedy = Pick<Situation, "action"> & { readonly advice: string };
+
+const saveAgain: SaveView["action"] = { type: "save", label: "もう一度保存" };
+
+// 端末にもDriveにもない変更は、この画面を移ると失われる。移らずに済む直し方だけを示す。
+const remedyOf = ({ sync, members }: SaveContext): Remedy => {
+  const problem = members?.connection === "signed_out" ? "signed_out" : sync.problem;
+  switch (problem) {
+    case "signed_out":
+      return {
+        advice: "別のタブでログインしてから、もう一度保存してください。",
+        action: saveAgain,
+      };
+    case "reconnect":
+      return {
+        advice: "別のタブでGoogle Driveと再連携してから、もう一度保存してください。",
+        action: saveAgain,
+      };
+    case "quota":
+      return {
+        advice:
+          "Google Driveの空き容量が足りません。空きを増やしてから、もう一度保存してください。",
+        action: saveAgain,
+      };
+    case "too_large":
+      return {
+        advice:
+          "Google Driveには、保存できる大きさを超えたため保存できません。使い終えたロードマップを削除してから、もう一度保存してください。",
+        action: saveAgain,
+      };
+    case "missing":
+      return {
+        advice:
+          "Google Driveにも、このワークスペースのファイルが見つかりません。この画面の内容から作り直せます。",
+        action: { type: "restore", label: "作り直す" },
+      };
+    case "broken":
+      return {
+        advice:
+          "Google Driveのファイルも読めません。別のタブでDriveを開き、ファイルの「版を管理」から前の版に戻してください。",
+        action: { type: "save", label: "もう一度読む" },
+      };
+    case "newer":
+      return sync.unsaved
+        ? {
+            advice:
+              "新しい版のアプリで保存されているため、Google Driveにも保存できません。再読み込みすると失われます。ブラウザーの空き容量を増やして、もう一度保存してください。",
+            action: saveAgain,
+          }
+        : {
+            advice: "新しい版のアプリで保存されています。再読み込みしてください。",
+            action: { type: "reload", label: "再読み込み" },
+          };
+  }
+  return { advice: "ブラウザーの空き容量を確かめてください。", action: saveAgain };
+};
+
+const situationOf = (context: SaveContext): Situation => {
+  const { sync } = context;
+  const situation = driveSituationOf(context);
+  if (sync.device !== "failed") return situation;
+  const { advice, action } = remedyOf(context);
+  return {
+    tone: "danger",
+    label: "端末に保存できません",
+    shortLabel: "保存不可",
+    drive: situation.drive,
+    notice: `この端末に保存できません。画面を閉じると、変更が失われることがあります。${advice}`,
+    action,
+  };
+};
+
 const unsharedText = (members: MemberStatus) => {
   if (members.tooLarge) return "一度に送れる大きさを超えたため、届けられません";
   return members.editorsOnline > 0
@@ -217,7 +267,7 @@ export const describeSave = (context: SaveContext): SaveView => {
   const { sync } = context;
   const { drive, ...situation } = situationOf(context);
   const { unshared, text } = membersOf(context);
-  const pending = sync.unsaved && (situation.tone === "waiting" || situation.tone === "attention");
+  const pending = sync.unsaved && situation.tone !== "saving";
   return {
     ...situation,
     unshared,

@@ -3,7 +3,7 @@ import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { clearUserCache } from "@/api/cache";
 import { keepFocus } from "@/lib/keep-focus";
-import { countUnsavedDocuments, DeviceNotClearedError, signOutAndClear } from "@/sync/sign-out";
+import { DeviceNotClearedError, signOutAndClear, UnsavedChangesError } from "@/sync/sign-out";
 import { endAgentSession } from "@/webmcp/screen-state";
 import { Button } from "@roadmapper/ui/components/ui/button";
 
@@ -19,19 +19,18 @@ export function useSignOut(redirect?: string) {
   // 確認している間はボタンが無効になりフォーカスが外れるため、やめたときに戻す先を覚える。
   const trigger = useRef<HTMLElement>(null);
 
-  const run = async (confirmed: boolean) => {
+  const run = async (acknowledged: number) => {
     if (!user) return;
     setPending(true);
     setFailure(undefined);
+    setUnsaved(0);
     const resumeAgentTools = endAgentSession();
     try {
-      const count = confirmed ? 0 : await countUnsavedDocuments(user.id);
-      setUnsaved(count);
-      if (count > 0) return;
-      await signOutAndClear(user.id);
+      await signOutAndClear(user.id, acknowledged);
       clearUserCache(queryClient);
       await router.navigate({ to: "/login", search: { redirect }, replace: true });
     } catch (error) {
+      if (error instanceof UnsavedChangesError) return setUnsaved(error.count);
       setFailure(
         error instanceof DeviceNotClearedError
           ? "端末に保存した内容を消せませんでした。もう一度ログアウトしてください。"
@@ -47,7 +46,7 @@ export function useSignOut(redirect?: string) {
     signOut: () => {
       const active = document.activeElement;
       trigger.current = active instanceof HTMLElement ? active : null;
-      void run(false);
+      void run(0);
     },
     pending,
     failure,
@@ -59,7 +58,7 @@ export function useSignOut(redirect?: string) {
             setUnsaved(0);
             keepFocus(() => trigger.current);
           }}
-          onConfirm={() => void run(true)}
+          onConfirm={() => void run(unsaved)}
         />
       ) : null,
   };
