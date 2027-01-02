@@ -31,7 +31,27 @@ pnpm tla -help
 - 「共有済み」と表示している編集は、相手が必ず持っている
 - 編集も切断も止まれば、2人の画面と Drive が同じ内容に揃い、どちらも共有済みになる
 
-扱わないものはファイルの先頭に書いた。`src/sync/member-sync.ts` の手順を変えたらモデルも直す。0.0.22 では、公平さと「いつかは成り立つ」を `@fair` と `@eventually` のタグで書く（公式サイトの `TLA.fair` などは使えない）。
+扱わないものはファイルの先頭に書いた。`src/sync/member-sync.ts` の手順を変えたらモデルも直す。
+
+カンバンの移動は、2つのモデルと2つのテストで調べる。
+
+| 対象                                                                   | 置き場所                                                        | 道具      | 範囲                               |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------- | --------- | ---------------------------------- |
+| 1枚のカードの移動と保存の順序（`use-kanban.ts` と `TaskBoard.tsx`）    | [`use-kanban.tla.ts`](../packages/kanban/src/use-kanban.tla.ts) | tla-ts    | 3つの位置。別の人の変更か削除は1回 |
+| 複数のカードの並びとドラッグ中の画面（`use-kanban.ts` と `kanban-ui`） | [`KanbanBoard.tla`](../packages/kanban/model/KanbanBoard.tla)   | sTLA+     | カード3枚、2列、利用者の移動は2回  |
+| 実装そのもの                                                           | `use-kanban.fuzz.test.tsx`、`kanban.fuzz.test.tsx`              | `vp test` | 固定した種の無作為な操作           |
+
+使い分けの理由は状態の数。tla-ts は TypeScript で書けるが1スレッドで、40万状態ほどで1分近くかかる。並びを扱うモデルは100万状態を超えるため、TLA+ で書いて sTLA+（ネイティブ版の TLC、数秒）で調べる。sTLA+ は npm にないので、[`scripts/stla.mjs`](../scripts/stla.mjs) が版と sha256 を固定して GitHub Releases から取得し、`node_modules/.cache` に置く。Linux（glibc 2.34 以上）と macOS だけに対応し、ほかの環境では失敗する。
+
+カード4枚、3列の大きい範囲は、変更が大きいときに手で実行する（1分ほど）。状態が約700万になるため、「保存はいつか終わる」などの性質は、ふだんの範囲だけで調べる。
+
+```sh
+node scripts/stla.mjs packages/kanban/model/KanbanBoard.tla -config KanbanBoard.big.cfg
+```
+
+モデルが省くもの: 自動の再試行、閲覧者の権限、dnd-kit の当たり判定、フォーカス、見た目。並びのモデルは `onSettled` の失敗と、応答だけが失われる場合も扱わない（1枚のモデルが扱う）。省いた部分は、テストとブラウザーで確かめる。
+
+0.0.22 では、公平さと「いつかは成り立つ」を `@fair` と `@eventually` のタグで書く（公式サイトの `TLA.fair` などは使えない）。
 
 `--version` や `--help` はなく、ヘルプは `-help`（終了コードは1）。Node 22 では実行前の準備に数秒かかるという通知が出る。
 

@@ -185,6 +185,10 @@ const message =
 - タッチ操作でのドラッグ（HTML の Drag and Drop API はタッチで使えない環境があります。ボタンやメニューを用意してください）
 - 列の並べ替え、スイムレーン、仮想化
 
+## 検査
+
+移動と保存の順序は、モデル [`src/use-kanban.tla.ts`](src/use-kanban.tla.ts)（tla-ts）と [`model/KanbanBoard.tla`](model/KanbanBoard.tla)（sTLA+）で調べ、実装は固定した種の無作為な操作（`src/use-kanban.fuzz.test.tsx`）で確かめます。モデルは実装を手で写したものなので、`use-kanban.ts` を変えたら直します。モデルは配布物に含めません。範囲と省いたものは、リポジトリの [`docs/agentic-engineering.md`](../../docs/agentic-engineering.md) を参照してください。
+
 ## 公開の手順
 
 誤って公開しないように、`package.json` に `"private": true` を付けています。公開するときは、これを外してから、このディレクトリで実行します。
