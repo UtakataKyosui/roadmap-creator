@@ -417,6 +417,45 @@ describe("上書きしない", () => {
   });
 });
 
+describe("巻き戻し", () => {
+  test("書き戻せなければ未保存と示して端末に記録し、通信が戻れば書き戻す", async () => {
+    let writable = true;
+    const client = createDriveClient({
+      getAccessToken: () => Effect.succeed("token-1"),
+      fetch: (input, init) =>
+        !writable && new Request(input, init).url.includes("/upload/")
+          ? Promise.reject(new TypeError("断"))
+          : drive.fetch(input, init),
+    });
+    const { sync, add } = await savedDevice(client);
+    const file = fileNamed(stateName)!;
+    const old = file.content;
+    add("戻される変更");
+    await settled(sync);
+    file.content = old;
+    file.version += 1;
+
+    writable = false;
+    void sync.sync();
+    await problem(sync, "unavailable");
+    expect(sync.getStatus().unsaved).toBe(true);
+    // 開き直しても、端末の記録から未保存と分かる。
+    sync.close();
+    const reopened = await open({ client });
+    await until(() => reopened.getStatus().loaded);
+    expect(reopened.getStatus().unsaved).toBe(true);
+    await problem(reopened, "unavailable");
+
+    writable = true;
+    await finish(reopened.sync());
+    await settled(reopened);
+    switchDevice();
+    const other = await open();
+    await settled(other);
+    expect(names(other)).toEqual(["戻される変更"]);
+  });
+});
+
 describe("人が読むための写し", () => {
   const readable = (doc: Y.Doc) => toReadableJson(doc, { id: workspaceId, name: "勉強会" }, []);
 

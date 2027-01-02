@@ -110,4 +110,64 @@ describe("syncFile", () => {
     expect(drive.text(file.id)).toBe("壊れた内容");
     expect(uploads(drive)).toBe(0);
   });
+
+  describe("前に保存したファイル", () => {
+    const run = (drive: ReturnType<typeof createFakeDrive>, knownId: string) => {
+      const client = createDriveClient({
+        getAccessToken: () => Effect.succeed("token-1"),
+        fetch: drive.fetch,
+      });
+      return Effect.runPromise(
+        syncFile({
+          client,
+          name: "w1.json",
+          knownId,
+          mimeType: "application/json",
+          merge: (contents) => {
+            const items = new Set(
+              contents.flatMap((content) => JSON.parse(new TextDecoder().decode(content))),
+            );
+            return Effect.succeed(encode(items as Set<string>));
+          },
+        }),
+      );
+    };
+    const json = (title: string, ...items: string[]) => ({ title, content: encode(items) });
+
+    it("改名されていれば、同じ名前の別のファイルと両方を統合し、最も古いものに書く", async () => {
+      const drive = createFakeDrive();
+      const known = drive.add(json("改名後", "a"));
+      const duplicate = drive.add(json("w1.json", "b"));
+      expect((await run(drive, known.id))?.id).toBe(known.id);
+      expect(drive.text(known.id)).toBe(encode(["a", "b"]));
+      expect(drive.text(duplicate.id)).toBe(encode(["b"]));
+    });
+
+    it("同じ名前の別のファイルのほうが古ければ、そちらに書く", async () => {
+      const drive = createFakeDrive();
+      const duplicate = drive.add(json("w1.json", "b"));
+      const known = drive.add(json("改名後", "a"));
+      expect((await run(drive, known.id))?.id).toBe(duplicate.id);
+      expect(drive.text(duplicate.id)).toBe(encode(["a", "b"]));
+    });
+
+    it.each(["ゴミ箱", "削除済み"])("%sなら、対象に加えない", async (state) => {
+      const drive = createFakeDrive();
+      const known = drive.add(json("改名後", "a"));
+      const duplicate = drive.add(json("w1.json", "b"));
+      if (state === "ゴミ箱") known.trashed = true;
+      else drive.files.delete(known.id);
+      expect((await run(drive, known.id))?.id).toBe(duplicate.id);
+      expect(drive.text(duplicate.id)).toBe(encode(["b"]));
+    });
+
+    it("検索に出れば、IDで確かめ直さない", async () => {
+      const drive = createFakeDrive();
+      const known = drive.add(json("w1.json", "a"));
+      await run(drive, known.id);
+      // 内容の読み込みだけ。
+      const path = `/drive/v2/files/${known.id}`;
+      expect(drive.requests.filter((request) => request.path === path)).toHaveLength(1);
+    });
+  });
 });

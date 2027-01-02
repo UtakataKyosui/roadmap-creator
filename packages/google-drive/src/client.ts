@@ -73,7 +73,7 @@ const toDriveFile = (file: z.infer<typeof fileSchema>): DriveFile => ({
 });
 
 // 同じ名前のファイルが複数あっても、どの端末も同じものを先頭に選べる順にする。
-const byCreation = (a: DriveFile, b: DriveFile) =>
+export const byCreation = (a: DriveFile, b: DriveFile) =>
   Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : 1);
 
 const quote = (value: string) => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;

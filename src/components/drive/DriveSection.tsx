@@ -9,6 +9,7 @@ import {
 import { Row, Section } from "@/components/settings/Section";
 import { ErrorState, LoadingState, Notice, RefetchNotice } from "@/components/state/StateViews";
 import { keepFocus } from "@/lib/keep-focus";
+import { DeviceStoreError } from "@/sync/device-store";
 import { folderName } from "@/sync/drive-session";
 import { countUnsavedDocuments, DeviceNotClearedError, disconnectAndClear } from "@/sync/sign-out";
 import { Button } from "@roadmapper/ui/components/ui/button";
@@ -20,10 +21,15 @@ const STATUS = {
   disconnected: "連携していません",
 };
 
-const failureMessage = (error: unknown) =>
-  error instanceof DeviceNotClearedError
-    ? "連携は解除しましたが、端末に保存した内容を消せませんでした。もう一度お試しください。"
-    : `連携を解除できませんでした。${apiErrorMessage(error)}`;
+const failureMessage = (error: unknown) => {
+  if (error instanceof DeviceNotClearedError) {
+    return "連携は解除しましたが、端末に保存した内容を消せませんでした。もう一度お試しください。";
+  }
+  if (error instanceof DeviceStoreError) {
+    return "端末に保存した内容を確かめられないため、連携を解除していません。もう一度お試しください。";
+  }
+  return `連携を解除できませんでした。${apiErrorMessage(error)}`;
+};
 
 // 設定画面の、Driveの連携の状態と解除。
 export function DriveSection() {

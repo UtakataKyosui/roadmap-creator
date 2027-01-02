@@ -1,12 +1,15 @@
 import { Effect, Schedule } from "effect";
-import type { DriveClient, DriveContent, DriveFile } from "./client";
+import { byCreation, type DriveClient, type DriveContent, type DriveFile } from "./client";
 import type { DriveError } from "./errors";
 
 export type SyncFileOptions<E> = {
   readonly client: Pick<DriveClient, "findByName" | "get" | "read" | "create" | "update">;
   /** Driveの中で重ならない名前。 */
   readonly name: string;
-  /** 前に保存したファイル。検索に出ないとき（作った直後、名前の変更）に、これで確かめる。 */
+  /**
+   * 前に保存したファイル。検索に出ないとき（作った直後、名前の変更）はIDで確かめ、
+   * 同じ名前のファイルがほかにあっても統合の対象に加える。
+   */
   readonly knownId?: string;
   readonly mimeType: string;
   /** 作るときに置くフォルダー。新しく作る場合だけ実行する。 */
@@ -35,11 +38,12 @@ export const syncFile = <E>({
 }: SyncFileOptions<E>): Effect.Effect<DriveFile | undefined, DriveError | E> =>
   Effect.gen(function* () {
     let files: ReadonlyArray<DriveFile> = yield* client.findByName(name);
-    if (files.length === 0 && knownId !== undefined) {
-      files = yield* client.get(knownId).pipe(
+    if (knownId !== undefined && !files.some(({ id }) => id === knownId)) {
+      const known = yield* client.get(knownId).pipe(
         Effect.map((file) => (file.trashed ? [] : [file])),
         Effect.catchTag("DriveNotFoundError", () => Effect.succeed([])),
       );
+      files = [...files, ...known].sort(byCreation);
     }
     // 版を先に得てから読む。間に保存があれば、更新が競合になってやり直せる。
     const contents = yield* Effect.forEach(files, (file) => client.read(file.id));
