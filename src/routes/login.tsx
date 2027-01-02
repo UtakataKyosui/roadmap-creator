@@ -7,16 +7,13 @@ import { Button } from "@roadmapper/ui/components/ui/button";
 import { loginErrorMessage, loginUrl, safeRedirect } from "@roadmapper/domain/auth-redirect";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { redirect?: string; error?: string; reauth?: true } => ({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string; error?: string } => ({
     ...(typeof search.redirect === "string" && { redirect: search.redirect }),
     ...(typeof search.error === "string" && { error: search.error }),
-    ...(search.reauth === true && { reauth: true }),
   }),
-  // ログイン済みなら戻り先へ進む。再認証を求められたときは、もう一度ログインしてもらう。
+  // ログイン済みなら戻り先へ進む。
   beforeLoad: ({ context, search }) => {
-    if (context.user && !search.reauth) throw redirect({ href: safeRedirect(search.redirect) });
+    if (context.user) throw redirect({ href: safeRedirect(search.redirect) });
   },
   head: () => ({ meta: [{ title: "ログイン | Roadmap Studio" }] }),
   component: LoginPage,
@@ -37,7 +34,7 @@ function LoginPage() {
       const result = await authClient.signIn.social({
         provider: "google",
         callbackURL: target,
-        errorCallbackURL: loginUrl(target, { reauth: search.reauth }),
+        errorCallbackURL: loginUrl(target),
       });
       if (result.error) {
         setFailure(loginErrorMessage("unknown"));
@@ -60,9 +57,6 @@ function LoginPage() {
           Googleアカウントで登録・ログインします。初めての方はアカウントが自動で作成されます。
         </p>
       </div>
-      {search.reauth && (
-        <p className="text-sm">接続するアプリの求めにより、もう一度ログインしてください。</p>
-      )}
       {message && (
         <Notice tone="error" role="alert">
           {message}

@@ -207,6 +207,27 @@ describe("Better Auth", () => {
     expect(account.accessToken).not.toContain("google-access-token");
   });
 
+  test.each([
+    ["GET", "/.well-known/oauth-authorization-server"],
+    ["GET", "/oauth2/authorize"],
+    ["POST", "/oauth2/register"],
+    ["POST", "/oauth2/token"],
+    ["GET", "/jwks"],
+    ["GET", "/token"],
+  ])("外部のアプリにログインを提供しない: %s %s", async (method, path) => {
+    const { auth } = setup();
+    const response = await auth.handler(
+      new Request(`http://localhost:3000/api/auth${path}`, {
+        method,
+        ...(method === "POST" && {
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ redirect_uris: ["http://127.0.0.1/callback"] }),
+        }),
+      }),
+    );
+    expect(response.status).toBe(404);
+  });
+
   test("接続元はCF-Connecting-IPで判定し、X-Forwarded-Forの申告は使わない", async () => {
     const { db, auth } = setup();
     await googleCallback(

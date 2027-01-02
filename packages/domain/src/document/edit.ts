@@ -209,6 +209,55 @@ export const updateRoadmap = (
   doc.transact(() => writeChanges(doc, "roadmaps", roadmapId, changes), LOCAL_EDIT);
 };
 
+/** タスクを、メモと出来事と一緒に消す。transactの中で呼ぶ。 */
+export const removeTasks = (doc: Y.Doc, taskIds: ReadonlySet<string>) => {
+  const tasks = editableItems(doc, "tasks");
+  for (const id of taskIds) tasks.delete(id);
+  for (const collection of ["comments", "events"] as const) {
+    const items = recordItems(doc, collection);
+    for (const [id, item] of items) if (taskIds.has(item.taskId)) items.delete(id);
+  }
+};
+
+// 形式に合わず表示できない項目も残さないよう、親のIDだけで探す。
+const childIds = (
+  doc: Y.Doc,
+  collection: "roadmaps" | "tasks",
+  parentKey: "projectId" | "roadmapId",
+  parentIds: ReadonlySet<unknown>,
+) =>
+  new Set(
+    [...editableItems(doc, collection)]
+      .filter(([, item]) => parentIds.has(item.get(parentKey)))
+      .map(([id]) => id),
+  );
+
+const removeRoadmaps = (doc: Y.Doc, roadmapIds: ReadonlySet<string>) => {
+  const roadmaps = editableItems(doc, "roadmaps");
+  for (const id of roadmapIds) roadmaps.delete(id);
+  removeTasks(doc, childIds(doc, "tasks", "roadmapId", roadmapIds));
+};
+
+/**
+ * 属するロードマップとタスク、そのメモと出来事も消す。元に戻せない。ラベルは残す。
+ * 同時に別の端末で足された項目は文書に残りうるが、親がないため読み取りのときに除く。
+ */
+export const deleteProject = (doc: Y.Doc, editor: Editor, projectId: string) => {
+  requirePermission(editor, "manage");
+  requireItem(doc, "projects", projectId);
+  doc.transact(() => {
+    editableItems(doc, "projects").delete(projectId);
+    removeRoadmaps(doc, childIds(doc, "roadmaps", "projectId", new Set([projectId])));
+  }, LOCAL_EDIT);
+};
+
+/** 属するタスク、そのメモと出来事も消す。元に戻せない。同時に足された項目はdeleteProjectと同じ。 */
+export const deleteRoadmap = (doc: Y.Doc, editor: Editor, roadmapId: string) => {
+  requirePermission(editor, "edit");
+  requireItem(doc, "roadmaps", roadmapId);
+  doc.transact(() => removeRoadmaps(doc, new Set([roadmapId])), LOCAL_EDIT);
+};
+
 /** タスクとラベルを写す。全件を未着手にし、担当者、日付、メモは写さない。 */
 export const duplicateRoadmap = (
   doc: Y.Doc,

@@ -382,7 +382,8 @@ export const driveConnections = sqliteTable("drive_connections", {
   ...timestamps,
 });
 
-// 以下は外部のMCPクライアントにログインを提供するOAuthのテーブル（src/server/better-auth.ts のjwtとmcpプラグイン）。
+// 以下は、外したリモートMCPがログインを提供するためのOAuthのテーブル。今は使わない。
+// 内容のテーブルと一緒に消す（openspec/changes/sync-workspaces-with-google-drive/tasks.md の7.4）。
 // 列の名前はプラグインのスキーマに合わせる。配列とJSONは、Better Authが文字列にして保存する。
 const authDate = (name: string) => integer(name, { mode: "timestamp_ms" });
 

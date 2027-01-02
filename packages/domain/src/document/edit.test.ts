@@ -7,12 +7,14 @@ import {
   createRoadmap,
   deleteComment,
   deleteLabel,
+  deleteProject,
+  deleteRoadmap,
   duplicateRoadmap,
   updateLabel,
   updateProject,
   updateRoadmap,
 } from "./edit";
-import { editableItems } from "./format";
+import { editableItems, recordItems } from "./format";
 import { createTask, deleteTask, updateTask } from "./task-edit";
 import {
   createDocument,
@@ -119,6 +121,80 @@ describe("ロードマップ", () => {
       startDate: "2026-02-01",
       dueDate: "2026-01-01",
     });
+  });
+});
+
+describe("プロジェクトとロードマップの削除", () => {
+  const COLLECTIONS = ["projects", "roadmaps", "labels", "tasks"] as const;
+  // 読み取りで隠れるだけでなく、文書から消えたことを確かめる。
+  const stored = () => ({
+    ...Object.fromEntries(COLLECTIONS.map((key) => [key, [...editableItems(doc, key).keys()]])),
+    comments: [...recordItems(doc, "comments").values()].map(({ body }) => body),
+    events: [...recordItems(doc, "events").values()].map(({ taskId }) => taskId),
+  });
+  // 担当者へのメモなので、割り当てとメモの出来事が1件ずつ残る。
+  const fill = (id: string, name: string) => {
+    const taskId = createTask(doc, member, id, { title: name, assigneeId: ownerId });
+    createComment(doc, member, taskId, { body: name });
+    return taskId;
+  };
+
+  test("ロードマップは、中のタスク、メモ、出来事だけを一緒に消す", () => {
+    const labelId = label("数学");
+    const kept = createRoadmap(doc, member, projectId, { name: "応用" });
+    fill(roadmapId, "消す");
+    const keptTask = fill(kept, "残す");
+    let updates = 0;
+    doc.on("update", () => updates++);
+    deleteRoadmap(doc, member, roadmapId);
+    expect(stored()).toEqual({
+      projects: [projectId],
+      roadmaps: [kept],
+      labels: [labelId],
+      tasks: [keptTask],
+      comments: ["残す"],
+      events: [keptTask, keptTask],
+    });
+    // 途中だけが届いて、中身のない状態が見えないようにする。
+    expect(updates).toBe(1);
+  });
+
+  test("プロジェクトは、アーカイブしたものも含めて中を消し、ほかのプロジェクトは残す", () => {
+    const other = createProject(doc, owner, { name: "別" });
+    const kept = createRoadmap(doc, member, other, { name: "応用" });
+    const archived = createRoadmap(doc, member, projectId, { name: "過去" });
+    fill(roadmapId, "消す1");
+    fill(archived, "消す2");
+    updateRoadmap(doc, member, archived, { archived: true });
+    const keptTask = fill(kept, "残す");
+    deleteProject(doc, owner, projectId);
+    expect(stored()).toMatchObject({
+      projects: [other],
+      roadmaps: [kept],
+      tasks: [keptTask],
+      comments: ["残す"],
+      events: [keptTask, keptTask],
+    });
+  });
+
+  test("形式に合わず表示できない中の項目も消す", () => {
+    const taskId = fill(roadmapId, "x");
+    editableItems(doc, "tasks").get(taskId)!.set("status", "unknown");
+    editableItems(doc, "roadmaps").get(roadmapId)!.set("name", "");
+    deleteProject(doc, owner, projectId);
+    expect(stored()).toMatchObject({ roadmaps: [], tasks: [], comments: [], events: [] });
+  });
+
+  test("最後の1件も消せる", () => {
+    deleteProject(doc, owner, projectId);
+    expect(read(doc)).toMatchObject({ projects: [], roadmaps: [], unreadable: [] });
+  });
+
+  test("権限のない人と、存在しない対象を拒否する", () => {
+    expect(rejection(doc, () => deleteProject(doc, member, projectId))).toBe("forbidden");
+    expect(rejection(doc, () => deleteRoadmap(doc, viewer, roadmapId))).toBe("forbidden");
+    expect(rejection(doc, () => deleteProject(doc, owner, missingId))).toBe("not_found");
+    expect(rejection(doc, () => deleteRoadmap(doc, member, missingId))).toBe("not_found");
   });
 });
 

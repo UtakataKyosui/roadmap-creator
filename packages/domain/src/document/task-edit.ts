@@ -9,12 +9,13 @@ import {
   LOCAL_EDIT,
   parseInput,
   recordEvent,
+  removeTasks,
   requireItem,
   requirePermission,
   writeChanges,
   type Editor,
 } from "./edit";
-import { bySortOrder, editableItems, insertItem, readItem, recordItems } from "./format";
+import { bySortOrder, editableItems, insertItem, readItem } from "./format";
 
 type Sibling = { id: string; sortOrder: string };
 
@@ -205,11 +206,5 @@ export const updateTask = (
 export const deleteTask = (doc: Y.Doc, editor: Editor, taskId: string) => {
   requirePermission(editor, "edit");
   requireItem(doc, "tasks", taskId);
-  doc.transact(() => {
-    editableItems(doc, "tasks").delete(taskId);
-    for (const collection of ["comments", "events"] as const) {
-      const items = recordItems(doc, collection);
-      for (const [id, item] of items) if (item.taskId === taskId) items.delete(id);
-    }
-  }, LOCAL_EDIT);
+  doc.transact(() => removeTasks(doc, new Set([taskId])), LOCAL_EDIT);
 };
