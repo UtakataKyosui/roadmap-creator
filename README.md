@@ -16,6 +16,8 @@ tla-ts、react-tla、OpenSpec、AEL の用途とコマンドは [`docs/agentic-e
 
 Claude Code で開くと有効になる Mod と、起動前に必要な `PATH` の設定は [`docs/claude-mods.md`](docs/claude-mods.md) を参照。
 
+Codex に PR のレビューを頼む方法と観点は [`docs/code-review.md`](docs/code-review.md) を参照。
+
 コーディングエージェント向けの Skill の一覧と更新手順は [`docs/agent-skills.md`](docs/agent-skills.md) を参照。
 
 ## API 契約
