@@ -14,12 +14,17 @@ const plugins = [SortableKeyboardPlugin];
 
 export function KanbanCard({
   itemId,
+  indicator = true,
   className,
   children,
   ...props
-}: ComponentProps<"li"> & { itemId: string }) {
+}: ComponentProps<"li"> & {
+  itemId: string;
+  // false にすると、保存中と失敗の印を出さない。KanbanCardIndicator を好きな位置に置く。
+  indicator?: boolean;
+}) {
   const columnId = useColumnId();
-  const { locked, position, pendingId, failure, labels, itemLabel } = useKanbanContext();
+  const { locked, position, pendingId, failure } = useKanbanContext();
   const { ref, handleRef, isDragSource } = useSortable({
     id: itemId,
     index: position(itemId)?.index ?? 0,
@@ -33,7 +38,6 @@ export function KanbanCard({
   });
   const pending = pendingId === itemId;
   const failed = failure?.itemId === itemId;
-  const Icon = pending ? LoaderCircle : failed ? TriangleAlert : null;
   return (
     <CardContext value={{ itemId, handleRef }}>
       <li
@@ -50,23 +54,65 @@ export function KanbanCard({
         )}
       >
         {children}
-        {Icon && (
-          <span className="shrink-0 p-1">
-            <Icon
-              aria-hidden
-              className={cn(
-                "size-4",
-                pending ? "animate-spin motion-reduce:animate-none" : "text-destructive",
-              )}
-            />
-            <span className="sr-only">
-              {format(pending ? labels.saving : labels.failed, { item: itemLabel(itemId) })}
-            </span>
-          </span>
-        )}
+        {indicator && <KanbanCardIndicator />}
       </li>
     </CardContext>
   );
+}
+
+// カードの保存中と失敗の印。どちらでもなければ、何も出さない。
+export function KanbanCardIndicator({ className, ...props }: ComponentProps<"span">) {
+  const { itemId } = useCardContext();
+  const { pendingId, failure, labels, itemLabel } = useKanbanContext();
+  const pending = pendingId === itemId;
+  if (!pending && failure?.itemId !== itemId) return null;
+  const Icon = pending ? LoaderCircle : TriangleAlert;
+  return (
+    <span data-slot="kanban-card-indicator" className={cn("shrink-0 p-1", className)} {...props}>
+      <Icon
+        aria-hidden
+        className={cn(
+          "size-4",
+          pending ? "animate-spin motion-reduce:animate-none" : "text-destructive",
+        )}
+      />
+      <span className="sr-only">
+        {format(pending ? labels.saving : labels.failed, { item: itemLabel(itemId) })}
+      </span>
+    </span>
+  );
+}
+
+// 自分で作る操作（メニューやボタン）からカードを移動する。保存中と失敗は、部品の移動と同じように出る。
+export function useKanbanCard() {
+  const { itemId } = useCardContext();
+  const { locked, dragging, position, move } = useKanbanContext();
+  const at = position(itemId);
+  // 移動中、disabled、ドラッグ中は、移動を受け付けない。
+  const unavailable = locked || dragging || !at;
+  return {
+    position: at,
+    // 移動中か disabled。操作の見た目を切り替えるのに使う。ドラッグ中も見た目を変えないときは、こちら。
+    locked,
+    unavailable,
+    // 移動の後にフォーカスを戻す部品に付ける属性。control は move に渡す名前と同じにする。
+    controlProps: (control: string) => ({
+      "data-kanban-item": itemId,
+      "data-kanban-control": control,
+    }),
+    // index は動かすカードを除いて数える。columnId を省くと、今の列。
+    move: ({
+      columnId = at?.columnId,
+      index,
+      control,
+    }: {
+      columnId?: string;
+      index: number;
+      control?: string;
+    }) => {
+      if (!unavailable && columnId !== undefined) move({ itemId, columnId, index, control });
+    },
+  };
 }
 
 // つまみ。ここだけで掴むので、カードの上では縦にスクロールできる。

@@ -244,7 +244,9 @@ export function Kanban<Item, ColumnId extends string>({
     retry: () => {
       if (!board.failure || locked || sending.current || draggingId !== null) return;
       sending.current = true;
-      focusRequest.current = { itemId: board.failure.move.itemId, control: "handle" };
+      // 失敗した移動を指示した部品へ戻す。ドラッグなら、つまみ。
+      const { itemId, control = "handle" } = board.failure.move;
+      focusRequest.current = { itemId, control };
       setSent(board.failure.move);
       setAnnouncement("");
       void board.retry();
@@ -280,24 +282,27 @@ export function Kanban<Item, ColumnId extends string>({
           <p role="status" data-slot="kanban-announcement" className="sr-only">
             {announcement}
           </p>
-        </div>
-        <DragOverlay>
-          {dragged === undefined ? null : (
-            <div
-              data-slot="kanban-overlay"
-              className="flex cursor-grabbing items-start gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg ring-2 ring-ring"
-            >
-              {renderOverlay ? (
-                renderOverlay(dragged)
-              ) : (
-                <>
-                  <GripVertical aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  <span className="min-w-0 wrap-anywhere">{getItemLabel(dragged)}</span>
-                </>
+          {/* 掴んでいない間も要素が残るため、並びの余白（gap）に数えないようにする。 */}
+          <div className="absolute">
+            <DragOverlay>
+              {dragged === undefined ? null : (
+                <div
+                  data-slot="kanban-overlay"
+                  className="flex cursor-grabbing items-start gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg ring-2 ring-ring"
+                >
+                  {renderOverlay ? (
+                    renderOverlay(dragged)
+                  ) : (
+                    <>
+                      <GripVertical aria-hidden className="mt-0.5 size-4 shrink-0" />
+                      <span className="min-w-0 wrap-anywhere">{getItemLabel(dragged)}</span>
+                    </>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-        </DragOverlay>
+            </DragOverlay>
+          </div>
+        </div>
       </DragDropProvider>
     </KanbanContext>
   );

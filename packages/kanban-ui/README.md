@@ -97,17 +97,25 @@ return (
 
 ## 部品
 
-| 部品                 | 役割                                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `Kanban`             | 全体。`board`、`columnTitles`、`labels`、`getItemId`、`getItemLabel`、`disabled`、`renderOverlay`、`children` |
-| `KanbanBoard`        | 列を横に並べる。狭い画面では横にスクロールする                                                                |
-| `KanbanColumn`       | 1つの列。`columnId` を渡す                                                                                    |
-| `KanbanColumnHeader` | 列の見出しと枚数                                                                                              |
-| `KanbanCards`        | カードの一覧。空の列には、落とせる場所と文言を出す                                                            |
-| `KanbanCard`         | 1枚のカード。`itemId` を渡す。中身は自由                                                                      |
-| `KanbanCardHandle`   | ドラッグのつまみ。ここだけで掴む                                                                              |
-| `KanbanMoveButtons`  | 上へ・下へのボタン                                                                                            |
-| `KanbanStatus`       | 保存中と失敗の表示、再試行。`detail` に理由を渡せる                                                           |
+| 部品                  | 役割                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Kanban`              | 全体。`board`、`columnTitles`、`labels`、`getItemId`、`getItemLabel`、`disabled`、`renderOverlay`、`children` |
+| `KanbanBoard`         | 列を横に並べる。狭い画面では横にスクロールする                                                                |
+| `KanbanColumn`        | 1つの列。`columnId` を渡す                                                                                    |
+| `KanbanColumnHeader`  | 列の見出しと枚数                                                                                              |
+| `KanbanCards`         | カードの一覧。空の列には、落とせる場所と文言を出す                                                            |
+| `KanbanCard`          | 1枚のカード。`itemId` を渡す。中身は自由                                                                      |
+| `KanbanCardHandle`    | ドラッグのつまみ。ここだけで掴む                                                                              |
+| `KanbanMoveButtons`   | 上へ・下へのボタン                                                                                            |
+| `KanbanStatus`        | 保存中と失敗の表示、再試行。`detail` に理由を渡せる                                                           |
+| `KanbanCardIndicator` | カードの保存中と失敗の印。`KanbanCard` に `indicator={false}` を渡し、好きな位置に置く                        |
+| `useKanbanCard`       | 自分で作るメニューやボタンから、`KanbanCard` の中のカードを移動する                                           |
+
+`KanbanCards` の `empty` で、空の列の文言（`children`）と `className` を変えられます。
+
+`useKanbanCard()` は `position`（画面の並びでの列と位置）、`locked`（移動中か `disabled`）、`unavailable`（移動中、`disabled`、ドラッグ中）、`move({ columnId, index, control })`、`controlProps(control)` を返します。移動の後と再試行の後にフォーカスを戻す部品には、`move` と同じ名前で `controlProps` を付けます。
+
+失敗すると、`onSettled` が終わる前でも元の並びを出します。
 
 どの部品も `className` で上書きでき、`data-slot` が付いています。色は shadcn/ui の標準の変数だけを使います。
 

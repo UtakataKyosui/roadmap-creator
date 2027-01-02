@@ -73,7 +73,7 @@ export function KanbanColumnHeader({ className, children, ...props }: ComponentP
 }
 
 // 空の列の移動先。カードと同じくらいの大きさと優先度にして、矢印キーでも選べるようにする。
-function EmptySlot() {
+function EmptySlot({ className, children, ...props }: ComponentProps<"p">) {
   const columnId = useColumnId();
   const { labels } = useKanbanContext();
   const { ref } = useDroppable({
@@ -84,16 +84,28 @@ function EmptySlot() {
   });
   return (
     <p
+      {...props}
       ref={ref}
       data-slot="kanban-empty"
-      className="rounded-lg border border-dashed px-2 py-4 text-sm text-muted-foreground"
+      className={cn(
+        "rounded-lg border border-dashed px-2 py-4 text-sm text-muted-foreground",
+        className,
+      )}
     >
-      {labels.emptyColumn}
+      {children ?? labels.emptyColumn}
     </p>
   );
 }
 
-export function KanbanCards({ className, children, ...props }: ComponentProps<"ol">) {
+export function KanbanCards({
+  empty,
+  className,
+  children,
+  ...props
+}: ComponentProps<"ol"> & {
+  // 空の列の表示。省くと labels.emptyColumn。
+  empty?: ComponentProps<"p">;
+}) {
   const columnId = useColumnId();
   const { count } = useKanbanContext();
   return (
@@ -101,7 +113,7 @@ export function KanbanCards({ className, children, ...props }: ComponentProps<"o
       <ol data-slot="kanban-cards" className={cn("flex flex-col gap-2", className)} {...props}>
         {children}
       </ol>
-      {count(columnId) === 0 && <EmptySlot />}
+      {count(columnId) === 0 && <EmptySlot {...empty} />}
     </>
   );
 }
