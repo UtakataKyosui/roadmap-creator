@@ -1,7 +1,16 @@
 import { describe, expect, test } from "vite-plus/test";
 import * as Y from "yjs";
 import { TASK_STATUSES } from "../task";
-import { createComment, createLabel, createRoadmap, deleteLabel, updateRoadmap } from "./edit";
+import {
+  createComment,
+  createLabel,
+  createProject,
+  createRoadmap,
+  deleteLabel,
+  deleteProject,
+  deleteRoadmap,
+  updateRoadmap,
+} from "./edit";
 import { createTask, deleteTask, updateTask } from "./task-edit";
 import { createDocument, exchange, member, owner, ownerId, read, replicaOf } from "./testing";
 
@@ -68,6 +77,28 @@ describe("同時の変更", () => {
     expect(read(doc)).toMatchObject({ tasks: [], comments: [], events: [] });
   });
 
+  test.each([
+    ["ロードマップ", (doc: Y.Doc) => deleteRoadmap(doc, owner, read(doc).roadmaps[0]!.id)],
+    ["プロジェクト", (doc: Y.Doc) => deleteProject(doc, owner, read(doc).projects[0]!.id)],
+  ])("%sの削除と、中への追加や変更が重なったら、削除が勝つ", (_, remove) => {
+    const { doc, roadmapId, taskId } = setup();
+    const other = replicaOf(doc);
+    remove(doc);
+    updateRoadmap(other, member, roadmapId, { name: "応用" });
+    updateTask(other, member, taskId, { title: "x", assigneeId: ownerId });
+    const added = createTask(other, member, roadmapId, { title: "追加" });
+    createComment(other, member, added, { body: "メモ" });
+    exchange(doc, other);
+    expect(read(doc)).toEqual(read(other));
+    expect(read(doc)).toMatchObject({
+      roadmaps: [],
+      tasks: [],
+      comments: [],
+      events: [],
+      unreadable: [],
+    });
+  });
+
   test("消したラベルを同時に付けても、タスクに残らない", () => {
     const { doc, taskId, labelId } = setup();
     const other = replicaOf(doc);
@@ -78,9 +109,25 @@ describe("同時の変更", () => {
   });
 });
 
-const editAtRandom = (doc: Y.Doc, roadmapId: string, random: () => number, step: string) => {
+const editAtRandom = (doc: Y.Doc, random: () => number, step: string) => {
   const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
-  const { tasks, labels } = read(doc);
+  const content = read(doc);
+  // 親の追加と削除は、中の変更より少なくする。
+  const parentAction = random();
+  if (parentAction < 0.02 && content.projects[0]) {
+    return deleteProject(doc, owner, pick(content.projects)!.id);
+  }
+  if (parentAction < 0.06 && content.roadmaps[0]) {
+    return deleteRoadmap(doc, member, pick(content.roadmaps)!.id);
+  }
+  if (parentAction < 0.12 || !content.roadmaps[0]) {
+    const parentId = pick(content.projects)?.id ?? createProject(doc, owner, { name: step });
+    createRoadmap(doc, member, parentId, { name: step });
+    return;
+  }
+  const roadmapId = pick(content.roadmaps)!.id;
+  const { labels } = content;
+  const tasks = content.tasks.filter((item) => item.roadmapId === roadmapId);
   const task = pick(tasks);
   const action = Math.floor(random() * 8);
   if (!task || action === 0) {
@@ -109,7 +156,9 @@ const editAtRandom = (doc: Y.Doc, roadmapId: string, random: () => number, step:
       afterTaskId: column[position]?.id ?? null,
     });
     // 動かした人の画面では、選んだ場所に入る。
-    const moved = read(doc).tasks.filter((item) => item.status === status);
+    const moved = read(doc).tasks.filter(
+      (item) => item.roadmapId === roadmapId && item.status === status,
+    );
     expect(moved.map(({ id }) => id)).toEqual(
       column.map(({ id }) => id).toSpliced(position, 0, task.id),
     );
@@ -120,7 +169,7 @@ test.each(Array.from({ length: 20 }, (_, seed) => seed))(
   "3台の変更が、順番の入れ替えや重複があっても同じ内容に揃う（種%i）",
   (seed) => {
     const random = randomFrom(seed);
-    const { doc, roadmapId } = setup();
+    const { doc } = setup();
     const replicas = [doc, replicaOf(doc), replicaOf(doc)];
     const inboxes = replicas.map((): Uint8Array[] => []);
     replicas.forEach((replica, from) =>
@@ -141,7 +190,7 @@ test.each(Array.from({ length: 20 }, (_, seed) => seed))(
 
     for (let step = 0; step < 60; step++) {
       const index = Math.floor(random() * replicas.length);
-      editAtRandom(replicas[index]!, roadmapId, random, `${seed}-${step}`);
+      editAtRandom(replicas[index]!, random, `${seed}-${step}`);
       if (random() < 0.5) receive(Math.floor(random() * replicas.length));
     }
     replicas.forEach((_, index) => {
