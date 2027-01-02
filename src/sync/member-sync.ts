@@ -81,7 +81,8 @@ export const createMemberSync = ({
   const peers = new Map<string, PeerState>();
   let status: MemberStatus = {
     connection: "connecting",
-    unshared: false,
+    // 共有の記録を読むまで、共有済みと示さない。
+    unshared: true,
     editorsOnline: 0,
     tooLarge: false,
   };
@@ -321,6 +322,7 @@ export const createMemberSync = ({
       return () => void listeners.delete(listener);
     },
     reconnect: connection.reconnect,
+    restart: connection.restart,
     close: () => {
       if (closed) return;
       flush();

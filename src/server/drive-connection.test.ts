@@ -287,6 +287,26 @@ describe("短期のトークン", () => {
     expect(await status()).toBe("connected");
   });
 
+  test("待つ間に連携を解除されたら、トークンを返さない", async () => {
+    google = async () => {
+      await deleteDriveConnection(db, userId);
+      return Response.json({ access_token: "short", expires_in: 3599, scope });
+    };
+    await expect(accessToken()).rejects.toMatchObject({ status: 409, code: "drive_not_connected" });
+  });
+
+  test("待つ間に連携し直していれば、トークンを返し、新しい許可を残す", async () => {
+    google = async () => {
+      google = () => granted({ refresh_token: "newer" });
+      await connect();
+      return Response.json({ access_token: "short", expires_in: 3599, scope });
+    };
+    expect(await accessToken()).toMatchObject({ accessToken: "short" });
+    google = () => Response.json({ access_token: "next", expires_in: 3599, scope });
+    await accessToken();
+    expect(requests.at(-1)!.get("refresh_token")).toBe("newer");
+  });
+
   test.each([
     ["通信断", () => Promise.reject(new TypeError("offline"))],
     ["Googleの障害", () => new Response("x", { status: 503 })],

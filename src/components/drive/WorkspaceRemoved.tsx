@@ -11,7 +11,7 @@ export function WorkspaceRemoved({ name }: { name: string }) {
         titleAs="h1"
         icon={<UserX />}
         title="このワークスペースのメンバーではなくなりました"
-        description={`「${name}」は開けません。これまでに同期した内容は、あなたのGoogle Driveに残っています。共有していなかった変更は、他のメンバーには届きません。`}
+        description={`「${name}」は開けません。あなたのGoogle Driveに保存できた内容は、そのまま残っています。共有していなかった変更は、他のメンバーには届きません。`}
         action={
           <Link to="/workspaces" className={buttonVariants({ size: "lg" })}>
             ワークスペースの一覧へ
