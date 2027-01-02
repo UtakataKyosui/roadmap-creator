@@ -91,6 +91,7 @@ ael.Component("app") {
         ael.Use(ref.component("domain")) { purpose = "ドメインロジックを呼ぶ。" }
         ael.Use(ref.component("ui")) { purpose = "画面を組み立てる。" }
         ael.Use(ref.component("kanban")) { purpose = "ステップ一覧の移動に使う。" }
+        ael.Use(ref.component("kanban_ui")) { purpose = "ステップ一覧の表示と操作に使う。" }
     ]
 }
 
