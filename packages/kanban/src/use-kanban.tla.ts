@@ -51,6 +51,8 @@ let refetchedVersion: Version = 1;
 let inFlight: 0 | 1 | 2 = 0;
 let lastResult: "none" | "ok" | "error" = "none";
 let overwroteUnseen = false;
+/** 最後に保存するか読み直した後に、別の人が変えたか。 */
+let changedSince = false;
 /** これより後は、利用者も別の人も操作しない。 */
 let quiet = false;
 
@@ -96,6 +98,7 @@ const serve = () => {
   serverAt = target;
   serverVersion = (serverVersion + 1) as Version;
   writtenVersion = serverVersion;
+  changedSince = false;
   return true;
 };
 /** @fair */
@@ -147,6 +150,7 @@ export const settleWithLatest = () => {
   if (phase !== "settling") return;
   shownAt = serverAt;
   shownVersion = serverVersion;
+  changedSince = false;
   settle();
 };
 export const settleWithoutLatest = () => {
@@ -165,11 +169,13 @@ export const finishRefetch = () => {
   refetching = false;
   shownAt = refetchedAt;
   shownVersion = refetchedVersion;
+  if (refetchedVersion === serverVersion) changedSince = false;
 };
 
 export const changeByOther = (to: Place) => {
   if (quiet || othersMoved || serverVersion === 4 || to === serverAt) return;
   othersMoved = true;
+  changedSince = true;
   serverAt = to;
   serverVersion = (serverVersion + 1) as Version;
 };
@@ -200,9 +206,9 @@ export const noLostUpdate = () => !overwroteUnseen;
 export const failureIsShown = () =>
   phase !== "idle" || lastResult === "none" || (lastResult === "error") === (failure !== "none");
 
-/** 成功の後は、別の人が動かさなければ、再取得に失敗しても、画面はサーバーと同じ。 */
+/** 成功の後は、その後に別の人が変えなければ、再取得に失敗しても、画面はサーバーと同じ。 */
 export const successIsTrue = () =>
-  phase !== "idle" || lastResult !== "ok" || othersMoved || refetching || shownAt === serverAt;
+  phase !== "idle" || lastResult !== "ok" || changedSince || refetching || shownAt === serverAt;
 
 /**
  * 操作が止まれば、成功でも失敗でも、画面を閉じていても、保存は最後まで進み、次の操作を受け付ける。
