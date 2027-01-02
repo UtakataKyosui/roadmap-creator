@@ -23,6 +23,7 @@ CONSTANTS
   InitialCards,  \* 最初の列に、この順で並ぶカード
   Columns,       \* "todo" を含む列の集合
   MaxMoves,
+  Versioned,     \* getItemVersion を渡すか。{FALSE, TRUE} で両方を調べる
   Optimism,      \* onMove が state を先に変えるか。{FALSE, TRUE} で両方を調べる
   CanDisable
 
@@ -39,6 +40,7 @@ VARIABLES
   data,        \* 画面が持つ state（board.columns）
   seen,        \* data が持つ、カードごとの版
   optimistic,
+  versioned,
   moving,      \* board.moving
   req,         \* useKanban が送っている指示
   base,        \* 送ったときの state。巻き戻しに使う
@@ -52,7 +54,7 @@ VARIABLES
   uiOff,       \* Kanban の disabled
   hookOff      \* useKanban の disabled（board.disabled で kanban-ui にも伝わる）
 
-vars == <<server, ver, rank, data, seen, optimistic, moving, req, base, baseSeen, sent, drag, failure,
+vars == <<server, ver, rank, data, seen, optimistic, versioned, moving, req, base, baseSeen, sent, drag, failure,
           said, moves, othersLeft, uiOff, hookOff>>
 
 None == [card |-> "none"]
@@ -79,8 +81,10 @@ Locked == moving \/ uiOff \/ hookOff
 Preview ==
   IF drag = None \/ drag.to = Nowhere THEN None
   ELSE Move(drag.card, drag.to.col, drag.to.index)
+(* 動かしたカードの新しい版が、保存中に届いた。 *)
+Replaced == versioned /\ sent # None /\ seen[sent.card] # baseSeen[sent.card]
 (* 失敗した後は、onSettled が終わる前でも元の並びを出す。 *)
-Pending == IF moving /\ failure = None THEN sent ELSE None
+Pending == IF moving /\ failure = None /\ ~Replaced THEN sent ELSE None
 
 (* 画面の並び。保存中の移動に、受け付ける間だけドラッグの仮の位置を重ねる。 *)
 Visible == Apply(Apply(data, Pending), IF Locked THEN None ELSE Preview)
@@ -107,7 +111,7 @@ Init ==
   /\ server = Start /\ data = Start /\ base = Start
   /\ ver = [c \in Cards |-> 0] /\ seen = ver /\ baseSeen = ver
   /\ rank = [k \in Columns |-> [i \in 1..Len(Start[k]) |-> <<Start[k][i], 0>>]]
-  /\ optimistic \in Optimism
+  /\ optimistic \in Optimism /\ versioned \in Versioned
   /\ moving = FALSE /\ req = None /\ sent = None /\ drag = None /\ failure = None
   /\ said = "none" /\ moves = 0 /\ othersLeft = TRUE /\ uiOff = FALSE /\ hookOff = FALSE
 
@@ -129,18 +133,18 @@ Send(m) ==
 PickUp(c) ==
   /\ drag = None /\ ~Locked /\ Has(data, c)
   /\ drag' = [card |-> c, to |-> Nowhere] /\ said' = "none"
-  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, moving, req, base, baseSeen, sent, failure, moves, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, versioned, moving, req, base, baseSeen, sent, failure, moves, othersLeft, uiOff, hookOff>>
 
 Over(col, i) ==
   /\ drag # None /\ Has(data, drag.card)
   /\ i <= Len(Without(Apply(data, Preview)[col], drag.card))
   /\ Apply(data, Move(drag.card, col, i)) # Apply(data, Preview)
   /\ drag' = [drag EXCEPT !.to = [col |-> col, index |-> i]]
-  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, moving, req, base, baseSeen, sent, failure, said, moves, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, versioned, moving, req, base, baseSeen, sent, failure, said, moves, othersLeft, uiOff, hookOff>>
 
 Cancel ==
   /\ drag # None /\ drag' = None /\ said' = "cancelled"
-  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, moving, req, base, baseSeen, sent, failure, moves, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, versioned, moving, req, base, baseSeen, sent, failure, moves, othersLeft, uiOff, hookOff>>
 
 (* onDragEnd と dragend の読み上げ。同じ条件（refused）で判断する。 *)
 Refused == Locked \/ ~Has(data, drag.card)
@@ -150,14 +154,14 @@ Drop ==
   /\ IF Refused \/ Preview = None \/ Apply(data, Preview) = data
      THEN UNCHANGED <<moving, failure, req, base, baseSeen, data, seen, moves, sent>>
      ELSE moves < MaxMoves /\ Send(Preview)
-  /\ UNCHANGED <<server, ver, rank, optimistic, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, rank, optimistic, versioned, othersLeft, uiOff, hookOff>>
 
 (* ボタンとメニューでの移動。ドラッグ中は受け付けない。位置は画面の並びから数える。 *)
 Button(m) ==
   /\ drag = None /\ ~Locked /\ moves < MaxMoves
   /\ Apply(Visible, m) # Visible
   /\ Send(m)
-  /\ UNCHANGED <<server, ver, rank, optimistic, drag, said, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, rank, optimistic, versioned, drag, said, othersLeft, uiOff, hookOff>>
 Up(c) == Has(Visible, c) /\ At(Visible, c)[2] > 0
          /\ Button(Move(c, At(Visible, c)[1], At(Visible, c)[2] - 1))
 Down(c) == Has(Visible, c) /\ At(Visible, c)[2] + 1 < Len(Visible[At(Visible, c)[1]])
@@ -170,14 +174,14 @@ External(c, col, i) ==
   /\ moves < MaxMoves /\ Accepts(Move(c, col, i))
   /\ i <= Len(Without(data[col], c)) /\ Apply(data, Move(c, col, i)) # data
   /\ Begin(Move(c, col, i))
-  /\ UNCHANGED <<server, ver, rank, optimistic, sent, drag, said, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, rank, optimistic, versioned, sent, drag, said, othersLeft, uiOff, hookOff>>
 
 Retry ==
   /\ failure # None /\ drag = None /\ ~Locked /\ moves < MaxMoves
   /\ IF Has(data, failure.card)
      THEN Send(failure)
      ELSE failure' = None /\ UNCHANGED <<moving, req, base, baseSeen, data, seen, moves, sent>>
-  /\ UNCHANGED <<server, ver, rank, optimistic, drag, said, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, rank, optimistic, versioned, drag, said, othersLeft, uiOff, hookOff>>
 
 (* 送信の記録は、終わったら使わない。状態の数を減らすため、最初の値に戻す。 *)
 Forget == req' = None /\ base' = Start /\ baseSeen' = [c \in Cards |-> 0]
@@ -199,7 +203,7 @@ Saved ==
              /\ data' = ByRank(r, seen')                  \* 応答のカードだけを入れ替えた
        /\ rank' = Prune(r, ver', seen', seen')
   /\ moving' = FALSE /\ sent' = None /\ Forget
-  /\ UNCHANGED <<optimistic, drag, failure, said, moves, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<optimistic, versioned, drag, failure, said, moves, othersLeft, uiOff, hookOff>>
 
 (* 失敗を示した後、onSettled が終わるまで（Settle まで）は移動中のまま。 *)
 Rejected ==
@@ -208,13 +212,13 @@ Rejected ==
                       ELSE UNCHANGED <<data, seen>>
      \/ data' = server /\ seen' = ver                 \* 最新の内容を読み直した
   /\ rank' = Prune(rank, ver, seen', baseSeen)
-  /\ UNCHANGED <<server, ver, optimistic, moving, req, base, baseSeen, sent, drag, said, moves, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, optimistic, versioned, moving, req, base, baseSeen, sent, drag, said, moves, othersLeft, uiOff, hookOff>>
 
 Settle ==
   /\ moving /\ failure # None
   /\ moving' = FALSE /\ sent' = None /\ Forget
   /\ rank' = Prune(rank, ver, seen, seen)
-  /\ UNCHANGED <<server, ver, data, seen, optimistic, drag, failure, said, moves, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, data, seen, optimistic, versioned, drag, failure, said, moves, othersLeft, uiOff, hookOff>>
 
 OtherMoves(c, col, i) ==
   /\ othersLeft /\ othersLeft' = FALSE /\ Has(server, c)
@@ -222,25 +226,25 @@ OtherMoves(c, col, i) ==
   /\ server' = Apply(server, Move(c, col, i)) /\ server' # server
   /\ ver' = [ver EXCEPT ![c] = @ + 1]
   /\ \E r \in Ranked(c, col, ver', server') : rank' = Prune(r, ver', seen, IF moving THEN baseSeen ELSE seen)
-  /\ UNCHANGED <<data, seen, optimistic, moving, req, base, baseSeen, sent, drag, failure, said, moves, uiOff, hookOff>>
+  /\ UNCHANGED <<data, seen, optimistic, versioned, moving, req, base, baseSeen, sent, drag, failure, said, moves, uiOff, hookOff>>
 OtherDeletes(c) ==
   /\ othersLeft /\ othersLeft' = FALSE /\ Has(server, c)
   /\ server' = [k \in Columns |-> Without(server[k], c)]
   /\ ver' = [ver EXCEPT ![c] = @ + 1]
   /\ rank' = Prune(rank, ver', seen, IF moving THEN baseSeen ELSE seen)
-  /\ UNCHANGED <<data, seen, optimistic, moving, req, base, baseSeen, sent, drag, failure, said, moves, uiOff, hookOff>>
+  /\ UNCHANGED <<data, seen, optimistic, versioned, moving, req, base, baseSeen, sent, drag, failure, said, moves, uiOff, hookOff>>
 
 (* 別の人の変更は、ドラッグ中にも保存中にも画面に届く。 *)
 Refetch ==
   /\ <<data, seen>> # <<server, ver>> /\ data' = server /\ seen' = ver
   /\ rank' = Prune(rank, ver, ver, IF moving THEN baseSeen ELSE ver)
-  /\ UNCHANGED <<server, ver, optimistic, moving, req, base, baseSeen, sent, drag, failure, said, moves, othersLeft, uiOff, hookOff>>
+  /\ UNCHANGED <<server, ver, optimistic, versioned, moving, req, base, baseSeen, sent, drag, failure, said, moves, othersLeft, uiOff, hookOff>>
 
 Disable ==
   /\ CanDisable /\ ~uiOff /\ ~hookOff
   /\ \/ uiOff' = TRUE /\ hookOff' = hookOff
      \/ hookOff' = TRUE /\ uiOff' = uiOff
-  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, moving, req, base, baseSeen, sent, drag, failure, said, moves, othersLeft>>
+  /\ UNCHANGED <<server, ver, rank, data, seen, optimistic, versioned, moving, req, base, baseSeen, sent, drag, failure, said, moves, othersLeft>>
 
 Next ==
   \/ \E c \in Cards : PickUp(c) \/ OtherDeletes(c) \/ Up(c) \/ Down(c)
@@ -265,9 +269,11 @@ NoLossNoDouble ==
 ScreenIsData == (~moving /\ Preview = None) => Visible = data
 (* 表示のために覚えた移動は、いま保存している移動だけ。 *)
 SentIsBeingSaved == sent # None => moving /\ sent = req
-(* 保存中の移動は、ドラッグ中でも画面に出る。 *)
+(* 保存中の移動は、ドラッグ中でも画面に出る。版を渡していて新しい版が届いたら、届いた並びを出す。 *)
+NewerIsVisible == (versioned /\ moving /\ sent # None /\ seen[req.card] > baseSeen[req.card]) => Visible = data
 PendingIsVisible ==
-  (sent # None /\ failure = None /\ Has(data, sent.card)) => At(Visible, sent.card) = At(Apply(data, sent), sent.card)
+  (sent # None /\ failure = None /\ Has(data, sent.card)
+     /\ (versioned => seen[sent.card] = baseSeen[sent.card])) => At(Visible, sent.card) = At(Apply(data, sent), sent.card)
 
 (* 落として送る内容は、そのとき見えていた並びと同じ。 *)
 SendsWhatWasSeen ==

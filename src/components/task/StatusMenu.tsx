@@ -12,6 +12,7 @@ export function StatusMenu({
   status,
   locked,
   onSelect,
+  triggerProps,
 }: {
   id: string;
   title: string;
@@ -19,11 +20,14 @@ export function StatusMenu({
   // 移動中は開かない。フォーカスを失わないように、disabledにはしない。
   locked: boolean;
   onSelect: (status: TaskStatus) => void;
+  // 移動の後にフォーカスを戻すための属性。
+  triggerProps?: Record<`data-${string}`, string>;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Menu.Root open={open} onOpenChange={(next) => setOpen(next && !locked)}>
       <Menu.Trigger
+        {...triggerProps}
         id={id}
         aria-disabled={locked || undefined}
         aria-label={`「${title}」のステータス：${STATUS_LABEL[status]}`}

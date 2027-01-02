@@ -26,6 +26,8 @@ export type KanbanProps<Item, ColumnId extends string> = Omit<ComponentProps<"di
   labels?: Partial<KanbanLabels>;
   getItemId: (item: Item) => string;
   getItemLabel: (item: Item) => string;
+  // カードの版。渡すと、保存中に動かしたカードの新しい版が届いたとき、指示した位置より優先して表示する。
+  getItemVersion?: (item: Item) => unknown;
   // true の間は、ドラッグもボタンでの移動もできない。
   disabled?: boolean;
   // ドラッグ中に指に付いてくる表示。省くと題名だけ。
@@ -51,6 +53,7 @@ export function Kanban<Item, ColumnId extends string>({
   labels: overrides,
   getItemId,
   getItemLabel,
+  getItemVersion,
   disabled = false,
   renderOverlay,
   children,
@@ -61,6 +64,7 @@ export function Kanban<Item, ColumnId extends string>({
   // ドラッグ中の移動先と、指示して保存を待っている移動。
   const [preview, setPreviewState] = useState<KanbanMoveCommand<ColumnId> | null>(null);
   const [sent, setSent] = useState<KanbanMoveCommand<ColumnId> | null>(null);
+  const [sentVersion, setSentVersion] = useState<unknown>();
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [keyboardDragging, setKeyboardDragging] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -87,10 +91,17 @@ export function Kanban<Item, ColumnId extends string>({
   const locked = board.moving || board.disabled === true || disabled;
   // 失敗した後は、onSettled（再取得など）が終わる前でも、元の並びを出す。
   const pending = board.moving && !board.failure ? sent : null;
+  const versionOf = (itemId: string) => {
+    const item = board.columns
+      .flatMap((column) => column.items)
+      .find((candidate) => getItemId(candidate) === itemId);
+    return item && getItemVersion?.(item);
+  };
+  const replaced = pending !== null && versionOf(pending.itemId) !== sentVersion;
   // 保存中の移動を反映した並びに、ドラッグの仮の位置を重ねる。
   // 掴んでいる間に受け付けなくなったら、仮の位置は出さない。
   const columns = applyMove(
-    applyMove(board.columns, pending, getItemId),
+    applyMove(board.columns, replaced ? null : pending, getItemId),
     locked ? null : preview,
     getItemId,
   );
@@ -141,6 +152,7 @@ export function Kanban<Item, ColumnId extends string>({
     if (locked || sending.current) return;
     sending.current = true;
     setSent(move);
+    setSentVersion(versionOf(move.itemId));
     setAnnouncement("");
     void board.move(move);
   };
@@ -253,8 +265,11 @@ export function Kanban<Item, ColumnId extends string>({
     retry: () => {
       if (!board.failure || locked || sending.current || draggingId !== null) return;
       sending.current = true;
-      focusRequest.current = { itemId: board.failure.move.itemId, control: "handle" };
+      // 失敗した移動を指示した部品へ戻す。ドラッグなら、つまみ。
+      const { itemId, control = "handle" } = board.failure.move;
+      focusRequest.current = { itemId, control };
       setSent(board.failure.move);
+      setSentVersion(versionOf(itemId));
       setAnnouncement("");
       void board.retry();
     },
@@ -289,24 +304,27 @@ export function Kanban<Item, ColumnId extends string>({
           <p role="status" data-slot="kanban-announcement" className="sr-only">
             {announcement}
           </p>
-        </div>
-        <DragOverlay>
-          {dragged === undefined ? null : (
-            <div
-              data-slot="kanban-overlay"
-              className="flex cursor-grabbing items-start gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg ring-2 ring-ring"
-            >
-              {renderOverlay ? (
-                renderOverlay(dragged)
-              ) : (
-                <>
-                  <GripVertical aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  <span className="min-w-0 wrap-anywhere">{getItemLabel(dragged)}</span>
-                </>
+          {/* 掴んでいない間も要素が残るため、並びの余白（gap）に数えないようにする。 */}
+          <div className="absolute">
+            <DragOverlay>
+              {dragged === undefined ? null : (
+                <div
+                  data-slot="kanban-overlay"
+                  className="flex cursor-grabbing items-start gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg ring-2 ring-ring"
+                >
+                  {renderOverlay ? (
+                    renderOverlay(dragged)
+                  ) : (
+                    <>
+                      <GripVertical aria-hidden className="mt-0.5 size-4 shrink-0" />
+                      <span className="min-w-0 wrap-anywhere">{getItemLabel(dragged)}</span>
+                    </>
+                  )}
+                </div>
               )}
-            </div>
-          )}
-        </DragOverlay>
+            </DragOverlay>
+          </div>
+        </div>
       </DragDropProvider>
     </KanbanContext>
   );

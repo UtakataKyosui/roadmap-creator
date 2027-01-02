@@ -36,7 +36,7 @@ beforeAll(() => {
   });
 });
 
-type Card = { id: string; column: "todo" | "done" };
+type Card = { id: string; column: "todo" | "done"; version?: number };
 
 const unmounts: (() => void)[] = [];
 afterEach(() => {
@@ -82,6 +82,7 @@ const render = (
         labels={kanbanLabelsJa}
         getItemId={(card) => card.id}
         getItemLabel={(card) => `カード${card.id}`}
+        getItemVersion={(card) => card.version}
       >
         {(columns) => [
           <KanbanStatus key="status" />,
@@ -179,6 +180,28 @@ describe("Kanban の失敗の後", () => {
     await act(async () => {});
     view.setCards([{ id: "x", column: "todo" }]);
     expect(view.alert()).toContain("「カードz」の移動を保存できませんでした。");
+  });
+});
+
+describe("Kanban の保存中", () => {
+  test("動かしたカードの新しい版が届いたら、指示した位置より優先する", () => {
+    const view = render();
+    view.press("「カードz」を上へ");
+    expect(view.order()).toBe("xzy|");
+    // ほかのカードだけが変わっても、移動後の並びを出し続ける。
+    view.setCards([
+      { id: "x", column: "done", version: 2 },
+      { id: "y", column: "todo" },
+      { id: "z", column: "todo" },
+    ]);
+    expect(view.order()).toBe("yz|x");
+    view.setCards([
+      { id: "x", column: "todo", version: 3 },
+      { id: "y", column: "todo" },
+      { id: "z", column: "todo", version: 2 },
+    ]);
+    expect(view.order()).toBe("xyz|");
+    expect(view.board.moving).toBe(true);
   });
 });
 
