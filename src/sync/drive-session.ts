@@ -60,7 +60,10 @@ const openSession = async (userId: string) => {
   onCleared = () => {
     cleared = true;
     tokens.clear();
-    for (const opened of documents.values()) void opened.sync();
+    for (const opened of documents.values()) {
+      opened.onDeviceCleared();
+      void opened.sync();
+    }
     for (const member of members.values()) member.restart();
   };
 

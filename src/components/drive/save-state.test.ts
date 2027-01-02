@@ -91,6 +91,18 @@ describe("保存の状態", () => {
     });
   });
 
+  test("端末に保存できないときは、別のタブでログインか再連携をしてから保存するよう案内する", () => {
+    const failed = { device: "failed", unsaved: true } as const;
+    expect(view({ ...failed, problem: "reconnect" }).notice).toContain(
+      "別のタブでGoogle Driveと再連携",
+    );
+    expect(view({ ...failed, problem: "signed_out" }).notice).toContain("別のタブでログイン");
+    expect(view(failed, { members: { connection: "signed_out" } }).notice).toContain(
+      "別のタブでログイン",
+    );
+    expect(view(failed).notice).toContain("空き容量");
+  });
+
   test("未保存の変更がなければ、未保存と書かない", () => {
     expect(view({ problem: "reconnect" }).drive).toBe("再連携が必要です");
     expect(view({ device: "failed" }).drive).toBe("保存済み");

@@ -67,15 +67,26 @@ const signedOut: Situation = {
   action: { type: "login", label: "ログイン" },
 };
 
-const situationOf = ({ sync, members }: SaveContext): Situation => {
+// 端末にないときは、この画面を移ると変更が失われるので、別のタブで済ませてもらう。
+const deviceFailedAdvice = ({ sync, members }: SaveContext) => {
+  if (members?.connection === "signed_out" || sync.problem === "signed_out") {
+    return "別のタブでログインしてから、もう一度保存してください。";
+  }
+  if (sync.problem === "reconnect") {
+    return "別のタブでGoogle Driveと再連携してから、もう一度保存してください。";
+  }
+  return "ブラウザーの空き容量を確かめてください。";
+};
+
+const situationOf = (context: SaveContext): Situation => {
+  const { sync, members } = context;
   if (sync.device === "failed") {
     return {
       tone: "danger",
       label: "端末に保存できません",
       shortLabel: "保存不可",
       drive: sync.unsaved ? "まだ保存していません" : "保存済み",
-      notice:
-        "この端末に保存できません。画面を閉じると、変更が失われることがあります。ブラウザーの空き容量を確かめてください。",
+      notice: `この端末に保存できません。画面を閉じると、変更が失われることがあります。${deviceFailedAdvice(context)}`,
       action: { type: "save", label: "もう一度保存" },
     };
   }
