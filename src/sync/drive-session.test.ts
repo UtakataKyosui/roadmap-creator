@@ -192,6 +192,42 @@ describe("ログアウト", () => {
     expect(authClient.signOut).toHaveBeenCalled();
     switchDevice();
   });
+
+  test("IndexedDBの利用を禁じられていても、ログアウトできる", async () => {
+    vi.spyOn(indexedDB, "open").mockImplementation(() => {
+      throw new DOMException("禁止", "SecurityError");
+    });
+    expect(await finish(countUnsavedDocuments(userId))).toBe(0);
+    await finish(signOutAndClear(userId));
+    expect(authClient.signOut).toHaveBeenCalled();
+    switchDevice();
+  });
+
+  test("一時的に開けなければ、ログアウトも解除もせず、開ければ未保存を数える", async () => {
+    const { session, sync, add } = await openSaved();
+    connected = false;
+    add("未保存");
+    await finish(sync.flushToDevice());
+    await finish(session.close());
+    forgetDriveSession();
+    connected = true;
+    const open = vi.spyOn(indexedDB, "open").mockImplementation(() => {
+      throw new DOMException("一時的な失敗", "UnknownError");
+    });
+
+    const failure = { _tag: "DeviceStoreError", cause: { name: "UnknownError" } };
+    await expect(finish(countUnsavedDocuments(userId))).rejects.toMatchObject(failure);
+    await expect(finish(signOutAndClear(userId))).rejects.toMatchObject(failure);
+    await expect(finish(disconnectAndClear(userId))).rejects.toMatchObject(failure);
+    expect(authClient.signOut).not.toHaveBeenCalled();
+    expect(disconnects).toBe(0);
+
+    open.mockRestore();
+    connected = false;
+    expect(await finish(countUnsavedDocuments(userId))).toBe(1);
+    await finish(signOutAndClear(userId));
+    expect(authClient.signOut).toHaveBeenCalledOnce();
+  });
 });
 
 describe("連携の解除", () => {
